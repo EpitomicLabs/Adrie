@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-16 - Deploy record: feat/workshop-composer 43f450ce (web only)
+
+- Opened PR #185 at `43f450ce`. CI passed; the stack smoke and template release parity are skipped on a branch.
+- Stage1 web runs CI's `thoth-web@sha256:e0be67ea`. Api and worker stay `thoth-local:9ea34a9e`, the renderer is unchanged, and there is no migration. `rollback-web-to-5a6c5ae3.sh` restores the old web image.
+- Checked on stage1 with a read token: status codes and security headers unchanged, 49 of 49 live browser tests, and a run's main video opens larger. The workshop's prompt box needs a write session, so only its presence in the served code was checked.
+- Next steps: the operator tries the workshop and the run clips. Merging PR #185 needs its own approval.
+
 ## 2026-12-16 - Workshop composer, run clips and the live audit
 
 - PR #183 merged as `9ea34a9e`. CI on master passed, the stack smoke and template release parity included.
