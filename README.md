@@ -59,4 +59,4 @@ links to setup, verification, architecture, and operations.
 
 ## License
 
-[GNU General Public License v3.0](LICENSE)
+[MIT License](LICENSE)
