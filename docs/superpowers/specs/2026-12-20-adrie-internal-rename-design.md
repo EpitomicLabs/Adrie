@@ -95,6 +95,10 @@ full test suite, `make lint`, the dashboard checks and the offline browser suite
 
 ### PR 2: settings, headers, cookies and browser names
 
+Split on 2026-12-20: **2a** (settings, with 4b) lands first, with its own plan
+`docs/superpowers/plans/2026-12-20-adrie-settings-names.md`; **2b** (headers, cookies, browser storage,
+drag types and the font) follows with its own plan.
+
 - Settings: each `THOTH_X` field becomes `ADRIE_X` and accepts `THOTH_X` as a second name. When both
   are set and differ, startup fails with a message naming both, so a half-edited env file is loud.
   When only the old name is set, the API and worker log one `warning` listing the old names in use.
