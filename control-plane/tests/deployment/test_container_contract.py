@@ -591,7 +591,7 @@ def test_the_player_is_only_a_development_dependency_of_the_renderer() -> None:
     """
     manifest = json.loads(_repo_text("renderer/package.json"))
 
-    assert manifest["devDependencies"]["@remotion/player"] == "4.0.548"
+    assert manifest["devDependencies"]["@remotion/player"] == "4.0.550"
     assert "@remotion/player" not in manifest["dependencies"]
 
 
@@ -911,7 +911,7 @@ def test_late_debian_fixes_reach_the_cached_runtime_and_renderer_pins_fixed_modu
         assert found, package
         return found.group(0)
 
-    assert '"ws": "8.21.0"' in declared("@remotion/renderer")
+    assert '"ws": "8.23.0"' in declared("@remotion/renderer")
     assert '"cross-spawn": "^7.0.3"' in declared("execa")
 
 
