@@ -22,6 +22,9 @@ data, signing anyone out by surprise or breaking a running stack.
 - HTTP headers, cookies, browser storage keys, drag-and-drop types, the composition font family,
   the Temporal task queues and new workflow ID prefixes use `adrie`.
 - Container code paths and the container user use `adrie`.
+- The local Docker stack stops being called "stage1": the name of the first migration stage (September
+  2026) outlived the stage and now only confuses. Files, settings, commands and docs call it the
+  local stack.
 
 ## Non-goals
 
@@ -47,7 +50,7 @@ These name data that already exists on stage1 and the VPS. They stay as they are
 
 | Name | Where | Why it stays |
 |---|---|---|
-| Compose project `thoth-stage1-local` | `compose.stage1.local.yml` `name:` | Container, network and volume names derive from it. |
+| Compose project `thoth-stage1-local` | `compose.stage1.local.yml` `name:` | Container, network and volume names derive from it. It stays even after PR 4 renames the files. |
 | Databases `thoth_editor`, the control-plane database and their roles | compose, `.env` | Renaming a database is a migration of its own. |
 | MinIO bucket `thoth-media` | settings default, stored object URLs | Every stored media reference names it. |
 | In-container data paths under `/var/lib/thoth/` | Dockerfile, compose | Stored rows may hold absolute artifact and profile paths. The builder checks this; if no row holds such a path, the data paths may move too. |
@@ -66,11 +69,12 @@ These name data that already exists on stage1 and the VPS. They stay as they are
 3. **Leave internals as Thoth and document it.** No risk, but the operator asked for the rename.
    Rejected.
 
-The operator agreed to approach 2 on 2026-12-20, with `control-plane/` as the folder name.
+The operator agreed to approach 2 on 2026-12-20, with `control-plane/` as the folder name, and
+added the "stage1" rename as PR 4 the same day.
 
 ## Design
 
-The work lands as three pull requests, each deployable and testable on its own. Each one keeps the
+The work lands as four pull requests, each deployable and testable on its own. Each one keeps the
 full test suite, `make lint`, the dashboard checks and the offline browser suite green.
 
 ### PR 1: folder, package and CLI (no runtime behaviour change)
@@ -118,11 +122,40 @@ full test suite, `make lint`, the dashboard checks and the offline browser suite
   follow the "Kept names" rule.
 - Check: the stack smoke, and on stage1 a worker that shows pollers on both the old and new queues.
 
+### PR 4: the local stack is no longer "stage1"
+
+Builds on PR 2's fallback mechanism, so it lands after it.
+
+- Files: `compose.stage1.local.yml`, `compose.stage1.providers.yml`, `compose.stage1.renderer.yml`
+  and `compose.stage1.web.yml` become `compose.local.yml`, `compose.local.providers.yml`,
+  `compose.local.renderer.yml` and `compose.local.web.yml` (`git mv`). The examples become
+  `.env.local.example` and `.env.local.providers.example`. `docs/operations/stage1-local-docker.md`
+  becomes `docs/operations/local-docker.md`; `dashboard/scripts/preview-stage1.ts` becomes
+  `preview-local.ts`.
+- The `name:` line keeps `thoth-stage1-local`, so the running containers, network and volumes are the
+  same ones after the files move.
+- The operator's own env files: scripts and the Makefile use `.env.local` and
+  `.env.local.providers` when they exist, otherwise `.env.stage1.local` and
+  `.env.stage1.providers`, and say which one they read. Renaming the real files is an operator
+  action; nothing renames or copies a secrets file.
+- Settings: `THOTH_STAGE1_DATA_ROOT`, `THOTH_STAGE1_PROVIDER_ENV_FILE` and
+  `THOTH_STAGE1_ACTIVITY_MODE` become `ADRIE_LOCAL_*`, read with the same old-name fallback as PR 2.
+- CLI: `adrie-control operations stage1-local-preflight` becomes `operations local-preflight`, and
+  the provider preflight likewise; the old command names stay as hidden aliases until the fallback
+  removal. The modules `stage1_local_preflight.py` and `stage1_provider_preflight.py` and their tests
+  are renamed to match.
+- Docs, AGENTS.md and BLUEPRINT.md say "local stack" (and "VPS" for the server). History keeps
+  "stage1".
+- Check: Compose resolves the same project and services from the new files (`docker compose config`
+  compared before and after), the preflight passes with both the old and the new env file name, and
+  the offline smokes pass.
+
 ### Removing the fallback (later, not in this design's PRs)
 
 After the operator has edited the env files on stage1 and the VPS and no warning about old names
 appears, one small change removes the `THOTH_` reads, the old header copies, the old cookie names,
-the second CLI entry point and the old queue pollers. Before it, Temporal must show no open
+the second CLI entry point, the old queue pollers, the old preflight command names and the
+`.env.stage1.*` file fallback. Before it, Temporal must show no open
 workflow on an old queue.
 
 ## Operator gates
