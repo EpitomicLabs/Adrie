@@ -63,21 +63,21 @@ Temporal server on ports already held by Docker.
 3. Start [Vite](#dashboard-with-hot-reload). The worker polls `thoth-control-plane`.
 4. Stop Vite, FastAPI, the worker, and then Temporal with `Ctrl+C` in each terminal.
 
-### The `thoth-control` client
+### The `adrie-control` client
 
-Run `thoth-control` from `control-plane/` after [installing dependencies](../control-plane/README.md).
+Run `adrie-control` from `control-plane/` after [installing dependencies](../control-plane/README.md).
 Set `THOTH_CONTROL_PLANE_URL` (default `http://localhost:8000`) and supply
 `THOTH_CONTROL_PLANE_API_KEY` through the environment. Keep secrets out of shell history.
 
-Use `uv run thoth-control workflow --help` to inspect commands without starting a run.
+Use `uv run adrie-control workflow --help` to inspect commands without starting a run.
 The following are separate examples for a real workspace. Replace the placeholders
 and run only the action you intend. Starting a workflow can incur provider charges.
 
 ```powershell
-uv run thoth-control workflow start --url '<source_url>' --style '<preset_id>'
-uv run thoth-control workflow watch '<workflow_id>'
-uv run thoth-control workflow approve '<workflow_id>' --approval-id '<approval_id>' --decision approve
-uv run thoth-control workflow cancel '<workflow_id>'
+uv run adrie-control workflow start --url '<source_url>' --style '<preset_id>'
+uv run adrie-control workflow watch '<workflow_id>'
+uv run adrie-control workflow approve '<workflow_id>' --approval-id '<approval_id>' --decision approve
+uv run adrie-control workflow cancel '<workflow_id>'
 ```
 
 If `workflow start` loses the response, repeat the same request using
@@ -91,7 +91,7 @@ lifecycle event until the server closes the stream; it is not a one-time status 
 
 Workflow reports (source investigation, attribution, assembly, footage) live in
 the `workflow_reports` table of the editor PostgreSQL, not in report files. `make deploy` runs, in
-this order: `editor migrate` -> stop the old worker -> `thoth-control reports import` (imports the
+this order: `editor migrate` -> stop the old worker -> `adrie-control reports import` (imports the
 existing report files once) -> check the import printed `invalid=0` -> `up -d --wait`. If the
 import is not clean the script exits with the old worker still stopped; decide, then re-run.
 

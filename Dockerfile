@@ -71,7 +71,7 @@ RUN --mount=type=secret,id=github_token,required=false \
 
 COPY --chown=thoth:thoth control-plane/src/ /opt/thoth/python/src/
 COPY --chown=thoth:thoth control-plane/migrations/ /opt/thoth/python/migrations/
-# Bundled SFX and their catalog, loaded into a workspace by `thoth-control assets import`.
+# Bundled SFX and their catalog, loaded into a workspace by `adrie-control assets import`.
 COPY --chown=thoth:thoth assets/sfx/ /opt/thoth/assets/sfx/
 COPY --chown=thoth:thoth assets/asset_catalog.json /opt/thoth/assets/asset_catalog.json
 RUN cd /opt/thoth/python \

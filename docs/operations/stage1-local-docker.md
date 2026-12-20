@@ -106,7 +106,7 @@ root outside the repository, and non-placeholder credentials. It names
 variables and never prints their values.
 
 ```bash
-uv run --project control-plane thoth-control operations stage1-local-preflight --env-file .env.stage1.local --provider-env-file "$THOTH_STAGE1_PROVIDER_ENV_FILE"
+uv run --project control-plane adrie-control operations stage1-local-preflight --env-file .env.stage1.local --provider-env-file "$THOTH_STAGE1_PROVIDER_ENV_FILE"
 ```
 
 Omitting `--provider-env-file` preserves the earlier non-live behaviour and validates the base
@@ -159,7 +159,7 @@ Do not run `docker compose up` for `worker` without explicit live approval.
 
 ```bash
 docker compose --env-file .env.stage1.local -f compose.stage1.local.yml up -d --wait postgresql editor-postgresql temporal temporal-ui
-docker compose --env-file .env.stage1.local -f compose.stage1.local.yml run --rm --no-deps api thoth-control editor migrate
+docker compose --env-file .env.stage1.local -f compose.stage1.local.yml run --rm --no-deps api adrie-control editor migrate
 docker compose --env-file .env.stage1.local -f compose.stage1.local.yml up -d --wait api
 ```
 
@@ -327,7 +327,7 @@ A draft opened from a `produce_video` run gains a narration only when someone pr
 - the bundled sound effects seeded once after the deploy that brings migration 0027:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.stage1.local.yml -f compose.stage1.providers.yml   -f compose.stage1.renderer.yml -f compose.stage1.web.yml run --rm --no-deps api thoth-control sfx seed
+docker compose --env-file .env.stage1.local -f compose.stage1.local.yml -f compose.stage1.providers.yml   -f compose.stage1.renderer.yml -f compose.stage1.web.yml run --rm --no-deps api adrie-control sfx seed
 ```
 
 Only files listed with a licence-free licence in `assets/sfx/LICENSES.json` are seeded

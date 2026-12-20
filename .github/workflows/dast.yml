@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           docker compose ${COMPOSE_FILE_ARGS} up -d --wait postgresql editor-postgresql temporal minio
-          docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api thoth-control editor migrate | tail -1
+          docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api adrie-control editor migrate | tail -1
           docker compose ${COMPOSE_FILE_ARGS} up -d --wait api web
 
       - name: Sign in and prove both credentials work

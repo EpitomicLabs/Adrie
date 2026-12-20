@@ -198,7 +198,7 @@ def test_writer_removes_part_when_cancelled_mid_write(
     assert not (tmp_path / REPORT_NAME).exists()
 
 
-# --- CLI: `thoth-control operations tiktok-stage1-soak` ---------------------
+# --- CLI: `adrie-control operations tiktok-stage1-soak` ---------------------
 
 
 def test_cli_writes_ready_aggregate_report(tmp_path: Path) -> None:

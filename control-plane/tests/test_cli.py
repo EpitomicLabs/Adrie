@@ -378,3 +378,16 @@ def test_plans_rates_and_grants_from_the_cli(monkeypatch) -> None:
     )
     nobody = runner.invoke(app, ["subscriptions", "set", "ws_nope", "pro", "14"])
     assert (nobody.exit_code, nobody.output.strip()) == (1, "unknown_workspace")
+
+
+def test_both_cli_names_run_the_same_app() -> None:
+    import tomllib
+    from pathlib import Path
+
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert pyproject["project"]["scripts"] == {
+        "adrie-control": "adrie_control_plane.cli:app",
+        "thoth-control": "adrie_control_plane.cli:app",
+    }

@@ -31,4 +31,4 @@ fixtures and does not exercise live providers.
 Runtime configuration comes from `adrie_control_plane.config.Settings`.
 See [configuration](../docs/python-control-plane.md#configuration-without-secret-disclosure)
 for required values and [Running Adrie](../docs/RUNNING.md) for local sign-in and the
-`thoth-control` CLI. Keep credentials out of source control and test output.
+`adrie-control` CLI. Keep credentials out of source control and test output.

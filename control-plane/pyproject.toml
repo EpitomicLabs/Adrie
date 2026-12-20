@@ -27,6 +27,8 @@ acquisition = ["scrapling[fetchers]>=0.5.1,<0.6", "yt-dlp==2026.12.12", "yt-dlp-
 # Legacy Scout shells out to both executables; the compatibility image must ship them.
 
 [project.scripts]
+adrie-control = "adrie_control_plane.cli:app"
+# The old name stays until the THOTH_ fallback is removed (design 2026-12-20).
 thoth-control = "adrie_control_plane.cli:app"
 
 [dependency-groups]

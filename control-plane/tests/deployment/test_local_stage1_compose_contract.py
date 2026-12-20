@@ -123,7 +123,7 @@ def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
     workflow = _repo_text(".github/workflows/container-image.yml")
     assert 'echo "THOTH_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"' in workflow
     assert "up -d --wait postgresql editor-postgresql temporal temporal-ui api" in workflow
-    assert "thoth-control editor migrate" in workflow
+    assert "adrie-control editor migrate" in workflow
 
 
 def test_local_stage1_compose_is_validated_by_offline_ci() -> None:
@@ -599,7 +599,7 @@ def test_the_deploy_imports_media_before_the_new_worker_starts() -> None:
         deploy.index("step up"),
     ]
     assert order == sorted(order)
-    assert "thoth-control media import" in deploy
+    assert "adrie-control media import" in deploy
     assert '*" invalid=0 mismatch=0"' in deploy
     assert "--remove-local" not in deploy  # removal is its own operator gate
 

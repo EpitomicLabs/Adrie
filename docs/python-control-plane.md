@@ -35,7 +35,7 @@ the value.
 | `THOTH_CONTROL_PLANE_API_KEY` | FastAPI, CLI | Legacy service key: smokes, CI and deploy scripts. Required. People sign in instead (see "Sign-in and developer access"). |
 | `THOTH_CONTROL_PLANE_CORS_ORIGINS` | FastAPI | JSON list of allowed dashboard origins, for example the local Vite origin. Empty by default. |
 | `THOTH_CONTROL_PLANE_ARTIFACT_ROOT` | FastAPI, Python worker working directory | Root for safe relative artifact locations. Defaults to `.thoth-artifacts`; API and worker must resolve the same root. |
-| `THOTH_EDITOR_DATABASE_URL` | FastAPI, `thoth-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. Stage 1 Compose derives it from the isolated editor database password. |
+| `THOTH_EDITOR_DATABASE_URL` | FastAPI, `adrie-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. Stage 1 Compose derives it from the isolated editor database password. |
 | `THOTH_ACCOUNT_VAULT_KEY` | FastAPI, Python worker | Optional secret Fernet key that seals source-account cookies and proxies in the editor database. Without it (or without `THOTH_EDITOR_DATABASE_URL`) source accounts are off and acquisition runs anonymously. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
 | `THOTH_X_FXEMBED_URL` | Python worker | Base URL of the FxEmbed (FxTwitter) API that X acquisition and X profile listings read. Defaults to the public `https://api.fxtwitter.com`; set it to a self-hosted instance if the public edges prove unreliable. |
 | `THOTH_SOURCE_VISION_MODEL` | Python worker | Vision model for source attribution; default `qwen/qwen3-vl-30b-a3b-instruct`. |
@@ -144,7 +144,7 @@ decision.
 5. From `control-plane/`, run:
 
    ```powershell
-   rtk uv run thoth-control operations tiktok-stage1-soak --observations <approved-jsonl> --output-directory <approved-aggregate-directory>
+   rtk uv run adrie-control operations tiktok-stage1-soak --observations <approved-jsonl> --output-directory <approved-aggregate-directory>
    ```
 
 6. Archive only the aggregate report file, `tiktok-stage1-soak-report.json`, written into
@@ -250,7 +250,7 @@ report with `ready: true` never carries any blocker.
 
 ### Fail-closed CLI behavior
 
-`rtk uv run thoth-control operations tiktok-stage1-soak` fails closed. Any I/O error, encoding
+`rtk uv run adrie-control operations tiktok-stage1-soak` fails closed. Any I/O error, encoding
 error, blank line, malformed JSON, per-observation validation failure, or dataset-level problem
 (for example an empty dataset, a duplicate id, or observations out of chronological order) aborts
 the entire run before any report is written. It prints the fixed message
@@ -453,7 +453,7 @@ prints only the token:
 
 ```bash
 docker compose --env-file .env.stage1.local -f compose.stage1.local.yml exec -T api \
-    thoth-control tokens create --email you@example.com --name laptop --scope admin
+    adrie-control tokens create --email you@example.com --name laptop --scope admin
 ```
 
 **The legacy service key.** `THOTH_CONTROL_PLANE_API_KEY` still works as a service token for the
@@ -502,17 +502,17 @@ for the caller's workspace.
 
 - **Quota.** A workspace other than the bootstrap leases at most its daily quota per platform:
   Instagram 3, TikTok 10, X 5, YouTube 10, Threads 5 per UTC day by default.
-  `thoth-control quotas set <workspace> <platform> <n>` overrides it; `0` turns source accounts
+  `adrie-control quotas set <workspace> <platform> <n>` overrides it; `0` turns source accounts
   off for that workspace.
 - **Operator reserve.** Other workspaces stop leasing when a lease would leave less than
   `ceil(capacity × reserve%)` of the platform's daily account capacity. The reserve is 50% by
-  default; `thoth-control quotas reserve <platform> <percent>` changes it.
+  default; `adrie-control quotas reserve <platform> <percent>` changes it.
 - **Past either limit** the acquisition runs without signing in, and the run report carries
   `quota_exhausted`. The workflow does not fail.
 - **Usage.** `GET /api/v1/usage` and the dashboard's Usage page show a workspace its month and
   today's remaining sessions, with no money.
 - **Costs.** `/api/v1/admin/usage`, `/api/v1/admin/prices`,
-  `/api/v1/admin/workspaces/{id}/quotas` and `thoth-control prices set|list` are for platform
+  `/api/v1/admin/workspaces/{id}/quotas` and `adrie-control prices set|list` are for platform
   admins.
   - The estimate splits costs into three buckets, with no cost in two:
     - **workflow:** events inside a workflow;
@@ -520,7 +520,7 @@ for the caller's workspace.
     - **other:** Studio and uploads.
   - It reports the cost per workflow and per video from their own buckets.
   - `complete` is false while any usage has no unit price. Set prices with
-    `thoth-control prices set <kind> <key|*> <unit> <usd>` after a deploy.
+    `adrie-control prices set <kind> <key|*> <unit> <usd>` after a deploy.
 
 ### Billing
 
@@ -529,11 +529,11 @@ Every workspace is on a plan with a monthly allowance of workflows and videos (s
 
 - **Plans** live in the database, never in code. Migration `0016` seeds only `free` (Rp0, 3
   workflows, 1 video, 30 days).
-  - Edit them with `thoth-control plans set <id> --name … --price-idr … --workflows …
+  - Edit them with `adrie-control plans set <id> --name … --price-idr … --workflows …
     --videos …`, `plans list`, or `/api/v1/admin/plans`.
   - A changed allowance applies at once; a changed price applies from the next invoice.
 - **Subscriptions:** a workspace without one is on `free`. A paid plan that is not renewed falls
-  back to `free` at its period end. `thoth-control subscriptions set <workspace> <plan> <days>`
+  back to `free` at its period end. `adrie-control subscriptions set <workspace> <plan> <days>`
   grants a plan without payment. `ws_bootstrap` is never limited.
 - **Allowance:** each workflow start and each render takes one unit from the `allowance_uses`
   ledger, under a row lock on the subscription. A failed workflow start, or a failed or
@@ -543,7 +543,7 @@ Every workspace is on a plan with a monthly allowance of workflows and videos (s
   e-wallet, card). Xendit then calls `POST /billing/webhooks/xendit`, checked against
   `THOTH_XENDIT_CALLBACK_TOKEN`, which extends or starts the plan once.
 - **Margin:** `/api/v1/admin/plans/margin` compares each plan's price with metered cost,
-  converted at the admin rate (`thoth-control plans rate <idr_per_usd>`).
+  converted at the admin rate (`adrie-control plans rate <idr_per_usd>`).
 - **Public sign-up:** `THOTH_AUTH_PUBLIC_SIGNUP=true` admits verified users outside the Google
   domain or GitHub organization.
 - **Go-live steps, deferred by the operator until every feature is finished:**

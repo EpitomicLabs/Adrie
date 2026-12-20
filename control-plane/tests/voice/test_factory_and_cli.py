@@ -100,7 +100,7 @@ def test_the_cli_loads_without_the_optional_openai_package() -> None:
     import subprocess
     import sys
 
-    # The base install (no acquisition extra) runs `thoth-control`; openai must stay optional.
+    # The base install (no acquisition extra) runs `adrie-control`; openai must stay optional.
     code = (
         "import sys; sys.modules['openai'] = None; sys.modules['av'] = None; "
         "import adrie_control_plane.cli"
