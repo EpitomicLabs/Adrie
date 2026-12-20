@@ -1,13 +1,43 @@
-# Changelog — 🪶 Thoth (formerly CLIPPER)
+# Changelog — 🪶 Adrie (formerly Thoth and CLIPPER)
 
 All notable changes to this project will be documented in this changelog.
+
+## 2026-12-20 - Bring the workshop composer onto the Adrie master
+
+- Merged master `62e41d53` into `feat/workshop-composer`. Three files conflicted: this changelog, `GenerateDialog.tsx` and `WorkshopChat.tsx`, all from the Adrie rebrand.
+- The shared composer keeps master's Bloom: Generate shows Bloom (animated while it works) in place of the arrow, and the workshop keeps Bloom on Continue, on a running run and on the summary. Estimate keeps its calculator, since it starts no model.
+- Next steps: the operator decides whether this branch goes to stage1 again. Deploy and merge each need their own approval.
+
+## 2026-12-19 - Refresh Adrie onboarding and brand references
+
+- Updated the repository header and mark to Light Pen. Added a task-based documentation index and a guide to Light Pen and Bloom. Marked earlier design studies as historical.
+- Separated the Vite, Docker, two-origin and offline preview instructions. Aligned sign-in, workspace ownership and workflow commands with the current implementation. Removed obsolete workflow retry and SFX endpoint examples.
+- Verified 112 local references across 13 guides, 12 distinct API method and path pairs against OpenAPI, four CLI commands and both SVGs. All 37 local Stage 1 Compose contract tests passed. No runtime code or deployed services changed in this documentation pass.
+
+## 2026-12-19 - Integrate Light Pen and Bloom in the dashboard
+
+- Applied Light Pen to the sign-in screen, project switcher and favicon. Added Bloom to Studio Assist, prompt improvements and translations, narration, template generation and the style workshop. Working states respect reduced motion.
+- The local Vite proxy maps only a matching HTTP loopback origin and listening port to the Stage 1 site origin for browser session requests. The development server returned the password provider and rejected an unrelated origin. No real sign-in or paid generation was performed.
+- Verification passed for 5,867 Python tests (263 skipped), Ruff, 2,260 dashboard tests, TypeScript and both Vite builds. Dashboard lint exited successfully with 95 warnings. One intermediate run missed the phone timeline long-press menu. The full rerun passed without changing the timeline.
+- Eight deterministic offline e2e cases passed at 1440x900 in English and 390x844 in Indonesian with reduced motion. Screens covered sign-in, template library, prompt drafting and the workshop. The draft test now opens the button by accessible name instead of the retired icon class.
+
+## 2026-12-19 - Adopt the Adrie repository and product name
+
+- Updated GitHub references to EpitomicLabs/Adrie, the README wordmark, dashboard copy in both languages, sign-in email, API title and client identification. The existing CLI, environment variables, storage keys, headers and workspace records retain their compatibility identifiers.
+- Updated the container build, DAST and scan workflows for ghcr.io/epitomiclabs/adrie and its renderer and web images. Preflight accepts both the new and legacy repositories with pinned SHA-256 digests.
+- Verified 5,867 Python tests with 263 skipped, Ruff, 2,259 dashboard tests, TypeScript, both Vite builds, dashboard lint with warnings, and actionlint for three workflows. Registry publication and deployment are pending.
+- Prepared three vector logo concepts for review in design/adrie-logo. The first round retained the feather.
+- Added three paired Adrie and Epitomic concepts under design/adrie-logo/round-03. Checked Adrie at 16, 32 and 64 px and audited all six SVG marks. Light Pen was proposed.
+- The operator selected Light Pen. Prepared a round avatar and a five-nib generative symbol (working name Iris). Verified SVG parsing, PNG transparency and archive integrity. This concept round left the dashboard unchanged.
+- Explored softer generative symbols in design/adrie-logo/generative-02 (Chime, Drift and Bloom). Compared chat, action and status mockups, inspected 16/24/40 px samples and rendered the SVG motion board in Chrome.
+- Prepared Bloom as the preferred generative symbol alongside Light Pen. Checked 16-48 px samples, parsed SVGs and verified PNG transparency and the design/adrie-logo/adrie-bloom.zip archive.
 
 ## 2026-12-16 - Deploy record: feat/workshop-composer 43f450ce (web only)
 
 - Opened PR #185 at `43f450ce`. CI passed; the stack smoke and template release parity are skipped on a branch.
 - Stage1 web runs CI's `thoth-web@sha256:e0be67ea`. Api and worker stay `thoth-local:9ea34a9e`, the renderer is unchanged, and there is no migration. `rollback-web-to-5a6c5ae3.sh` restores the old web image.
 - Checked on stage1 with a read token: status codes and security headers unchanged, 49 of 49 live browser tests, and a run's main video opens larger. The workshop's prompt box needs a write session, so only its presence in the served code was checked.
-- Next steps: the operator tries the workshop and the run clips. Merging PR #185 needs its own approval.
+- Superseded on 2026-12-19: stage1 was redeployed from master `4553e157` (Adrie), so this branch's dashboard no longer runs there.
 
 ## 2026-12-16 - Workshop composer, run clips and the live audit
 

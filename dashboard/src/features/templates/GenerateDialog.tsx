@@ -1,6 +1,7 @@
 // Prompt to template: examples over one composer, then what the draft changed from its start.
 // Every try starts from the chosen style; the API keeps no conversation and saves nothing.
-import { ArrowRight, ArrowUp, Lightbulb, MessagesSquare, Moon, Zap } from "lucide-react";
+import { Bloom } from "@/components/Bloom";
+import { ArrowRight, Lightbulb, MessagesSquare, Moon, Zap } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { TemplatesRequestError, type StyleTemplateView, type TemplatesClient } from "@/api/templates-skills";
@@ -115,7 +116,7 @@ export function GenerateDialog({ client, projects, projectId, templates, onClose
                   )}
                 </>}
                 action={
-                  <Button type="submit" variant={draft ? "outline" : "default"} icon={<ArrowUp aria-hidden="true" />} loading={busy} disabled={!ready}>
+                  <Button type="submit" variant={draft ? "outline" : "default"} icon={<Bloom active={busy} />} aria-busy={busy || undefined} disabled={!ready}>
                     {t(busy ? "templates.generate.busy" : draft ? "templates.generate.again" : "templates.generate.run")}
                   </Button>
                 }
