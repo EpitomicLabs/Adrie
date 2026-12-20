@@ -9,10 +9,14 @@ RUN cd dashboard && bun install --frozen-lockfile
 COPY dashboard dashboard
 # The style preview frame's two origins are baked in (plan 2026-12-08, Task 8); compose hands Caddy
 # the same values for the CSP. A different deploy origin needs a rebuild with these args.
-ARG ADRIE_SITE_ORIGIN=http://localhost:8088
-ARG ADRIE_PREVIEW_FRAME_ORIGIN=http://127.0.0.1:8089
+# The THOTH_ args still work (rename PR 2a): the VPS build script passes them.
+ARG ADRIE_SITE_ORIGIN
+ARG ADRIE_PREVIEW_FRAME_ORIGIN
+ARG THOTH_SITE_ORIGIN=http://localhost:8088
+ARG THOTH_PREVIEW_FRAME_ORIGIN=http://127.0.0.1:8089
 RUN cd dashboard \
-    && VITE_DASHBOARD_ORIGIN="$ADRIE_SITE_ORIGIN" VITE_PREVIEW_FRAME_ORIGIN="$ADRIE_PREVIEW_FRAME_ORIGIN" bun run build
+    && VITE_DASHBOARD_ORIGIN="${ADRIE_SITE_ORIGIN:-$THOTH_SITE_ORIGIN}" \
+    VITE_PREVIEW_FRAME_ORIGIN="${ADRIE_PREVIEW_FRAME_ORIGIN:-$THOTH_PREVIEW_FRAME_ORIGIN}" bun run build
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 COPY deploy/web/Caddyfile /etc/caddy/Caddyfile

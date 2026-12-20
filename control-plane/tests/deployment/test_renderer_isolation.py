@@ -36,7 +36,7 @@ def test_sandbox_is_hardened() -> None:
     assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" not in sandbox["environment"]
     assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" not in str(sandbox["healthcheck"])
     # Optional: an installation without the secret still starts; the probe is just off.
-    reference = "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}"
+    reference = "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}"
     assert sandbox["profiles"] == ["style-sandbox"]
     assert sandbox["environment"]["ADRIE_RENDERER_SANDBOX_CREDENTIAL"] == reference
     assert _compose()["services"]["api"]["environment"]["ADRIE_RENDERER_SANDBOX_CREDENTIAL"] == (
@@ -66,7 +66,9 @@ def test_the_worker_reaches_only_the_sandbox_and_listens_on_nothing() -> None:
     assert worker["networks"] == ["renderer-internal"]  # merged with stage1-private by Compose
     assert worker["environment"] == {
         "ADRIE_RENDERER_SANDBOX_URL": "http://remotion-renderer-sandbox:8080",
-        "ADRIE_RENDERER_SANDBOX_CREDENTIAL": "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}",
+        "ADRIE_RENDERER_SANDBOX_CREDENTIAL": (
+            "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}"
+        ),
     }
     assert "ports" not in worker and "expose" not in worker
 

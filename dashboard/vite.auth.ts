@@ -6,7 +6,8 @@ import type { Plugin, ProxyOptions } from "vite";
 type HeaderTarget = { setHeader(name: string, value: string): void };
 
 export function injectDevToken(request: HeaderTarget, env: Record<string, string | undefined> = process.env): void {
-  const token = env.ADRIE_DEV_TOKEN?.trim();
+  // The old THOTH_DEV_TOKEN name still works (rename PR 2a).
+  const token = env.ADRIE_DEV_TOKEN?.trim() || env.THOTH_DEV_TOKEN?.trim();
   if (token) request.setHeader("Authorization", `Bearer ${token}`);
 }
 

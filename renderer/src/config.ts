@@ -25,6 +25,34 @@ export type RendererConfig = {
 
 export type Environment = Record<string, string | undefined>;
 
+/** Old name prefixes the renderer still reads until the env files are edited (rename PR 2a). */
+const LEGACY_PREFIXES: ReadonlyArray<readonly [string, string]> = [
+  ["THOTH_STAGE1_", "ADRIE_LOCAL_"],
+  ["THOTH_", "ADRIE_"],
+];
+
+/**
+ * A copy of `environment` with each missing or empty ADRIE_ name filled from its THOTH_ name.
+ * A pair set to different values throws, naming both and showing neither value.
+ */
+export function withAdrieNames(environment: Environment): Environment {
+  const result: Environment = { ...environment };
+  for (const [oldName, oldValue] of Object.entries(environment)) {
+    const prefix = LEGACY_PREFIXES.find(([old]) => oldName.startsWith(old));
+    if (!prefix || !oldValue) {
+      continue;
+    }
+    const newName = prefix[1] + oldName.slice(prefix[0].length);
+    const newValue = environment[newName];
+    if (!newValue) {
+      result[newName] = oldValue;
+    } else if (newValue !== oldValue) {
+      throw new RendererConfigInvalid(`${newName} and ${oldName} differ`);
+    }
+  }
+  return result;
+}
+
 /** The pinned build this container is, recorded in every render's provenance. */
 const DEFAULT_RENDERER_VERSION = "remotion-4.0.550";
 /** Matches the control plane's own bound, so neither side outlives the other. */

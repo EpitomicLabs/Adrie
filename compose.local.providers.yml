@@ -11,5 +11,5 @@
 services:
   worker:
     env_file:
-      - path: ${ADRIE_LOCAL_PROVIDER_ENV_FILE:?set restricted provider env file}
+      - path: ${ADRIE_LOCAL_PROVIDER_ENV_FILE:-${THOTH_STAGE1_PROVIDER_ENV_FILE:?set restricted provider env file}}
         required: true

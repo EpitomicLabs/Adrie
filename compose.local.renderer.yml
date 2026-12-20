@@ -15,10 +15,10 @@ services:
   api:
     environment:
       ADRIE_RENDERER_INTERNAL_URL: http://remotion-renderer:8080
-      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}
-      ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-remotion-4.0.550}
+      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${ADRIE_RENDERER_INTERNAL_CREDENTIAL:-${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}}
+      ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-${THOTH_RENDERER_VERSION:-remotion-4.0.550}}
       ADRIE_RENDERER_SANDBOX_URL: http://remotion-renderer-sandbox:8080
-      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}
+      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}
     # Merged with the base stack's stage1-private: api and worker are the only services on both.
     networks: [renderer-internal]
 
@@ -28,22 +28,22 @@ services:
   worker:
     environment:
       ADRIE_RENDERER_SANDBOX_URL: http://remotion-renderer-sandbox:8080
-      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}
+      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}
     networks: [renderer-internal]
 
   # The isolated render stack. It holds a browser, an encoder, and one
   # composition, and is reachable only from the control plane on this network.
   remotion-renderer:
-    image: ${ADRIE_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}
+    image: ${ADRIE_RENDERER_IMAGE:-${THOTH_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}}
     user: "10001:10001"
     environment:
       ADRIE_RENDERER_CONTROL_PLANE_URL: http://api:8000
-      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}
+      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${ADRIE_RENDERER_INTERNAL_CREDENTIAL:-${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}}
       # The renderer's own work root, inside the container: it shares no volume and
       # reaches assets and outputs only through the control plane's internal routes.
       ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
       ADRIE_RENDERER_PORT: "8080"
-      ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-remotion-4.0.550}
+      ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-${THOTH_RENDERER_VERSION:-remotion-4.0.550}}
     # Every renderer route proves the control plane first, health included, so
     # the probe presents the same internal credential a dispatch would.
     healthcheck:
@@ -66,11 +66,11 @@ services:
     # Opt-in: `--profile style-sandbox`, once ADRIE_RENDERER_SANDBOX_CREDENTIAL is set. Without it
     # the stack starts as before and the style probe answers 503 (style_probe_unavailable).
     profiles: [style-sandbox]
-    image: ${ADRIE_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}
+    image: ${ADRIE_RENDERER_IMAGE:-${THOTH_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}}
     user: "10001:10001"
     environment:
       ADRIE_RENDERER_MODE: probe
-      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}
+      ADRIE_RENDERER_SANDBOX_CREDENTIAL: ${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}
       ADRIE_RENDERER_PORT: "8080"
     healthcheck:
       test:

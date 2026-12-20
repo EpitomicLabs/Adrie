@@ -6,6 +6,7 @@ import {
   loadProbeConfig,
   loadRendererConfig,
   loadRendererMode,
+  withAdrieNames,
 } from "./config";
 
 const COMPLETE = {
@@ -133,5 +134,42 @@ describe("loadArtifactRoot", () => {
         RendererConfigInvalid,
       );
     }
+  });
+});
+
+describe("withAdrieNames", () => {
+  test("fills a missing new name from its old name", () => {
+    expect(withAdrieNames({ THOTH_RENDERER_PORT: "9000" }).ADRIE_RENDERER_PORT).toBe("9000");
+  });
+
+  test("keeps the new value when both names match", () => {
+    const env = withAdrieNames({ ADRIE_RENDERER_PORT: "9000", THOTH_RENDERER_PORT: "9000" });
+    expect(env.ADRIE_RENDERER_PORT).toBe("9000");
+  });
+
+  test("uses the old value when the new one is empty", () => {
+    const env = withAdrieNames({ ADRIE_RENDERER_PORT: "", THOTH_RENDERER_PORT: "9000" });
+    expect(env.ADRIE_RENDERER_PORT).toBe("9000");
+  });
+
+  test("refuses a pair that differs, naming both and showing neither value", () => {
+    let message = "";
+    try {
+      withAdrieNames({ ADRIE_RENDERER_PORT: "9000", THOTH_RENDERER_PORT: "9001" });
+    } catch (error) {
+      expect(error).toBeInstanceOf(RendererConfigInvalid);
+      message = (error as Error).message;
+    }
+    expect(message).toContain("ADRIE_RENDERER_PORT");
+    expect(message).toContain("THOTH_RENDERER_PORT");
+    expect(message).not.toContain("9000");
+    expect(message).not.toContain("9001");
+  });
+
+  test("builds the same config from the old names", () => {
+    const old = Object.fromEntries(
+      Object.entries(COMPLETE).map(([name, value]) => [name.replace(/^ADRIE_/, "THOTH_"), value]),
+    );
+    expect(loadRendererConfig(withAdrieNames(old))).toEqual(loadRendererConfig(COMPLETE));
   });
 });

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { DispatchClaim, ExpectedOutput, OutputFacts } from "./artifact-root";
 import { ArtifactPathInvalid, ArtifactUnavailable, RendererArtifactRoot, probeWithFfprobe } from "./artifact-root";
 import type { RendererConfig } from "./config";
-import { loadProbeConfig, loadRendererConfig, loadRendererMode } from "./config";
+import { loadProbeConfig, loadRendererConfig, loadRendererMode, withAdrieNames } from "./config";
 import type { RenderBundleAsset, RenderStyleModule } from "./contracts";
 import { expectedOutputOf, parseRenderBundle } from "./contracts";
 import { ControlPlaneClient, ControlPlaneRejected } from "./control-plane-client";
@@ -615,6 +615,10 @@ async function dispatchIdentity(request: Request): Promise<string | null> {
   return dispatchId;
 }
 
+if (import.meta.main) {
+  // Old THOTH_ names still work until the env files are edited (rename PR 2a).
+  Object.assign(process.env, withAdrieNames(process.env));
+}
 if (import.meta.main && loadRendererMode(process.env) === "probe") {
   // The sandbox serves only `/check` and `/probe`, and never these render job routes.
   const { startProbeServer } = await import("./probe-server");

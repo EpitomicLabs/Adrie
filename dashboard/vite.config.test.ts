@@ -18,6 +18,12 @@ test("a local developer token is added on the dev server only when set", () => {
   expect(headers.get("Authorization")).toBe("Bearer thoth_pat_local");
 });
 
+test("the dev token still reads its old name", () => {
+  const headers = new Map<string, string>();
+  injectDevToken({ setHeader: (name, value) => headers.set(name, value) }, { THOTH_DEV_TOKEN: "thoth_pat_old" });
+  expect(headers.get("Authorization")).toBe("Bearer thoth_pat_old");
+});
+
 test("a build refuses a control-plane key in the bundle environment", () => {
   const plugin = refuseBundledKey() as { config: (c: object, e: { command: string }) => void };
   const saved = process.env.VITE_CONTROL_PLANE_API_KEY;

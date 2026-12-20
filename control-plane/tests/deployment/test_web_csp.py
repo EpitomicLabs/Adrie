@@ -114,9 +114,11 @@ def test_the_image_and_the_overlay_carry_the_frame() -> None:
     dockerfile = (ROOT / "Dockerfile.web").read_text(encoding="utf-8")
     assert "COPY --from=build /src/dashboard/dist-frame /srv/frame" in dockerfile
     overlay = (ROOT / "compose.local.web.yml").read_text(encoding="utf-8")
-    assert '"127.0.0.1:${ADRIE_PREVIEW_FRAME_PORT:-8089}:8089"' in overlay
+    assert (
+        '"127.0.0.1:${ADRIE_PREVIEW_FRAME_PORT:-${THOTH_PREVIEW_FRAME_PORT:-8089}}:8089"' in overlay
+    )
     for line in (
-        "ADRIE_PREVIEW_FRAME_ORIGIN: ${ADRIE_PREVIEW_FRAME_ORIGIN:-http://127.0.0.1:8089}",
-        "ADRIE_SITE_ORIGIN: ${ADRIE_SITE_ORIGIN:-http://localhost:8088}",
+        "ADRIE_PREVIEW_FRAME_ORIGIN: ${ADRIE_PREVIEW_FRAME_ORIGIN:-${THOTH_PREVIEW_FRAME_ORIGIN:-http://127.0.0.1:8089}}",
+        "ADRIE_SITE_ORIGIN: ${ADRIE_SITE_ORIGIN:-${THOTH_SITE_ORIGIN:-http://localhost:8088}}",
     ):
         assert line in overlay
