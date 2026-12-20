@@ -9,8 +9,8 @@
 | Open the dashboard or run a development server | [Running Adrie](RUNNING.md) |
 | Work on the dashboard or Studio | [Frontend development](../dashboard/README.md) and [design guidelines](DESIGN.md) |
 | Test the UI without a live account | [Offline dashboard preview](../e2e/README.md#offline-redesign-preview) |
-| Work on workflows or the API | [Python setup](../control-plane/README.md), [HTTP contract](python-control-plane.md#v1-http-contract), and [events](python-control-plane.md#events-and-reconnect) |
-| Configure sign-in or developer access | [Authentication and tokens](python-control-plane.md#sign-in-and-developer-access) |
+| Work on workflows or the API | [Control plane setup](../control-plane/README.md), [HTTP contract](control-plane.md#v1-http-contract), and [events](control-plane.md#events-and-reconnect) |
+| Configure sign-in or developer access | [Authentication and tokens](control-plane.md#sign-in-and-developer-access) |
 | Prepare or check a Docker deployment | [Stage 1 operations](operations/stage1-local-docker.md) |
 | Use the approved logos | [Light Pen and Bloom](../design/adrie-logo/README.md) |
 

@@ -1,6 +1,6 @@
 # Running Adrie
 
-[Documentation](README.md) · [Dashboard](../dashboard/README.md) · [Control plane](python-control-plane.md)
+[Documentation](README.md) · [Dashboard](../dashboard/README.md) · [Control plane](control-plane.md)
 
 ## Choose a local setup
 
@@ -43,7 +43,7 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 - **Provider sign-in.** Use the configured site at [localhost:8088](http://localhost:8088)
   for Google or GitHub callbacks and the email verification step.
 - **Missing sign-in method.** Check [the provider list](http://127.0.0.1:5173/auth/providers)
-  and the [API settings](python-control-plane.md#who-may-sign-in).
+  and the [API settings](control-plane.md#who-may-sign-in).
 - **Origin rejected.** Use the exact loopback URL printed by Vite. Keep the API
   setting `THOTH_SITE_ORIGIN=http://localhost:8088` for local Stage 1. The proxy
   checks the browser origin against its own host and port before forwarding it
@@ -53,8 +53,8 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 
 ## Local development
 
-For backend work, follow the [process and port table](python-control-plane.md#local-topology)
-and [configuration guide](python-control-plane.md#configuration-without-secret-disclosure).
+For backend work, follow the [process and port table](control-plane.md#local-topology)
+and [configuration guide](control-plane.md#configuration-without-secret-disclosure).
 The worker requires the editor PostgreSQL database. Avoid running a second API or
 Temporal server on ports already held by Docker.
 
@@ -82,7 +82,7 @@ uv run adrie-control workflow cancel '<workflow_id>'
 
 If `workflow start` loses the response, repeat the same request using
 `--idempotency-key` with the key printed by the CLI. A fresh key can start a second
-workflow. See the [HTTP contract](python-control-plane.md#v1-http-contract).
+workflow. See the [HTTP contract](control-plane.md#v1-http-contract).
 
 `workflow watch` opens the authorized `/events` Server-Sent Events stream and prints each typed
 lifecycle event until the server closes the stream; it is not a one-time status lookup.

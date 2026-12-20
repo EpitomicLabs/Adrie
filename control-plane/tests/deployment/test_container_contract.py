@@ -376,7 +376,7 @@ def test_quality_workflow_provisions_linux_ffmpeg_for_the_media_tests() -> None:
 
 
 def test_operations_documentation_requires_digest_pinning_and_runtime_injection() -> None:
-    documentation = _repo_text("docs/python-control-plane.md")
+    documentation = _repo_text("docs/control-plane.md")
     digest_prompt = 'Read-Host "Paste the sha256 digest from the successful workflow summary"'
     assert "### Stage 1 compatibility container" in documentation
     assert "ghcr.io/epitomiclabs/adrie@" in documentation

@@ -84,7 +84,7 @@ slice and its retirement gates. The cutover decision itself — soak evidence, h
 rollback — is governed by its own
 [design specification](superpowers/specs/2026-09-02-python-tiktok-stage1-cutover-design.md) and
 [implementation plan](superpowers/plans/2026-09-02-python-tiktok-stage1-cutover.md); see the
-"TikTok Stage 1 operational soak" section of [python-control-plane.md](python-control-plane.md)
+"TikTok Stage 1 operational soak" section of [control-plane.md](control-plane.md)
 for the exact operator sequence.
 
 The active Stage 1 cutover policy is accelerated acceptance:

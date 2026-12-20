@@ -15,7 +15,7 @@ uv run pytest
 For a local stack, start Temporal development server, FastAPI, this package's Temporal worker,
 and the React dashboard in separate terminals. The canonical process commands, ports, safe
 environment-variable handling, endpoints, stop order, and migration/retirement gates are in
-[the operator guide](../docs/python-control-plane.md).
+[the operator guide](../docs/control-plane.md).
 
 Run the deterministic offline vertical smoke with:
 
@@ -29,6 +29,6 @@ authorization, approval across API/worker restart, completion, cancellation, the
 fixtures and does not exercise live providers.
 
 Runtime configuration comes from `adrie_control_plane.config.Settings`.
-See [configuration](../docs/python-control-plane.md#configuration-without-secret-disclosure)
+See [configuration](../docs/control-plane.md#configuration-without-secret-disclosure)
 for required values and [Running Adrie](../docs/RUNNING.md) for local sign-in and the
 `adrie-control` CLI. Keep credentials out of source control and test output.
