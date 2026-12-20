@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the control-plane test suite from WSL. python/.venv is a Windows venv and cannot run here, so
+# Run the control-plane test suite from WSL. control-plane/.venv is a Windows venv and cannot run here, so
 # uv builds a throwaway environment with the project's runtime dependencies instead.
 #
 #     bash scripts/dev/pytest-wsl.sh [pytest args...]      # default: the whole suite
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "$root/python"
+cd "$root/control-plane"
 mkdir -p "$HOME/thoth-tmp"
 
 export THOTH_TEST_WHISPER_MODEL_DIR="${THOTH_TEST_WHISPER_MODEL_DIR:-$HOME/thoth-models/whisper-tiny}"

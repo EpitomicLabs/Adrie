@@ -82,7 +82,7 @@ test("a changed estimate shows the new price and asks again", async () => {
 test("refusals show their own message", async () => {
   for (const [code, text] of [
     ["style_harness_not_configured", /style_harness capability/],
-    ["style_harness_unpriced", /thoth-control prices set/],
+    ["style_harness_unpriced", /adrie-control prices set/],
     ["style_harness_unavailable", /^Not available$/],
     ["style_probe_unavailable", /^Not available$/],
   ] as const) {
@@ -173,7 +173,7 @@ test("the Indonesian labels", async () => {
 
 test("a run that failed on a degradation code shows the operator message", async () => {
   await open(api(), { run: harnessRun({ status: "failed", failure_code: "style_harness_unpriced" }) });
-  expect(screen.getByRole("alert").textContent).toMatch(/thoth-control prices set/);
+  expect(screen.getByRole("alert").textContent).toMatch(/adrie-control prices set/);
 });
 
 // Every failure code the backend writes to a run: the loop, the activity, the workflow and the service.
@@ -185,7 +185,7 @@ const FAILURES: [string, RegExp][] = [
   ["provider_rate_limited", /rate limiting/],
   ["provider_unavailable", /could not be reached/],
   ["invalid_provider_output", /could not read/],
-  ["style_harness_unpriced", /thoth-control prices set/],
+  ["style_harness_unpriced", /adrie-control prices set/],
   ["harness_interrupted", /interrupted/],
   ["style_harness_unavailable", /could not start the run/],
   ["built_in_style", /built-in style/],

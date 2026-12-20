@@ -16,7 +16,7 @@ Membangun pipeline otomatis yang memahami **gaya editing media sosial viral** (T
 ### Python workflow control plane (2026-08-28)
 
 - **Status: additive v1 slice implemented.** FastAPI owns the versioned workflow, approval,
-  artifact authorization, and typed SSE boundary; the React dashboard and `thoth-control` client
+  artifact authorization, and typed SSE boundary; the React dashboard and `adrie-control` client
   consume that HTTP contract rather than constructing Scout commands.
 - **Temporal owns durable lifecycle state.** The Python worker owns source-investigation
   activities.
@@ -40,7 +40,7 @@ Membangun pipeline otomatis yang memahami **gaya editing media sosial viral** (T
 - **Stage 1 local Docker orchestration (2026-09-03): implemented, activation pending.** The
   six-service local topology provides PostgreSQL-backed Temporal, loopback API/UI, persistent
   artifacts/profile storage, and a private same-digest CDP sidecar. Operator inputs are gated by
-  `thoth-control operations stage1-local-preflight`, which enforces the digest form, an absolute
+  `adrie-control operations stage1-local-preflight`, which enforces the digest form, an absolute
   data root outside the repository, an approved worker mode, and non-placeholder credentials.
   Final digest deployment, controlled live smoke and operational soak remain pending.
 - **Stage 1 parity and controlled fallback tooling removed (2026-10-30).** Stage 1 closed under
@@ -130,7 +130,7 @@ Membangun pipeline otomatis yang memahami **gaya editing media sosial viral** (T
   non-reproduced parity timing failure; that flake remains an offline harness limitation, not live
   fallback evidence.
 - **Stage 1 controlled fallback gate `f1` (2026-09-25): implemented and verified offline,
-  unpublished, never run.** `thoth-control operations stage1-controlled-fallback-preflight` and
+  unpublished, never run.** `adrie-control operations stage1-controlled-fallback-preflight` and
   `stage1-controlled-fallback-run --gate-id f1` drive the deployed legacy supervisor once through
   the `compose.stage1.controlled-fallback.yml` one-shot overlay, with fail-closed inputs,
   append-only attempt and index evidence, and fixed verdict precedence (commits `a02dd53`,

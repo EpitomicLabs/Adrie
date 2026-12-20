@@ -42,7 +42,7 @@ jobs:
             echo "unexpected yt-dlp version from PyPI" >&2
             exit 1
           fi
-          pinned="$(grep -oP 'yt-dlp==\K[0-9.]+' python/pyproject.toml | head -n 1)"
+          pinned="$(grep -oP 'yt-dlp==\K[0-9.]+' control-plane/pyproject.toml | head -n 1)"
           newest="$(printf '%s\n%s\n' "$pinned" "$latest" | sort -V | tail -n 1)"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
@@ -82,12 +82,12 @@ jobs:
           LATEST: ${{ steps.versions.outputs.latest }}
           PINNED: ${{ steps.versions.outputs.pinned }}
         run: |
-          sed -i "s/yt-dlp==${PINNED}/yt-dlp==${LATEST}/g" python/pyproject.toml
-          uv lock --project python --upgrade-package yt-dlp
+          sed -i "s/yt-dlp==${PINNED}/yt-dlp==${LATEST}/g" control-plane/pyproject.toml
+          uv lock --project control-plane --upgrade-package yt-dlp
 
       - name: Run the offline tests
         if: steps.versions.outputs.newer == 'true'
-        working-directory: python
+        working-directory: control-plane
         run: |
           uv sync --frozen --all-groups --extra acquisition
           uv run python ../docker/fetch_speech_models.py --whisper tiny --out "$RUNNER_TEMP/models"
@@ -107,7 +107,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add python/pyproject.toml python/uv.lock
+          git add control-plane/pyproject.toml control-plane/uv.lock
           git commit -m "chore(deps): bump yt-dlp to ${LATEST}"
           gh auth setup-git
           git push --force origin "$branch"

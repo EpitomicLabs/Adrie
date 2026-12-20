@@ -13,7 +13,7 @@
 import { resolve } from "node:path";
 
 const REPOSITORY = resolve(import.meta.dir, "../..");
-const SOURCE = resolve(REPOSITORY, "python/openapi.json");
+const SOURCE = resolve(REPOSITORY, "control-plane/openapi.json");
 const TARGET = resolve(import.meta.dir, "../src/generated/edit-document.schema.json");
 const ROOT = "EditDocumentV2";
 const PREFIX = "#/components/schemas/";

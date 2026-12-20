@@ -9,7 +9,7 @@ import { STYLE_MODULES } from "./style-modules-none";
 
 test("the SDK's slot names are the control plane's SlotName", () => {
   const source = readFileSync(
-    new URL("../../../python/src/thoth_control_plane/domain/style_templates.py", import.meta.url),
+    new URL("../../../control-plane/src/adrie_control_plane/domain/style_templates.py", import.meta.url),
     "utf8",
   );
   const literal = /^SlotName = Literal\[(.+)\]$/m.exec(source)![1]!;

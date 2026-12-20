@@ -88,7 +88,7 @@ jobs:
           fi
           # A dependency bump changes the image's browsers (patchright, camoufox): the smoke's
           # launch check must run (the 2026-10-23 refresh shipped a driver without its browser).
-          if printf '%s\n' "$changed" | grep -Eq '^(Dockerfile|compose\.|docker/|deploy/|python/migrations/|python/uv\.lock|python/pyproject\.toml|renderer/|packages/remotion-composition/|packages/style-sdk/|\.github/workflows/container-image\.yml)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(Dockerfile|compose\.|docker/|deploy/|control-plane/migrations/|control-plane/uv\.lock|control-plane/pyproject\.toml|renderer/|packages/remotion-composition/|packages/style-sdk/|\.github/workflows/container-image\.yml)'; then
             smoke="true"
           fi
           echo "parity_needed=$parity" >> "$GITHUB_OUTPUT"
@@ -113,7 +113,7 @@ jobs:
         with:
           version: "0.13.13"
           enable-cache: true
-          cache-dependency-glob: python/uv.lock
+          cache-dependency-glob: control-plane/uv.lock
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -121,12 +121,12 @@ jobs:
           bun-version: "1.4.5"
 
       - name: Install locked Python dependencies
-        run: uv sync --project python --frozen --all-groups --extra acquisition
+        run: uv sync --project control-plane --frozen --all-groups --extra acquisition
 
       - name: Run Ruff checks
         run: |
-          uv run --project python ruff check python/src python/tests
-          uv run --project python ruff format --check python/src python/tests
+          uv run --project control-plane ruff check control-plane/src control-plane/tests
+          uv run --project control-plane ruff format --check control-plane/src control-plane/tests
 
       - name: Install media test dependencies
         run: |
@@ -139,12 +139,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('python/uv.lock') }}
+          key: ${{ runner.os }}-playwright-${{ hashFiles('control-plane/uv.lock') }}
 
       # The card crop tests check their selectors against recorded pages in Chromium (spec 5c-2);
       # THOTH_REQUIRE_BROWSER_TESTS below turns a missing browser into a failure, not a skip.
       - name: Install Chromium for the browser-backed tests
-        working-directory: python
+        working-directory: control-plane
         run: uv run playwright install --with-deps chromium
 
       - name: Cache speech test models
@@ -154,11 +154,11 @@ jobs:
           path: ${{ runner.temp }}/models
           key: ${{ runner.os }}-speech-models-${{ hashFiles('docker/fetch_speech_models.py') }}
 
-      # Run from python/ so pytest reads python/pyproject.toml (asyncio_mode, markers);
+      # Run from control-plane/ so pytest reads control-plane/pyproject.toml (asyncio_mode, markers);
       # from the repository root it finds no config and unmarked async tests fail.
       - name: Fetch speech test models
         if: steps.models-cache.outputs.cache-hit != 'true'
-        working-directory: python
+        working-directory: control-plane
         run: uv run python ../docker/fetch_speech_models.py --whisper tiny --out "$RUNNER_TEMP/models"
 
       - name: Start a throwaway MinIO for the media store contract
@@ -174,7 +174,7 @@ jobs:
           curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null
 
       - name: Run Python non-live tests
-        working-directory: python
+        working-directory: control-plane
         env:
           THOTH_TEST_WHISPER_MODEL_DIR: ${{ runner.temp }}/models/whisper-tiny
           THOTH_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization
@@ -497,7 +497,7 @@ jobs:
         with:
           version: "0.13.13"
           enable-cache: true
-          cache-dependency-glob: python/uv.lock
+          cache-dependency-glob: control-plane/uv.lock
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -535,7 +535,7 @@ jobs:
 
       - name: Validate the operator inputs
         run: |
-          uv run --project python thoth-control operations stage1-local-preflight             --env-file stage1.ci.env
+          uv run --project control-plane adrie-control operations stage1-local-preflight             --env-file stage1.ci.env
 
       - name: Start the non-live services
         run: docker compose ${COMPOSE_FILE_ARGS} up -d --wait postgresql editor-postgresql temporal temporal-ui api
@@ -543,8 +543,8 @@ jobs:
       - name: Apply Creator Studio editor migration
         run: |
           set -euo pipefail
-          test "$(docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api thoth-control editor migrate | tail -1)" = "$(ls python/migrations/editor/0*.sql | wc -l | tr -d ' ')"
-          test "$(docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api thoth-control editor migrate | tail -1)" = "0"
+          test "$(docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api adrie-control editor migrate | tail -1)" = "$(ls control-plane/migrations/editor/0*.sql | wc -l | tr -d ' ')"
+          test "$(docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api adrie-control editor migrate | tail -1)" = "0"
 
       - name: Verify identity, storage, and loopback isolation
         run: |

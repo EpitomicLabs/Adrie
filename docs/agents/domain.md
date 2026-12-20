@@ -1,7 +1,7 @@
 # Domain Docs
 
 > **This repo is single-context.** One `CONTEXT.md` and one `docs/adr/` at the
-> repo root cover the whole project — the Python control plane (`python/`), the
+> repo root cover the whole project — the Python control plane (`control-plane/`), the
 > dashboard (`dashboard/`), and the renderer (`renderer/`, `packages/`) share them.
 > There is no `CONTEXT-MAP.md`; ignore the multi-context sections below.
 

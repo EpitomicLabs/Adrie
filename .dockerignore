@@ -22,7 +22,7 @@ data/cookies.txt
 
 # Dependency and language caches
 **/node_modules
-python/.venv
+control-plane/.venv
 **/__pycache__
 **/*.pyc
 **/.pytest_cache

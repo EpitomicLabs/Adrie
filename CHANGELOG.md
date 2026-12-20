@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-20 - Move the control plane to control-plane/ as adrie_control_plane
+
+- First step of the Adrie internal rename (design `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, plan `docs/superpowers/plans/2026-12-20-adrie-rename-pr1-folder-package.md`). The Python tree moved from `python/` to `control-plane/` with `git mv`, the package from `thoth_control_plane` to `adrie_control_plane`, and the distribution to `adrie-control-plane`.
+- The CLI is `adrie-control`; `thoth-control` runs the same app until the old names are retired. Docs, scripts, workflows and the Workshop's price hint use the new name. `docs/python-control-plane.md` is now `docs/control-plane.md`.
+- Paths updated in the Makefile, Dockerfile, Compose (the api command names the module), the CI, DAST and yt-dlp workflows, Dependabot, the dev and deploy scripts, the dashboard's OpenAPI generation, the renderer and composition tests. `uv.lock` was regenerated with uv 0.13.13; only the project's own entry changed.
+- A new test fails while `python/` paths or `thoth_control_plane` appear outside history. Unchanged on purpose: container paths under `/opt/thoth` and `/var/lib/thoth`, every `THOTH_*` name, queues, headers, cookies, storage keys and data names.
+- An image from this branch needs this branch's `compose.stage1.local.yml`, and a rollback must restore both.
+- Next steps: push and a pull request need the operator's approval, after `chore/adrie-visible-names` and PR #185. Then PR 2 of the design (settings, headers, cookies, browser names).
+
 ## 2026-12-20 - Use the Adrie name where people and models read it
 
 - Editor migration 0040 renames the bootstrap workspace from `Thoth` (seeded by 0013) to `Adrie`, which the project switcher shows. It changes the row only while it still has the seeded name. Stage1 still showed `Thoth`; it changes when an image with this migration is deployed.

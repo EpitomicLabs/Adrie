@@ -195,7 +195,7 @@ services:
     user: "10001:10001"
     command:
       - /opt/thoth/python/.venv/bin/uvicorn
-      - thoth_control_plane.api.app:create_app
+      - adrie_control_plane.api.app:create_app
       - --factory
       - --host
       - 0.0.0.0
@@ -302,9 +302,9 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from thoth_control_plane.config import Settings
-from thoth_control_plane.domain.edit_document_v2 import EditDocumentV2
-from thoth_control_plane.infrastructure.media_store import MediaUnavailable, build_media_store
+from adrie_control_plane.config import Settings
+from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
+from adrie_control_plane.infrastructure.media_store import MediaUnavailable, build_media_store
 
 BASE = "http://127.0.0.1:8000/api/v1"
 #: The control plane's own media store: the smoke seeds and reads objects, never a volume.
@@ -650,8 +650,8 @@ def studio_import():
     stored on its clip, switched off, with its track left unmuted. Stage 5c-2 (spec 2026-10-22):
     the post card opens the video, the profile page, a creator clip and a creator photo follow
     the main in their own scenes."""
-    from thoth_control_plane.assembly.models import ContentSet
-    from thoth_control_plane.infrastructure.report_store import ReportStore
+    from adrie_control_plane.assembly.models import ContentSet
+    from adrie_control_plane.infrastructure.report_store import ReportStore
 
     ensure_project()
     workflow_id = "wf_smoke_studio"
@@ -872,11 +872,11 @@ endpoint() {
 compose up --detach --wait --wait-timeout "$start_timeout" editor-postgresql temporal minio >/dev/null 2>&1 \
     || fail api_healthz_ready
 # The schema exists before the control plane does, exactly as a deployment does it.
-compose run --rm --no-deps -T api thoth-control editor migrate >/dev/null \
+compose run --rm --no-deps -T api adrie-control editor migrate >/dev/null \
     || fail api_healthz_ready
 # The private bucket exists before the control plane does, as the deploy's media import makes it.
 compose run --rm --no-deps -T api /opt/thoth/python/.venv/bin/python -c \
-    "from thoth_control_plane.config import Settings; from thoth_control_plane.infrastructure.s3_media_store import S3MediaStore; S3MediaStore.from_settings(Settings()).ensure_bucket()" \
+    "from adrie_control_plane.config import Settings; from adrie_control_plane.infrastructure.s3_media_store import S3MediaStore; S3MediaStore.from_settings(Settings()).ensure_bucket()" \
     >/dev/null || fail api_healthz_ready
 # The API healthcheck proves both endpoints, so `--wait` already gates readiness.
 compose up --detach --wait --wait-timeout "$start_timeout" api >/dev/null 2>&1 \
@@ -1009,7 +1009,7 @@ echo web_serves_the_spa_on_deep_paths=true
 echo web_missing_asset_is_404=true
 [ "$(web /api/v1/projects)" = "403" ] || fail web_requires_a_session
 echo web_requires_a_session=true
-dev_token=$(compose exec -T api thoth-control tokens create --email smoke@thoth.test --name smoke --scope admin | tr -d '\r') \
+dev_token=$(compose exec -T api adrie-control tokens create --email smoke@thoth.test --name smoke --scope admin | tr -d '\r') \
     || fail developer_token_accepted
 [ "$(web /api/v1/projects GET "$dev_token")" = "200" ] || fail developer_token_accepted
 echo developer_token_accepted=true
@@ -1021,9 +1021,9 @@ echo developer_token_revoked=true
 
 # --- workspace isolation: a second user never sees the first user's project (spec 2026-10-19) ---
 # smoke@thoth.test signed up first in this smoke, so it owns ws_bootstrap; second@ gets its own.
-first_token=$(compose exec -T api thoth-control tokens create --email smoke@thoth.test --name iso --scope admin | tr -d '\r') \
+first_token=$(compose exec -T api adrie-control tokens create --email smoke@thoth.test --name iso --scope admin | tr -d '\r') \
     || fail workspaces_are_isolated
-second_token=$(compose exec -T api thoth-control tokens create --email second@thoth.test --name iso --scope admin | tr -d '\r') \
+second_token=$(compose exec -T api adrie-control tokens create --email second@thoth.test --name iso --scope admin | tr -d '\r') \
     || fail workspaces_are_isolated
 second_project=$(BODY=1 web /api/v1/projects POST "$second_token" '{"name":"Second"}' \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["project_id"])') \
@@ -1046,7 +1046,7 @@ first_videos=$(usage_videos "$first_token") || fail usage_counts_the_render
 echo usage_counts_the_render=true
 
 # --- billing: a workspace past its free allowance is refused before anything starts (2026-10-20) ---
-compose exec -T api thoth-control plans set free --name Free --price-idr 0 --workflows 0 --videos 1 >/dev/null \
+compose exec -T api adrie-control plans set free --name Free --price-idr 0 --workflows 0 --videos 1 >/dev/null \
     || fail plan_limit_is_enforced
 plan=$(BODY=1 web /api/v1/billing GET "$second_token" | python3 -c 'import json,sys; print(json.load(sys.stdin)["plan"]["plan_id"])') \
     || fail plan_limit_is_enforced

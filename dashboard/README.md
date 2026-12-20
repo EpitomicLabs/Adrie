@@ -35,7 +35,7 @@ style modules with the running stack, follow the [two-origin preview setup](../e
 | [src/api/](src/api/) | API clients and generated contract types |
 | [vite.auth.ts](vite.auth.ts) | Local proxy and build-time credential guard |
 
-After changing the [OpenAPI contract](../python/openapi.json), run
+After changing the [OpenAPI contract](../control-plane/openapi.json), run
 `bun run generate:control-plane-types` and review the generated diff.
 
 See [dashboard design](../docs/DESIGN.md) and [brand assets](../design/adrie-logo/README.md)

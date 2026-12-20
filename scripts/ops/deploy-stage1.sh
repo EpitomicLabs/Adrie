@@ -20,7 +20,7 @@ step preflight
 [ -n "$(value THOTH_WEB_IMAGE)" ] || { echo "THOTH_WEB_IMAGE is not pinned" >&2; exit 1; }
 docker run --rm -v "$root:$root:ro" -v "$(dirname "$provider_env"):$(dirname "$provider_env"):ro" \
     -v "$data_root:$data_root:ro" -w "$root" --user 0 "$image" \
-    /opt/thoth/python/.venv/bin/thoth-control operations stage1-local-preflight \
+    /opt/thoth/python/.venv/bin/adrie-control operations stage1-local-preflight \
     --env-file "$env_file" --provider-env-file "$provider_env" 2>&1 | tail -5
 step browser-capability
 # The stealthy sessions launch through patchright's own Chromium revision; a refreshed
@@ -31,9 +31,9 @@ step config
 "${compose[@]}" config --quiet && echo "config ok"
 "${compose[@]}" config --images
 step migrate
-"${compose[@]}" run --rm --no-deps api thoth-control editor migrate 2>&1 | tail -3
+"${compose[@]}" run --rm --no-deps api adrie-control editor migrate 2>&1 | tail -3
 step backfill-runs
-"${compose[@]}" run --rm --no-deps api thoth-control workflow backfill 2>&1 | tail -1
+"${compose[@]}" run --rm --no-deps api adrie-control workflow backfill 2>&1 | tail -1
 step save-captcha-outcomes
 # The new worker starts with an empty log; keep the solver's outcome lines first.
 bash scripts/ops/captcha-outcomes.sh "$env_file"
@@ -49,7 +49,7 @@ if [ -d "$data_root/artifacts" ]; then
     # The importer exits 1 on invalid files or an unavailable store; capture that so the
     # message below prints instead of set -e ending the script silently.
     import_rc=0
-    import_line=$("${compose[@]}" "${on_volume[@]}" thoth-control reports import \
+    import_line=$("${compose[@]}" "${on_volume[@]}" adrie-control reports import \
         --artifact-root /var/lib/thoth/artifacts 2>&1 | tail -1) || import_rc=$?
     echo "$import_line"
     if [ "$import_rc" -ne 0 ]; then
@@ -71,7 +71,7 @@ if [ -d "$data_root/artifacts" ]; then
         # Same guard as the report import: a failed or unclean import leaves the old worker
         # stopped. `$mode` is unquoted on purpose: empty means the plain media import.
         media_rc=0
-        media_line=$("${compose[@]}" "${on_volume[@]}" thoth-control media import $mode \
+        media_line=$("${compose[@]}" "${on_volume[@]}" adrie-control media import $mode \
             --artifact-root /var/lib/thoth/artifacts 2>&1 | tail -1) || media_rc=$?
         echo "$media_line"
         if [ "$media_rc" -ne 0 ]; then

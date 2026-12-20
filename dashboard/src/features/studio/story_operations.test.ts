@@ -9,7 +9,7 @@ import cases from "./story_operation_cases.json";
 import { createEditorState, editorReducer } from "./editor_state";
 import { applyTimelineOperation } from "./timeline_domain";
 
-// The same cases hold the server's `apply_edit_operations` (python/tests/domain/test_story_operations.py).
+// The same cases hold the server's `apply_edit_operations` (control-plane/tests/domain/test_story_operations.py).
 const base = cases.base as unknown as EditDocumentV2;
 const assets: Record<string, EditorAsset> = Object.fromEntries(
   Object.entries(cases.assets).map(([id, ref]) => [id, { ...ref, media_type: "application/octet-stream" } as EditorAsset]),

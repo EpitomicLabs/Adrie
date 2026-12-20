@@ -332,7 +332,7 @@ export function issueTarget(issue: TimelineIssue): {
 /**
  * Apply one typed operation to a copy of `document`.
  *
- * The rules mirror `thoth_control_plane.domain.timeline_operations`, so an
+ * The rules mirror `adrie_control_plane.domain.timeline_operations`, so an
  * operation the reducer accepts is one the control plane will accept too. A
  * refusal throws and the caller keeps the untouched original.
  */

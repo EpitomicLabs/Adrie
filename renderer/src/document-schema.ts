@@ -1,7 +1,7 @@
 /**
  * Runtime validation of the saved document, from the control plane's contract.
  *
- * The schema beside this file is generated from `python/openapi.json`, so the
+ * The schema beside this file is generated from `control-plane/openapi.json`, so the
  * renderer checks the same shape Python already enforced without keeping a
  * second handwritten copy of it. Nothing about a rejection is reported: the
  * caller raises its own fixed code, and the offending value never escapes.

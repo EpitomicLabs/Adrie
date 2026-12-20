@@ -69,7 +69,7 @@ npx e2e run tests/studio-audit-fixes.e2e.ts tests/studio-media.e2e.ts tests/stud
 
 `e2e.write.config.ts` reads two files two folders above this one, or from the paths in `THOTH_E2E_WRITE_TOKEN_FILE` and `THOTH_E2E_WRITE_PROJECT_FILE`:
 
-- `e2e-write-token`: `thoth-control tokens create --scope write --days 1`, stored without printing it.
+- `e2e-write-token`: `adrie-control tokens create --scope write --days 1`, stored without printing it.
 - `e2e-write-project`: the id of a project made only for this.
 
 ```bash

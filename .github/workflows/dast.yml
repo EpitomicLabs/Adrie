@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           docker compose ${COMPOSE_FILE_ARGS} up -d --wait postgresql editor-postgresql temporal minio
-          docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api thoth-control editor migrate | tail -1
+          docker compose ${COMPOSE_FILE_ARGS} run --rm --no-deps api adrie-control editor migrate | tail -1
           docker compose ${COMPOSE_FILE_ARGS} up -d --wait api web
 
       - name: Sign in and prove both credentials work
@@ -113,7 +113,7 @@ jobs:
         if: ${{ !cancelled() && steps.signin.outcome == 'success' }}
         run: |
           set -euo pipefail
-          cp python/openapi.json "${RUNNER_TEMP}/zap/openapi.json"
+          cp control-plane/openapi.json "${RUNNER_TEMP}/zap/openapi.json"
           status=0
           docker run --rm --network host -v "${RUNNER_TEMP}/zap:/zap/wrk:rw" -e ZAP_AUTH_HEADER_VALUE="$(cat "${RUNNER_TEMP}/zap-bearer")" "${ZAP_IMAGE}" zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O "${SITE}" -I -w api.md -r api.html || status=$?
           cat "${RUNNER_TEMP}/zap/api.md" >> "${GITHUB_STEP_SUMMARY}"

@@ -48,7 +48,7 @@ data. For a first setup, sign-in help, or a preview with synthetic data, see
 | Area | What lives there |
 | --- | --- |
 | [Dashboard](dashboard/README.md) | React 19, TypeScript, Studio, and the isolated style preview |
-| [Control plane](python/README.md) | FastAPI, Temporal workflows, acquisition, attribution, and assembly |
+| [Control plane](control-plane/README.md) | FastAPI, Temporal workflows, acquisition, attribution, and assembly |
 | [Renderer](renderer/) and [shared packages](packages/) | Remotion rendering, compositions, and the style SDK |
 | [Deployment](docs/operations/stage1-local-docker.md) | Docker Compose, Caddy, service images, and operational checks |
 | [End-to-end tests](e2e/README.md) | Browser tests and the offline dashboard with synthetic projects |

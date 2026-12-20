@@ -1,6 +1,6 @@
 # Running Adrie
 
-[Documentation](README.md) · [Dashboard](../dashboard/README.md) · [Control plane](python-control-plane.md)
+[Documentation](README.md) · [Dashboard](../dashboard/README.md) · [Control plane](control-plane.md)
 
 ## Choose a local setup
 
@@ -43,7 +43,7 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 - **Provider sign-in.** Use the configured site at [localhost:8088](http://localhost:8088)
   for Google or GitHub callbacks and the email verification step.
 - **Missing sign-in method.** Check [the provider list](http://127.0.0.1:5173/auth/providers)
-  and the [API settings](python-control-plane.md#who-may-sign-in).
+  and the [API settings](control-plane.md#who-may-sign-in).
 - **Origin rejected.** Use the exact loopback URL printed by Vite. Keep the API
   setting `THOTH_SITE_ORIGIN=http://localhost:8088` for local Stage 1. The proxy
   checks the browser origin against its own host and port before forwarding it
@@ -53,36 +53,36 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 
 ## Local development
 
-For backend work, follow the [process and port table](python-control-plane.md#local-topology)
-and [configuration guide](python-control-plane.md#configuration-without-secret-disclosure).
+For backend work, follow the [process and port table](control-plane.md#local-topology)
+and [configuration guide](control-plane.md#configuration-without-secret-disclosure).
 The worker requires the editor PostgreSQL database. Avoid running a second API or
 Temporal server on ports already held by Docker.
 
 1. Start the Temporal development server on `7233`.
-2. Start FastAPI and the Python worker in separate terminals inside `python/`.
+2. Start FastAPI and the Python worker in separate terminals inside `control-plane/`.
 3. Start [Vite](#dashboard-with-hot-reload). The worker polls `thoth-control-plane`.
 4. Stop Vite, FastAPI, the worker, and then Temporal with `Ctrl+C` in each terminal.
 
-### The `thoth-control` client
+### The `adrie-control` client
 
-Run `thoth-control` from `python/` after [installing dependencies](../python/README.md).
+Run `adrie-control` from `control-plane/` after [installing dependencies](../control-plane/README.md).
 Set `THOTH_CONTROL_PLANE_URL` (default `http://localhost:8000`) and supply
 `THOTH_CONTROL_PLANE_API_KEY` through the environment. Keep secrets out of shell history.
 
-Use `uv run thoth-control workflow --help` to inspect commands without starting a run.
+Use `uv run adrie-control workflow --help` to inspect commands without starting a run.
 The following are separate examples for a real workspace. Replace the placeholders
 and run only the action you intend. Starting a workflow can incur provider charges.
 
 ```powershell
-uv run thoth-control workflow start --url '<source_url>' --style '<preset_id>'
-uv run thoth-control workflow watch '<workflow_id>'
-uv run thoth-control workflow approve '<workflow_id>' --approval-id '<approval_id>' --decision approve
-uv run thoth-control workflow cancel '<workflow_id>'
+uv run adrie-control workflow start --url '<source_url>' --style '<preset_id>'
+uv run adrie-control workflow watch '<workflow_id>'
+uv run adrie-control workflow approve '<workflow_id>' --approval-id '<approval_id>' --decision approve
+uv run adrie-control workflow cancel '<workflow_id>'
 ```
 
 If `workflow start` loses the response, repeat the same request using
 `--idempotency-key` with the key printed by the CLI. A fresh key can start a second
-workflow. See the [HTTP contract](python-control-plane.md#v1-http-contract).
+workflow. See the [HTTP contract](control-plane.md#v1-http-contract).
 
 `workflow watch` opens the authorized `/events` Server-Sent Events stream and prints each typed
 lifecycle event until the server closes the stream; it is not a one-time status lookup.
@@ -91,7 +91,7 @@ lifecycle event until the server closes the stream; it is not a one-time status 
 
 Workflow reports (source investigation, attribution, assembly, footage) live in
 the `workflow_reports` table of the editor PostgreSQL, not in report files. `make deploy` runs, in
-this order: `editor migrate` -> stop the old worker -> `thoth-control reports import` (imports the
+this order: `editor migrate` -> stop the old worker -> `adrie-control reports import` (imports the
 existing report files once) -> check the import printed `invalid=0` -> `up -d --wait`. If the
 import is not clean the script exits with the old worker still stopped; decide, then re-run.
 
