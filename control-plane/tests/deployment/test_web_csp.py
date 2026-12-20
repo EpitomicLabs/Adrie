@@ -113,7 +113,7 @@ def test_the_frame_site_serves_only_its_static_build() -> None:
 def test_the_image_and_the_overlay_carry_the_frame() -> None:
     dockerfile = (ROOT / "Dockerfile.web").read_text(encoding="utf-8")
     assert "COPY --from=build /src/dashboard/dist-frame /srv/frame" in dockerfile
-    overlay = (ROOT / "compose.stage1.web.yml").read_text(encoding="utf-8")
+    overlay = (ROOT / "compose.local.web.yml").read_text(encoding="utf-8")
     assert '"127.0.0.1:${THOTH_PREVIEW_FRAME_PORT:-8089}:8089"' in overlay
     for line in (
         "THOTH_PREVIEW_FRAME_ORIGIN: ${THOTH_PREVIEW_FRAME_ORIGIN:-http://127.0.0.1:8089}",

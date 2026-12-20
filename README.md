@@ -28,7 +28,7 @@ The project is under active development.
 
 ## Preview the dashboard
 
-If the local Stage 1 stack is running, open [the dashboard](http://localhost:8088).
+If the local stack is running, open [the dashboard](http://localhost:8088).
 For live frontend changes, use the same API on port `8000` and start Vite from
 the repository root.
 
@@ -50,7 +50,7 @@ data. For a first setup, sign-in help, or a preview with synthetic data, see
 | [Dashboard](dashboard/README.md) | React 19, TypeScript, Studio, and the isolated style preview |
 | [Control plane](control-plane/README.md) | FastAPI, Temporal workflows, acquisition, attribution, and assembly |
 | [Renderer](renderer) and [shared packages](packages) | Remotion rendering, compositions, and the style SDK |
-| [Deployment](docs/operations/stage1-local-docker.md) | Docker Compose, Caddy, service images, and operational checks |
+| [Deployment](docs/operations/local-docker.md) | Docker Compose, Caddy, service images, and operational checks |
 | [End-to-end tests](e2e/README.md) | Browser tests and the offline dashboard with synthetic projects |
 | [Brand assets](design/adrie-logo/README.md) | Light Pen product identity and Bloom generative symbol |
 

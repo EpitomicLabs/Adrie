@@ -19,7 +19,7 @@ permissions:
 
 env:
   ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
-  COMPOSE_FILE_ARGS: --env-file stage1.dast.env -f compose.stage1.local.yml -f compose.stage1.web.yml
+  COMPOSE_FILE_ARGS: --env-file local.dast.env -f compose.local.yml -f compose.local.web.yml
   SITE: http://127.0.0.1:8088
 
 jobs:
@@ -69,7 +69,7 @@ jobs:
             echo "THOTH_AUTH_DEV_USERNAME=zap"
             echo "THOTH_AUTH_DEV_PASSWORD=$(openssl rand -hex 24)"
             echo "THOTH_AUTH_DEV_EMAIL=zap@dast.test"
-          } > stage1.dast.env
+          } > local.dast.env
 
       - name: Start the site
         run: |
@@ -83,7 +83,7 @@ jobs:
         id: signin
         run: |
           set -euo pipefail
-          value() { grep -E "^$1=" stage1.dast.env | cut -d= -f2-; }
+          value() { grep -E "^$1=" local.dast.env | cut -d= -f2-; }
           body="$(printf '{"username":"%s","password":"%s"}' "$(value THOTH_AUTH_DEV_USERNAME)" "$(value THOTH_AUTH_DEV_PASSWORD)")"
           curl -fsS -c jar.txt -H "Origin: ${SITE}" -H "Content-Type: application/json" -d "${body}" "${SITE}/auth/password" >/dev/null
           session="$(awk '$6 == "thoth_session" {print $7}' jar.txt)"

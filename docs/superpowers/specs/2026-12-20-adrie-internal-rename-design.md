@@ -124,7 +124,11 @@ full test suite, `make lint`, the dashboard checks and the offline browser suite
 
 ### PR 4: the local stack is no longer "stage1"
 
-Builds on PR 2's fallback mechanism, so it lands after it.
+Split by the operator on 2026-12-20: **4a** (files, Compose and env file names, the preflight
+command, docs) lands first, with its own plan `docs/superpowers/plans/2026-12-20-local-stack-names.md`;
+**4b** (the `THOTH_STAGE1_*` settings) lands with PR 2, which brings the settings fallback. The
+deploy script keeps the hidden `stage1-local-preflight` name, because it runs the preflight inside
+the image it deploys.
 
 - Files: `compose.stage1.local.yml`, `compose.stage1.providers.yml`, `compose.stage1.renderer.yml`
   and `compose.stage1.web.yml` become `compose.local.yml`, `compose.local.providers.yml`,

@@ -1,4 +1,4 @@
-# Provider overlay: `-f compose.stage1.local.yml -f compose.stage1.providers.yml`.
+# Provider overlay: `-f compose.local.yml -f compose.local.providers.yml`.
 #
 # The worker's model provider credentials (vision, subtitle OCR). The credential is an
 # operator-held file on restricted storage outside the repository; only its absolute

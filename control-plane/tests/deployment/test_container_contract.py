@@ -79,7 +79,7 @@ def test_the_stealthy_browser_launch_smoke_gates_publication_and_deploy() -> Non
     smoke = workflow.split("  stack-smoke:", 1)[1].split("  template-release-parity:", 1)[0]
     assert "test-browser-offline.sh" in validation
     assert "test-browser-offline.sh" in smoke
-    assert "test-browser-offline.sh" in _repo_text("scripts/ops/deploy-stage1.sh")
+    assert "test-browser-offline.sh" in _repo_text("scripts/ops/deploy-local.sh")
 
 
 def test_dockerfile_keeps_a_non_root_runtime() -> None:
@@ -129,7 +129,7 @@ def test_container_workflow_boots_the_stack_it_publishes() -> None:
     assert "exec -T api id -u" in smoke
     assert "test -w /var/lib/thoth/artifacts" in smoke
     assert "operator namespace describe" in smoke
-    assert "stage1-local-preflight" in smoke
+    assert "operations local-preflight" in smoke
 
 
 def test_container_workflow_smoke_never_starts_the_live_services() -> None:
@@ -189,7 +189,7 @@ def test_container_workflow_pins_gates_tags_platform_and_digest_summary() -> Non
     # Fail fast on lint and Compose config before installing browsers or running pytest.
     quality = workflow.split("  quality:", 1)[1].split("  validate-image:", 1)[0]
     assert quality.index("Run Ruff checks") < quality.index("Run Python non-live tests")
-    assert quality.index("Validate local Stage 1 Compose") < quality.index(
+    assert quality.index("Validate the local stack Compose files") < quality.index(
         "Run Python non-live tests"
     )
 
@@ -276,8 +276,8 @@ def test_container_workflow_never_prints_a_generated_credential() -> None:
     for line in generated:
         # Every generated value goes straight into the ignored throwaway file.
         assert line.strip().startswith('echo "THOTH_')
-    assert "> stage1.ci.env" in workflow
-    assert "cat stage1.ci.env" not in workflow
+    assert "> local.ci.env" in workflow
+    assert "cat local.ci.env" not in workflow
 
 
 def test_renderer_smoke_is_a_two_image_self_cleaning_harness() -> None:
@@ -518,7 +518,7 @@ def test_pull_request_builds_load_the_image_and_prove_the_browser_launches() -> 
     assert "load: true" in validate
     assert "tags: ${{ env.CANDIDATE_IMAGE }}" in validate
     assert 'bash docker/test-browser-offline.sh "${CANDIDATE_IMAGE}"' in validate
-    assert "compose.stage1.local.yml" not in validate
+    assert "compose.local.yml" not in validate
 
 
 def test_published_digest_is_proved_by_the_same_harness() -> None:
@@ -554,7 +554,7 @@ def test_editor_preview_signing_key_is_injected_at_runtime_only() -> None:
     smoke = workflow.split("  stack-smoke:", 1)[1]
     assert 'echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"' in smoke
     # Generated into the throwaway env file, never echoed as an output or a summary.
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in smoke.split("> stage1.ci.env", 1)[1]
+    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in smoke.split("> local.ci.env", 1)[1]
 
 
 def test_renderer_image_carries_the_composition_without_the_release_capsule() -> None:
@@ -789,7 +789,7 @@ def test_the_face_models_are_pinned_fetched_and_checked() -> None:  # spec 10.12
 
 
 def test_the_deploy_imports_reports_with_the_old_worker_stopped() -> None:
-    script = _repo_text("scripts/ops/deploy-stage1.sh")
+    script = _repo_text("scripts/ops/deploy-local.sh")
     order = [
         script.index("editor migrate"),
         script.index("stop worker"),
@@ -806,7 +806,7 @@ def test_web_serves_missing_assets_as_404_and_publishes_domain_ports() -> None:
     assets = caddyfile[caddyfile.index("handle /assets/*") :]
     assets = assets[: assets.index("}") + 1]
     assert "file_server" in assets and "try_files" not in assets
-    overlay = (root / "compose.stage1.web.yml").read_text(encoding="utf-8")
+    overlay = (root / "compose.local.web.yml").read_text(encoding="utf-8")
     assert ":8080" in overlay and ":8443" in overlay  # host 80/443 map here for a domain
     assert "THOTH_WEB_HTTP_BIND" in overlay and "THOTH_WEB_HTTPS_BIND" in overlay
 

@@ -34,20 +34,21 @@ from adrie_control_plane.infrastructure.workflow_run_store import (
     WorkflowRunsUnavailable,
 )
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
+from adrie_control_plane.operations.local_preflight import (
+    LocalPreflightError,
+    check_local_environment,
+    default_local_env_file,
+    load_local_environment,
+)
 from adrie_control_plane.operations.media_import import import_media, remove_local_media
+from adrie_control_plane.operations.provider_preflight import (
+    check_provider_file,
+)
 from adrie_control_plane.operations.report_import import import_reports
 from adrie_control_plane.operations.run_backfill import (
     backfill_runs,
     temporal_start_times,
     workflows_needing_rows,
-)
-from adrie_control_plane.operations.stage1_local_preflight import (
-    Stage1PreflightError,
-    check_stage1_local_environment,
-    load_stage1_local_environment,
-)
-from adrie_control_plane.operations.stage1_provider_preflight import (
-    check_stage1_provider_file,
 )
 from adrie_control_plane.operations.tiktok_soak import TikTokSoakDatasetError, evaluate_tiktok_soak
 from adrie_control_plane.operations.tiktok_soak_cli import (
@@ -749,12 +750,12 @@ def tiktok_stage1_soak(
     typer.echo("tiktok stage 1 soak report written")
 
 
-@operations_app.command("stage1-local-preflight")
-def stage1_local_preflight(
-    env_file: Annotated[Path, typer.Option("--env-file")] = Path(".env.stage1.local"),
+@operations_app.command("local-preflight")
+def local_preflight(
+    env_file: Annotated[Path | None, typer.Option("--env-file")] = None,
     provider_env_file: Annotated[Path | None, typer.Option("--provider-env-file")] = None,
 ) -> None:
-    """Validate the local Stage 1 deployment environment before pulling images.
+    """Validate the local stack's environment before pulling images.
 
     Run from the repository root: the working directory is the repository the
     data root must stay outside of. Output names variables only, never values.
@@ -763,15 +764,23 @@ def stage1_local_preflight(
     required for a fallback-ready deployment. Omitting it preserves the existing
     non-live behaviour.
     """
+    if env_file is None:
+        env_file = default_local_env_file(Path.cwd())
+        typer.echo(f"using {env_file.name}", err=True)
     try:
-        values = load_stage1_local_environment(env_file)
-        check_stage1_local_environment(values, repository_root=Path.cwd())
+        values = load_local_environment(env_file)
+        check_local_environment(values, repository_root=Path.cwd())
         if provider_env_file is not None:
-            check_stage1_provider_file(provider_env_file, repository_root=Path.cwd())
-    except Stage1PreflightError as error:
+            check_provider_file(provider_env_file, repository_root=Path.cwd())
+    except LocalPreflightError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
-    typer.echo("stage 1 local preflight passed")
+    typer.echo("local preflight passed")
+
+
+# The old name stays until the fallbacks go (rename design, PR 4a): the deploy script runs the
+# preflight inside the image it deploys, and images built before 4a know only this name.
+operations_app.command("stage1-local-preflight", hidden=True)(local_preflight)
 
 
 assets_app = typer.Typer(no_args_is_help=True)

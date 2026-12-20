@@ -20,8 +20,8 @@ import pytest
 from typer.testing import CliRunner
 
 from adrie_control_plane.cli import app
-from adrie_control_plane.operations.stage1_local_preflight import Stage1PreflightError
-from adrie_control_plane.operations.stage1_provider_preflight import check_stage1_provider_file
+from adrie_control_plane.operations.local_preflight import LocalPreflightError
+from adrie_control_plane.operations.provider_preflight import check_provider_file
 
 runner = CliRunner()
 
@@ -64,13 +64,13 @@ def _outside_repository(tmp_path: Path) -> Path:
 def test_provider_file_accepts_exactly_the_two_required_variables(tmp_path: Path) -> None:
     candidate = _provider_file(_outside_repository(tmp_path))
 
-    check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    check_provider_file(candidate, repository_root=tmp_path / "repo")
 
 
 def test_provider_file_returns_nothing_so_values_cannot_be_printed(tmp_path: Path) -> None:
     candidate = _provider_file(_outside_repository(tmp_path))
 
-    assert check_stage1_provider_file(candidate, repository_root=tmp_path / "repo") is None
+    assert check_provider_file(candidate, repository_root=tmp_path / "repo") is None
 
 
 def test_provider_file_rejects_extra_environment(tmp_path: Path) -> None:
@@ -79,8 +79,8 @@ def test_provider_file_rejects_extra_environment(tmp_path: Path) -> None:
         VALID_CONTENT + "AWS_SECRET_ACCESS_KEY=do-not-print-this\n",
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "unrecognized variable" in str(failure.value)
     assert "do-not-print-this" not in str(failure.value)
 
@@ -92,8 +92,8 @@ def test_provider_file_does_not_echo_unrecognized_assignment_names(
     tmp_path: Path, unknown: str
 ) -> None:
     candidate = _provider_file(_outside_repository(tmp_path), VALID_CONTENT + f"{unknown}==\n")
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert unknown not in str(failure.value)
 
 
@@ -105,8 +105,8 @@ def test_provider_file_requires_both_variables(tmp_path: Path) -> None:
         ("", "THOTH_NOVITA_API_KEY"),
     ):
         candidate = _provider_file(directory, content)
-        with pytest.raises(Stage1PreflightError) as failure:
-            check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+        with pytest.raises(LocalPreflightError) as failure:
+            check_provider_file(candidate, repository_root=tmp_path / "repo")
         assert missing in str(failure.value)
 
 
@@ -115,8 +115,8 @@ def test_provider_file_rejects_a_duplicated_variable(tmp_path: Path) -> None:
         _outside_repository(tmp_path), VALID_CONTENT + "THOTH_NOVITA_API_KEY=second-value\n"
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "THOTH_NOVITA_API_KEY" in str(failure.value)
     assert "second-value" not in str(failure.value)
 
@@ -131,8 +131,8 @@ def test_provider_file_rejects_an_empty_or_placeholder_key(tmp_path: Path, key: 
         f"THOTH_NOVITA_API_KEY={key}\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "THOTH_NOVITA_API_KEY" in str(failure.value)
 
 
@@ -143,8 +143,8 @@ def test_provider_file_requires_a_provider_qualified_ocr_model(tmp_path: Path, m
         f"THOTH_NOVITA_API_KEY={CANARY_KEY}\nTHOTH_SUBTITLE_OCR_MODEL={model}\n",
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "THOTH_SUBTITLE_OCR_MODEL" in str(failure.value)
 
 
@@ -154,23 +154,23 @@ def test_provider_file_rejects_a_control_character_in_a_value(tmp_path: Path) ->
         f"THOTH_NOVITA_API_KEY={CANARY_KEY}\x00tail\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert CANARY_KEY not in str(failure.value)
 
 
 def test_provider_file_rejects_a_malformed_line(tmp_path: Path) -> None:
     candidate = _provider_file(_outside_repository(tmp_path), VALID_CONTENT + "not-an-assignment\n")
 
-    with pytest.raises(Stage1PreflightError):
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError):
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
 
 
 def test_provider_file_must_be_an_absolute_path(tmp_path: Path) -> None:
     _provider_file(_outside_repository(tmp_path))
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(Path("provider.env"), repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(Path("provider.env"), repository_root=tmp_path / "repo")
     assert "absolute" in str(failure.value)
 
 
@@ -179,8 +179,8 @@ def test_provider_file_must_live_outside_the_repository(tmp_path: Path) -> None:
     (repository / "secrets").mkdir(parents=True)
     candidate = _provider_file(repository / "secrets")
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=repository)
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=repository)
     assert "repository" in str(failure.value)
 
 
@@ -192,14 +192,14 @@ def test_provider_file_may_not_be_a_symlink_into_the_repository(tmp_path: Path) 
     link = _outside_repository(tmp_path) / "provider.env"
     link.symlink_to(target)
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(link, repository_root=repository)
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(link, repository_root=repository)
     assert "repository" in str(failure.value)
 
 
 def test_provider_file_must_exist(tmp_path: Path) -> None:
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(
             _outside_repository(tmp_path) / "absent.env", repository_root=tmp_path / "repo"
         )
     assert "unreadable" in str(failure.value) or "not a regular file" in str(failure.value)
@@ -209,8 +209,8 @@ def test_provider_file_must_be_a_regular_file(tmp_path: Path) -> None:
     directory = _outside_repository(tmp_path) / "provider.env"
     directory.mkdir()
 
-    with pytest.raises(Stage1PreflightError):
-        check_stage1_provider_file(directory, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError):
+        check_provider_file(directory, repository_root=tmp_path / "repo")
 
 
 @posix_only
@@ -219,8 +219,8 @@ def test_provider_file_must_be_unreadable_to_group_and_world(tmp_path: Path) -> 
     for index, mode in enumerate((0o640, 0o604, 0o660, 0o644)):
         candidate = _provider_file(outside, name=f"wide-{index}.env")
         candidate.chmod(mode)
-        with pytest.raises(Stage1PreflightError) as failure:
-            check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+        with pytest.raises(LocalPreflightError) as failure:
+            check_provider_file(candidate, repository_root=tmp_path / "repo")
         assert "owner" in str(failure.value)
         assert CANARY_KEY not in str(failure.value)
 
@@ -232,8 +232,8 @@ def test_provider_file_must_be_readable(tmp_path: Path) -> None:
     candidate = _provider_file(_outside_repository(tmp_path))
     candidate.chmod(0o200)
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "unreadable" in str(failure.value)
 
 
@@ -251,7 +251,7 @@ def test_preflight_command_without_the_option_keeps_its_existing_behaviour(tmp_p
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
         ],
@@ -267,7 +267,7 @@ def test_preflight_command_validates_the_provider_file_without_echoing_it(tmp_pa
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
             "--provider-env-file",
@@ -287,7 +287,7 @@ def test_preflight_command_rejects_a_wide_provider_file_without_echoing_it(tmp_p
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
             "--provider-env-file",
@@ -308,8 +308,8 @@ def test_provider_file_rejects_the_editor_preview_signing_key(tmp_path: Path) ->
         VALID_CONTENT + "THOTH_EDITOR_PREVIEW_SIGNING_KEY=do-not-print-this\n",
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
 
     assert "do-not-print-this" not in str(failure.value)
 
@@ -320,7 +320,7 @@ def test_provider_file_accepts_the_optional_openrouter_key(tmp_path: Path) -> No
         VALID_CONTENT + "THOTH_OPENROUTER_API_KEY=synthetic-openrouter-canary\n",
     )
 
-    check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    check_provider_file(candidate, repository_root=tmp_path / "repo")
 
 
 @pytest.mark.parametrize("key", ["", "replace-with-local-secret", "short"])
@@ -329,8 +329,8 @@ def test_provider_file_rejects_a_placeholder_openrouter_key(tmp_path: Path, key:
         _outside_repository(tmp_path), VALID_CONTENT + f"THOTH_OPENROUTER_API_KEY={key}\n"
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "THOTH_OPENROUTER_API_KEY" in str(failure.value)
     if key:
         assert key not in str(failure.value)
@@ -343,7 +343,7 @@ def test_provider_file_accepts_the_optional_elevenlabs_key(tmp_path: Path) -> No
         VALID_CONTENT + "THOTH_ELEVENLABS_API_KEY=synthetic-elevenlabs-canary\n",
     )
 
-    check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    check_provider_file(candidate, repository_root=tmp_path / "repo")
 
 
 @pytest.mark.parametrize("key", ["", "replace-with-local-secret", "short"])
@@ -352,8 +352,8 @@ def test_provider_file_rejects_a_placeholder_elevenlabs_key(tmp_path: Path, key:
         _outside_repository(tmp_path), VALID_CONTENT + f"THOTH_ELEVENLABS_API_KEY={key}\n"
     )
 
-    with pytest.raises(Stage1PreflightError) as failure:
-        check_stage1_provider_file(candidate, repository_root=tmp_path / "repo")
+    with pytest.raises(LocalPreflightError) as failure:
+        check_provider_file(candidate, repository_root=tmp_path / "repo")
     assert "THOTH_ELEVENLABS_API_KEY" in str(failure.value)
     if key:
         assert key not in str(failure.value)

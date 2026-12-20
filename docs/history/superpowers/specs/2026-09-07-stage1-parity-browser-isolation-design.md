@@ -13,7 +13,7 @@ References:
 - [Implementation plan](../plans/2026-09-07-stage1-parity-browser-isolation.md)
 - [Executor prompt](../../agent-prompts/stage1-parity-browser-isolation-executor.md)
 - [Parity contract and evidence procedure](../../operations/stage1-parity-sampling.md)
-- [Local deployment and activation gates](../../../operations/stage1-local-docker.md)
+- [Local deployment and activation gates](../../../operations/local-docker.md)
 - [Previous runtime correction](2026-09-06-stage1-scout-runtime-corrective-design.md)
 
 ## Evidence and problem

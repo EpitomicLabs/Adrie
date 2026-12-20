@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-20 - Call the local Docker stack the local stack
+
+- Rename design PR 4a (plan `docs/superpowers/plans/2026-12-20-local-stack-names.md`). "Stage 1" named the first migration stage in September; the name outlived it. The Compose files are now `compose.local.yml`, `compose.local.providers.yml`, `compose.local.renderer.yml` and `compose.local.web.yml`; the examples `.env.local.example` and `.env.local.providers.example`; the runbook `docs/operations/local-docker.md`; the deploy script `scripts/ops/deploy-local.sh`; the preview script `dashboard/scripts/preview-local.ts`; the preflight modules `local_preflight.py` and `provider_preflight.py`.
+- The Makefile, the deploy script and the preflight read `.env.local`, or `.env.stage1.local` while only that one exists; the deploy script and the preflight print which.
+- `adrie-control operations local-preflight`; the old `stage1-local-preflight` stays as a hidden name, and the deploy script keeps using it because it runs inside the image it deploys.
+- Unchanged on purpose: the Compose project `thoth-stage1-local` and its `stage1-private` network, the Temporal namespace `thoth-stage1`, the `THOTH_STAGE1_*` settings (4b, with PR 2), the TikTok soak names, `AGENTS.md`, and history.
+- After a pull: rename `.env.stage1.local` to `.env.local` when convenient (optional). Any command or script outside the repository that names `compose.stage1.*.yml` must use the new names, such as the VPS stack under `/opt/adrie` and the helper scripts under `D:/thoth-tmp`.
+- Next steps: push and a pull request need the operator's approval; then PR 2 with 4b.
+
 ## 2026-12-20 - Tidy the repository
 
 - Design `docs/superpowers/specs/2026-12-20-repo-tidy-design.md`. Finished specs and plans (181 files) moved from `docs/superpowers/` to `docs/history/superpowers/`, with the session recap, the early decision note, the Scout migration roadmap and the pen.dev prompts. Only active work stays in `docs/superpowers/`; a spec or plan moves to history in the pull request that completes it.

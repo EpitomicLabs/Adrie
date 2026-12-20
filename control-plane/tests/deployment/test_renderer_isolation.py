@@ -11,7 +11,7 @@ from adrie_control_plane.api import create_app
 from adrie_control_plane.config import Settings
 from tests.api.test_route_isolation import _routes
 
-OVERLAY = Path(__file__).resolve().parents[3] / "compose.stage1.renderer.yml"
+OVERLAY = Path(__file__).resolve().parents[3] / "compose.local.renderer.yml"
 RENDERERS = ("remotion-renderer", "remotion-renderer-sandbox")
 
 

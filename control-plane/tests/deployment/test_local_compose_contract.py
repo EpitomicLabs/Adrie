@@ -5,7 +5,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 #: Rendering is an overlay, not a member of the base stack. See
 #: ``test_renderer_is_opt_in_and_the_base_stack_carries_no_renderer_input``.
-RENDERER_OVERLAY = "compose.stage1.renderer.yml"
+RENDERER_OVERLAY = "compose.local.renderer.yml"
 
 
 def _repo_text(relative_path: str) -> str:
@@ -23,7 +23,7 @@ def _service_block(compose: str, service: str) -> str:
 
 def test_local_stage1_secret_and_evidence_inputs_are_git_safe() -> None:
     gitignore = _repo_text(".gitignore")
-    env_example = _repo_text(".env.stage1.local.example")
+    env_example = _repo_text(".env.local.example")
 
     assert ".env.stage1.local" in gitignore
     assert "stage1-local-observations*.jsonl" in gitignore
@@ -39,7 +39,7 @@ def test_local_stage1_secret_and_evidence_inputs_are_git_safe() -> None:
 
 
 def test_local_stage1_infrastructure_is_pinned_persistent_and_private() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     postgres = _service_block(compose, "postgresql")
     temporal = _service_block(compose, "temporal")
     temporal_ui = _service_block(compose, "temporal-ui")
@@ -69,7 +69,7 @@ def test_local_stage1_infrastructure_is_pinned_persistent_and_private() -> None:
 
 
 def test_local_stage1_thoth_roles_share_one_digest_and_run_no_scout() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
     worker = _service_block(compose, "worker")
 
@@ -93,15 +93,15 @@ def test_local_stage1_thoth_roles_share_one_digest_and_run_no_scout() -> None:
 
 
 def test_local_stage1_compose_requires_digest_qualified_thoth_image() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     assert "latest" not in compose
     assert "sha-1c904a7" not in compose
     assert compose.count("${THOTH_IMAGE:?set digest-qualified THOTH_IMAGE}") == 2
 
 
 def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
-    env_example = _repo_text(".env.stage1.local.example")
+    compose = _repo_text("compose.local.yml")
+    env_example = _repo_text(".env.local.example")
     dockerfile = _repo_text("Dockerfile")
     api = _service_block(compose, "api")
     editor_postgres = _service_block(compose, "editor-postgresql")
@@ -132,23 +132,23 @@ def test_local_stage1_compose_is_validated_by_offline_ci() -> None:
     # parse for an installation that never renders anything.
     disabled = (
         "THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= "
-        "docker compose --env-file .env.stage1.local.example "
-        "-f compose.stage1.local.yml config --quiet"
+        "docker compose --env-file .env.local.example "
+        "-f compose.local.yml config --quiet"
     )
     enabled = (
-        "docker compose --env-file .env.stage1.local.example "
-        f"-f compose.stage1.local.yml -f {RENDERER_OVERLAY} config --quiet"
+        "docker compose --env-file .env.local.example "
+        f"-f compose.local.yml -f {RENDERER_OVERLAY} config --quiet"
     )
-    assert "Validate local Stage 1 Compose" in workflow
+    assert "Validate the local stack Compose files" in workflow
     assert disabled in workflow
     assert enabled in workflow
 
 
 def test_local_stage1_runbook_keeps_live_and_evidence_actions_operator_gated() -> None:
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
+    runbook = _repo_text("docs/operations/local-docker.md")
     required = {
-        "docker compose --env-file .env.stage1.local -f compose.stage1.local.yml config",
-        "docker compose --env-file .env.stage1.local -f compose.stage1.local.yml pull",
+        "docker compose --env-file .env.local -f compose.local.yml config",
+        "docker compose --env-file .env.local -f compose.local.yml pull",
         "127.0.0.1:8000/healthz",
         "127.0.0.1:8000/readyz",
         "temporal operator namespace describe --namespace thoth-stage1",
@@ -171,8 +171,8 @@ def test_blueprint_records_local_stage1_orchestration_without_claiming_soak() ->
 
 
 def test_local_stage1_live_fixture_never_reaches_a_container() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
+    compose = _repo_text("compose.local.yml")
+    runbook = _repo_text("docs/operations/local-docker.md")
 
     assert "THOTH_LIVE_TIKTOK_URL" not in compose
     assert (
@@ -182,8 +182,8 @@ def test_local_stage1_live_fixture_never_reaches_a_container() -> None:
 
 
 def test_local_stage1_runbook_never_renders_resolved_secrets() -> None:
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
-    marker = "compose.stage1.local.yml config"
+    runbook = _repo_text("docs/operations/local-docker.md")
+    marker = "compose.local.yml config"
     render_commands = [line.strip() for line in runbook.splitlines() if marker in line]
 
     assert render_commands
@@ -192,14 +192,14 @@ def test_local_stage1_runbook_never_renders_resolved_secrets() -> None:
 
 
 def test_local_stage1_runbook_inspects_topology_without_extra_tooling() -> None:
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
+    runbook = _repo_text("docs/operations/local-docker.md")
     assert "config --no-interpolate" in runbook
 
 
 def test_local_stage1_runbook_verifies_the_deployment_before_any_live_action() -> None:
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
+    runbook = _repo_text("docs/operations/local-docker.md")
     required = {
-        "operations stage1-local-preflight --env-file .env.stage1.local --provider-env-file",
+        "operations local-preflight --env-file .env.local --provider-env-file",
         "exec api id -u",
         "exec api test -w /var/lib/thoth/artifacts",
         # `compose port` reports an exposed port as `invalid IP:0` whether or not it is
@@ -219,7 +219,7 @@ def test_local_stage1_runbook_freezes_the_digest_for_the_soak_window() -> None:
     releases apart and silently merges them. Only the runbook can bind one digest
     to one window.
     """
-    runbook = _repo_text("docs/operations/stage1-local-docker.md")
+    runbook = _repo_text("docs/operations/local-docker.md")
     prose = " ".join(runbook.split())
     assert "the deployed digest is frozen until the window closes" in prose
     assert "restarts the soak window" in prose
@@ -232,7 +232,7 @@ def test_provider_override_only_configures_the_worker() -> None:
     The override is a second `-f` file rather than an edit to the base stack: the
     infrastructure smoke and the API must keep starting without any provider input.
     """
-    override = _repo_text("compose.stage1.providers.yml")
+    override = _repo_text("compose.local.providers.yml")
 
     assert re.findall(r"(?m)^  [a-z][a-z0-9-]*:$", override) == ["  worker:"]
     assert "${THOTH_STAGE1_PROVIDER_ENV_FILE:?" in override
@@ -243,7 +243,7 @@ def test_provider_override_only_configures_the_worker() -> None:
 
 
 def test_provider_inputs_stay_out_of_git_and_the_build_context() -> None:
-    example = _repo_text(".env.stage1.providers.example")
+    example = _repo_text(".env.local.providers.example")
     gitignore = _repo_text(".gitignore")
     dockerignore = _repo_text(".dockerignore")
 
@@ -260,11 +260,11 @@ def _service_env(compose: str, service: str) -> str:
 
 
 def _env_file() -> str:
-    return _repo_text(".env.stage1.local.example")
+    return _repo_text(".env.local.example")
 
 
 def test_prompt_provider_secrets_are_worker_only() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     api_env = _service_env(compose, "api")
     worker_env = _service_env(compose, "worker")
     assert "THOTH_PROMPT_PROVIDER_CATALOG" in api_env
@@ -280,7 +280,7 @@ def test_prompt_provider_example_values_stay_empty() -> None:
 
 
 def test_editor_preview_signing_key_reaches_the_api_only() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
     env_example = _env_file()
 
@@ -305,7 +305,7 @@ def test_editor_preview_signing_key_reaches_the_api_only() -> None:
 
 
 def test_editor_preview_adds_no_service_port_or_mount() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
 
     assert "target: /var/lib/thoth/artifacts" not in api
@@ -351,7 +351,7 @@ def test_renderer_is_opt_in_and_the_base_stack_carries_no_renderer_input() -> No
     long before that code runs: Compose cannot even read the file. So the base
     stack names no renderer image, URL, or credential at all.
     """
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
 
     assert "THOTH_RENDERER" not in compose
@@ -481,7 +481,7 @@ def test_renderer_health_uses_the_authenticated_health_endpoint_it_already_serve
 
 
 def test_control_plane_dispatches_over_private_dns_and_the_worker_never_can() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     overlay = _repo_text(RENDERER_OVERLAY)
     api = _service_block(overlay, "api")
     worker = _service_block(compose, "worker")
@@ -517,7 +517,7 @@ def test_api_startup_never_waits_on_the_renderer() -> None:
     plane, and the control plane already degrades to an unavailable gateway when
     the renderer settings are absent.
     """
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     overlay = _repo_text(RENDERER_OVERLAY)
     api = _service_block(compose, "api")
     settings = _repo_text("control-plane/src/adrie_control_plane/config.py")
@@ -543,7 +543,7 @@ def test_renderer_inputs_are_placeholders_in_the_example_environment() -> None:
 
 def test_api_and_worker_share_the_account_profiles_directory() -> None:
     # Spec 2026-10-13, 3.2: the worker seals profiles, the api deletes them with the account.
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     for service in ("api", "worker"):
         block = _service_block(compose, service)
         assert (
@@ -551,7 +551,7 @@ def test_api_and_worker_share_the_account_profiles_directory() -> None:
             in block
         )
         assert "target: /var/lib/thoth/account-profiles" in block
-    setup = _repo_text("docs/operations/stage1-local-docker.md")
+    setup = _repo_text("docs/operations/local-docker.md")
     assert "artifacts,account-profiles," in setup
     assert 'sudo chown -R 10001:10001 "$THOTH_STAGE1_DATA_ROOT"/account-profiles' in setup
 
@@ -560,7 +560,7 @@ MINIO_IMAGE = "pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b
 
 
 def test_minio_is_pinned_private_and_on_the_data_root() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     minio = _service_block(compose, "minio")
     assert f"image: {MINIO_IMAGE}" in minio
     assert "ports:" not in minio
@@ -574,7 +574,7 @@ def test_minio_is_pinned_private_and_on_the_data_root() -> None:
 
 
 def test_api_and_worker_reach_the_media_store() -> None:
-    compose = _repo_text("compose.stage1.local.yml")
+    compose = _repo_text("compose.local.yml")
     for service in ("api", "worker"):
         block = _service_block(compose, service)
         assert "THOTH_MEDIA_S3_ENDPOINT: minio:9000" in block
@@ -591,7 +591,7 @@ def test_api_and_worker_reach_the_media_store() -> None:
 
 
 def test_the_deploy_imports_media_before_the_new_worker_starts() -> None:
-    deploy = _repo_text("scripts/ops/deploy-stage1.sh")
+    deploy = _repo_text("scripts/ops/deploy-local.sh")
     order = [
         deploy.index("step import-reports"),
         deploy.index("step media-store"),
@@ -605,7 +605,7 @@ def test_the_deploy_imports_media_before_the_new_worker_starts() -> None:
 
 
 def test_no_service_shares_the_artifact_volume() -> None:
-    compose = _repo_text("compose.stage1.local.yml").replace("\r\n", "\n")
+    compose = _repo_text("compose.local.yml").replace("\r\n", "\n")
     overlay = _repo_text(RENDERER_OVERLAY).replace("\r\n", "\n")
     assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in compose
     assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in overlay
@@ -619,8 +619,19 @@ def test_no_service_shares_the_artifact_volume() -> None:
 
 
 def test_the_deploy_reaches_the_old_volume_only_through_a_one_off_mount() -> None:
-    deploy = _repo_text("scripts/ops/deploy-stage1.sh")
+    deploy = _repo_text("scripts/ops/deploy-local.sh")
     assert "media import $mode" in deploy
     assert '"--archive"' in deploy
     assert '-v "$data_root/artifacts:/var/lib/thoth/artifacts"' in deploy
     assert "--remove-local" not in deploy
+
+
+def test_make_and_deploy_pick_env_local_then_the_old_name() -> None:
+    makefile = _repo_text("Makefile")
+    assert "$(if $(wildcard .env.local),.env.local,.env.stage1.local)" in makefile
+    assert "--env-file .env.stage1.local" not in makefile
+    script = _repo_text("scripts/ops/deploy-local.sh")
+    assert script.index("-f .env.local") < script.index(".env.stage1.local")
+    assert 'echo "using $env_file" >&2' in script
+    # The deploy runs the preflight inside the image it deploys; older images know only this name.
+    assert "adrie-control operations stage1-local-preflight" in script

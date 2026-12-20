@@ -4,7 +4,7 @@ For live frontend edits, use [Vite with the local API](../docs/RUNNING.md#dashbo
 The previews below serve compiled files. Rebuild after a frontend change and run
 only one preview on port `5187` at a time.
 
-## Branch preview with the running Stage 1 backend
+## Branch preview with the running local stack
 
 With the local Adrie gateway at `http://localhost:8088`, run the following
 from the worktree's `dashboard/` directory in PowerShell.
@@ -12,7 +12,7 @@ from the worktree's `dashboard/` directory in PowerShell.
 ```powershell
 $env:VITE_PREVIEW_FRAME_ORIGIN = "http://127.0.0.1:5188"
 bun run build
-bun scripts/preview-stage1.ts
+bun scripts/preview-local.ts
 ```
 
 Open `http://localhost:5187` and sign in through Adrie. The preview serves the

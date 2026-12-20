@@ -18,8 +18,8 @@ mkdir -p "$(dirname "$saved")"
 touch "$saved"
 
 # A failing `docker compose logs` stops here (set -e): a missed save must be loud.
-log=$(docker compose --env-file "$env_file" -f compose.stage1.local.yml \
-    -f compose.stage1.providers.yml -f compose.stage1.renderer.yml -f compose.stage1.web.yml \
+log=$(docker compose --env-file "$env_file" -f compose.local.yml \
+    -f compose.local.providers.yml -f compose.local.renderer.yml -f compose.local.web.yml \
     logs --no-color --no-log-prefix --timestamps worker)
 fresh=$(printf '%s\n' "$log" | grep "tiktok captcha outcome" || true)
 { cat "$saved"; [ -z "$fresh" ] || printf '%s\n' "$fresh"; } | sort -u > "$saved.tmp"

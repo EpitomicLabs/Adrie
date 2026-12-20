@@ -29,7 +29,7 @@ REQUIRED_SECRET_VARIABLES = (
 PLACEHOLDER_SECRET = "replace-with-local-secret"
 
 
-class Stage1PreflightError(ValueError):
+class LocalPreflightError(ValueError):
     """Raised when the local Stage 1 environment fails a deployment contract.
 
     The message names the offending variable and the contract it breaks, and
@@ -37,7 +37,14 @@ class Stage1PreflightError(ValueError):
     """
 
 
-def load_stage1_local_environment(path: Path) -> dict[str, str]:
+def default_local_env_file(root: Path) -> Path:
+    """`.env.local`, or the older `.env.stage1.local` while only that one exists (PR 4a)."""
+    new = root / ".env.local"
+    old = root / ".env.stage1.local"
+    return old if old.exists() and not new.exists() else new
+
+
+def load_local_environment(path: Path) -> dict[str, str]:
     """Parse an untracked `.env.stage1.local` file into plain values.
 
     Blank lines and `#` comments are ignored; surrounding single or double
@@ -48,7 +55,7 @@ def load_stage1_local_environment(path: Path) -> dict[str, str]:
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeError) as error:
-        raise Stage1PreflightError("stage 1 local environment file is unreadable") from error
+        raise LocalPreflightError("stage 1 local environment file is unreadable") from error
 
     values: dict[str, str] = {}
     for line in lines:
@@ -56,13 +63,13 @@ def load_stage1_local_environment(path: Path) -> dict[str, str]:
         if not entry or entry.startswith("#"):
             continue
         if "=" not in entry:
-            raise Stage1PreflightError("stage 1 local environment file has a malformed line")
+            raise LocalPreflightError("stage 1 local environment file has a malformed line")
         name, _, value = entry.partition("=")
         values[name.strip()] = value.strip().strip("\"'")
     return values
 
 
-def check_stage1_local_environment(values: dict[str, str], *, repository_root: Path) -> None:
+def check_local_environment(values: dict[str, str], *, repository_root: Path) -> None:
     """Validate every operator-supplied deployment input, or raise.
 
     Checks run in a fixed order so the first failure is deterministic:
@@ -75,23 +82,23 @@ def check_stage1_local_environment(values: dict[str, str], *, repository_root: P
 
 def _check_image(image: str) -> None:
     if not IMAGE_PATTERN.fullmatch(image):
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             "THOTH_IMAGE must be ghcr.io/epitomiclabs/adrie pinned to a lowercase sha256 digest"
         )
 
 
 def _check_data_root(data_root: str, repository_root: Path) -> None:
     if not data_root.startswith("/"):
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             "THOTH_STAGE1_DATA_ROOT must be an absolute POSIX path on the Docker host"
         )
     if ".." in PurePosixPath(data_root).parts:
-        raise Stage1PreflightError("THOTH_STAGE1_DATA_ROOT must not traverse parent directories")
+        raise LocalPreflightError("THOTH_STAGE1_DATA_ROOT must not traverse parent directories")
 
     candidate = data_root.rstrip("/").lower()
     for root in _repository_host_paths(repository_root):
         if candidate == root or candidate.startswith(f"{root}/"):
-            raise Stage1PreflightError("THOTH_STAGE1_DATA_ROOT must be outside the repository")
+            raise LocalPreflightError("THOTH_STAGE1_DATA_ROOT must be outside the repository")
 
 
 def _repository_host_paths(repository_root: Path) -> tuple[str, ...]:
@@ -112,4 +119,4 @@ def _check_secrets(values: dict[str, str]) -> None:
     for name in REQUIRED_SECRET_VARIABLES:
         value = values.get(name, "").strip()
         if not value or value == PLACEHOLDER_SECRET:
-            raise Stage1PreflightError(f"{name} must be a non-empty local credential")
+            raise LocalPreflightError(f"{name} must be a non-empty local credential")

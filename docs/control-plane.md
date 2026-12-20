@@ -35,7 +35,7 @@ the value.
 | `THOTH_CONTROL_PLANE_API_KEY` | FastAPI, CLI | Legacy service key: smokes, CI and deploy scripts. Required. People sign in instead (see "Sign-in and developer access"). |
 | `THOTH_CONTROL_PLANE_CORS_ORIGINS` | FastAPI | JSON list of allowed dashboard origins, for example the local Vite origin. Empty by default. |
 | `THOTH_CONTROL_PLANE_ARTIFACT_ROOT` | FastAPI, Python worker working directory | Root for safe relative artifact locations. Defaults to `.thoth-artifacts`; API and worker must resolve the same root. |
-| `THOTH_EDITOR_DATABASE_URL` | FastAPI, `adrie-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. Stage 1 Compose derives it from the isolated editor database password. |
+| `THOTH_EDITOR_DATABASE_URL` | FastAPI, `adrie-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. The local stack's Compose file derives it from the isolated editor database password. |
 | `THOTH_ACCOUNT_VAULT_KEY` | FastAPI, Python worker | Optional secret Fernet key that seals source-account cookies and proxies in the editor database. Without it (or without `THOTH_EDITOR_DATABASE_URL`) source accounts are off and acquisition runs anonymously. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
 | `THOTH_X_FXEMBED_URL` | Python worker | Base URL of the FxEmbed (FxTwitter) API that X acquisition and X profile listings read. Defaults to the public `https://api.fxtwitter.com`; set it to a self-hosted instance if the public edges prove unreliable. |
 | `THOTH_SOURCE_VISION_MODEL` | Python worker | Vision model for source attribution; default `qwen/qwen3-vl-30b-a3b-instruct`. |
@@ -124,7 +124,7 @@ at `reports/<workflow-id>/media/tiktok-<post-id>.mp4`, all relative to
 `THOTH_CONTROL_PLANE_ARTIFACT_ROOT`.
 
 Recovery is a deployment rollback to earlier pins; see
-[the Stage 1 runbook](operations/stage1-local-docker.md).
+[the local stack runbook](operations/local-docker.md).
 
 ## TikTok Stage 1 operational soak
 
@@ -334,7 +334,7 @@ Spec: `docs/history/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`
 
 ### Serving
 
-The stack serves the dashboard from the `web` container (`compose.stage1.web.yml`, image
+The stack serves the dashboard from the `web` container (`compose.local.web.yml`, image
 `THOTH_WEB_IMAGE`) at `http://localhost:8088`.
 
 - **Routing:** Caddy serves the built SPA with a fallback to `index.html`, and forwards `/api/v1`
@@ -452,7 +452,7 @@ database access, creates the user when missing (the first user it creates owns t
 prints only the token:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.stage1.local.yml exec -T api \
+docker compose --env-file .env.local -f compose.local.yml exec -T api \
     adrie-control tokens create --email you@example.com --name laptop --scope admin
 ```
 
@@ -621,7 +621,7 @@ procedure afterward. It does not run automatically and a passing soak report doe
 for it.
 
 1. Restore the previous digest pins through the approved deployment environment, following the
-   rollback steps in [the Stage 1 runbook](operations/stage1-local-docker.md).
+   rollback steps in [the local stack runbook](operations/local-docker.md).
 2. Recreate the API and the worker; in-flight workflows replay on the restored code.
 3. Run one approved public TikTok post and verify it acquires through Python.
 4. Audit logs and source events for zero source URLs, signed URLs, provider payloads, exception

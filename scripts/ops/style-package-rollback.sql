@@ -5,7 +5,7 @@
 --
 -- Run from WSL against the editor database, in one transaction, stopping on the first error:
 --
---     docker compose -f compose.stage1.local.yml exec -T editor-postgresql \
+--     docker compose -f compose.local.yml exec -T editor-postgresql \
 --         psql -U thoth_editor -d thoth_editor -v ON_ERROR_STOP=1 --single-transaction \
 --         < scripts/ops/style-package-rollback.sql
 --

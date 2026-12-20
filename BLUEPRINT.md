@@ -40,7 +40,7 @@ Membangun pipeline otomatis yang memahami **gaya editing media sosial viral** (T
 - **Stage 1 local Docker orchestration (2026-09-03): implemented, activation pending.** The
   six-service local topology provides PostgreSQL-backed Temporal, loopback API/UI, persistent
   artifacts/profile storage, and a private same-digest CDP sidecar. Operator inputs are gated by
-  `adrie-control operations stage1-local-preflight`, which enforces the digest form, an absolute
+  `adrie-control operations local-preflight`, which enforces the digest form, an absolute
   data root outside the repository, an approved worker mode, and non-placeholder credentials.
   Final digest deployment, controlled live smoke and operational soak remain pending.
 - **Stage 1 parity and controlled fallback tooling removed (2026-10-30).** Stage 1 closed under

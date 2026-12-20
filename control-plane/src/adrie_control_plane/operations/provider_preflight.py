@@ -12,7 +12,7 @@ tracked value, which makes its shape part of the deployment contract:
   build context or committed;
 * owner-only permissions on POSIX hosts, because the file is a live credential.
 
-As with `stage1_local_preflight`, a rejection names the variable and the broken
+As with `local_preflight`, a rejection names the variable and the broken
 contract and never contains the value; nothing here returns parsed values either, so
 a caller cannot print them by accident.
 """
@@ -24,7 +24,7 @@ import re
 import stat
 from pathlib import Path
 
-from adrie_control_plane.operations.stage1_local_preflight import Stage1PreflightError
+from adrie_control_plane.operations.local_preflight import LocalPreflightError
 
 PROVIDER_KEY_VARIABLE = "THOTH_NOVITA_API_KEY"
 PROVIDER_OCR_MODEL_VARIABLE = "THOTH_SUBTITLE_OCR_MODEL"
@@ -39,8 +39,8 @@ PLACEHOLDER_MARKERS = ("replace-with", "changeme", "change-me", "your-", "exampl
 OCR_MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
-def check_stage1_provider_file(path: Path, *, repository_root: Path) -> None:
-    """Raise Stage1PreflightError with safe diagnostics for invalid provider input."""
+def check_provider_file(path: Path, *, repository_root: Path) -> None:
+    """Raise LocalPreflightError with safe diagnostics for invalid provider input."""
     resolved = _check_location(path, repository_root)
     _check_permissions(resolved)
     values = _parse_provider_file(resolved)
@@ -49,16 +49,16 @@ def check_stage1_provider_file(path: Path, *, repository_root: Path) -> None:
 
 def _check_location(path: Path, repository_root: Path) -> Path:
     if not path.is_absolute():
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             "the provider env file must be given as an absolute path outside the repository"
         )
     resolved = path.resolve()
     if _is_inside(resolved, repository_root):
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             "the provider env file must resolve outside the repository worktree"
         )
     if not resolved.is_file():
-        raise Stage1PreflightError("the provider env file is unreadable or not a regular file")
+        raise LocalPreflightError("the provider env file is unreadable or not a regular file")
     return resolved
 
 
@@ -75,7 +75,7 @@ def _check_permissions(path: Path) -> None:
         return
     mode = stat.S_IMODE(path.stat().st_mode)
     if mode & 0o077:
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             "the provider env file must be readable by its owner only (chmod 600)"
         )
 
@@ -85,7 +85,7 @@ def _parse_provider_file(path: Path) -> dict[str, str]:
     try:
         content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
-        raise Stage1PreflightError("the provider env file is unreadable") from error
+        raise LocalPreflightError("the provider env file is unreadable") from error
 
     values: dict[str, str] = {}
     for line in content.splitlines():
@@ -93,17 +93,17 @@ def _parse_provider_file(path: Path) -> dict[str, str]:
         if not entry or entry.startswith("#"):
             continue
         if "=" not in entry:
-            raise Stage1PreflightError("the provider env file has a line that is not an assignment")
+            raise LocalPreflightError("the provider env file has a line that is not an assignment")
         name, _, value = entry.partition("=")
         name = name.strip()
         if name not in REQUIRED_PROVIDER_VARIABLES + OPTIONAL_PROVIDER_VARIABLES:
-            raise Stage1PreflightError(
+            raise LocalPreflightError(
                 "the provider env file contains an unrecognized variable; "
                 f"it admits only {' and '.join(REQUIRED_PROVIDER_VARIABLES)}, "
                 f"and optionally {' and '.join(OPTIONAL_PROVIDER_VARIABLES)}"
             )
         if name in values:
-            raise Stage1PreflightError(f"{name} is defined more than once in the provider env file")
+            raise LocalPreflightError(f"{name} is defined more than once in the provider env file")
         values[name] = value.strip().strip("\"'")
     return values
 
@@ -111,9 +111,9 @@ def _parse_provider_file(path: Path) -> dict[str, str]:
 def _check_values(values: dict[str, str]) -> None:
     for name in REQUIRED_PROVIDER_VARIABLES:
         if name not in values:
-            raise Stage1PreflightError(f"{name} is missing from the provider env file")
+            raise LocalPreflightError(f"{name} is missing from the provider env file")
         if any(character < " " or character == "\x7f" for character in values[name]):
-            raise Stage1PreflightError(f"{name} must not contain control characters")
+            raise LocalPreflightError(f"{name} must not contain control characters")
 
     _check_key(PROVIDER_KEY_VARIABLE, values[PROVIDER_KEY_VARIABLE])
     for optional in OPTIONAL_PROVIDER_VARIABLES:
@@ -121,11 +121,11 @@ def _check_values(values: dict[str, str]) -> None:
             continue
         key = values[optional]
         if any(character < " " or character == "\x7f" for character in key):
-            raise Stage1PreflightError(f"{optional} must not contain control characters")
+            raise LocalPreflightError(f"{optional} must not contain control characters")
         _check_key(optional, key)
 
     if not OCR_MODEL_PATTERN.fullmatch(values[PROVIDER_OCR_MODEL_VARIABLE]):
-        raise Stage1PreflightError(
+        raise LocalPreflightError(
             f"{PROVIDER_OCR_MODEL_VARIABLE} must be a provider-qualified model such as "
             "vendor/model, without whitespace"
         )
@@ -138,6 +138,4 @@ def _check_key(name: str, key: str) -> None:
         or any(character.isspace() for character in key)
         or any(marker in lowered for marker in PLACEHOLDER_MARKERS)
     ):
-        raise Stage1PreflightError(
-            f"{name} must be a real provider key, not empty or a placeholder"
-        )
+        raise LocalPreflightError(f"{name} must be a real provider key, not empty or a placeholder")
