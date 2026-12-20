@@ -1,4 +1,4 @@
-"""What Thoth decided about a post's origin, with the evidence it cites.
+"""What Adrie decided about a post's origin, with the evidence it cites.
 
 The artifact holds handles, public post URLs, bounded prose, and counts. It never holds a CDN
 URL, a cookie, a proxy, a prompt, or raw model output.

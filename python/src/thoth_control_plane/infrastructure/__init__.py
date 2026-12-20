@@ -1,1 +1,1 @@
-"""Infrastructure adapters for the Thoth control plane."""
+"""Infrastructure adapters for the Adrie control plane."""

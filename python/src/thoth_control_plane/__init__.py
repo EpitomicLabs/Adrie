@@ -1,3 +1,3 @@
-"""Thoth control-plane package."""
+"""Adrie control-plane package."""
 
 CONTRACT_VERSION = 1

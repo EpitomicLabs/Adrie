@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-20 - Use the Adrie name where people and models read it
+
+- Editor migration 0040 renames the bootstrap workspace from `Thoth` (seeded by 0013) to `Adrie`, which the project switcher shows. It changes the row only while it still has the seeded name. Stage1 still showed `Thoth`; it changes when an image with this migration is deployed.
+- The style harness's system and critic prompts, its skill library and notice, and the control plane's docstrings now say Adrie. The notice says the text was written when the project was named Thoth.
+- Left as they are: the package `thoth_control_plane`, the `THOTH_*` settings, the `X-Thoth-*` headers, the `ThothComposition` font family and the `python/` folder. Renaming them needs its own design (env files, Temporal queues and Compose volumes on stage1 and the VPS). Historical records and test data keep their names.
+- Verified: 5,868 Python tests (263 skipped), the 241 Postgres tests on a throwaway PostgreSQL 16.4, and Ruff.
+- Next steps: push and a pull request need the operator's approval; the migration applies on the next deploy.
+
 ## 2026-12-19 - Refresh Adrie onboarding and brand references
 
 - Updated the repository header and mark to Light Pen. Added a task-based documentation index and a guide to Light Pen and Bloom. Marked earlier design studies as historical.
