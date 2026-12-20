@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Studio effects layer (spec 2026-11-09), saved in the throwaway project. Run with
 // e2e.write.config.ts, only on the operator's word and a one-day write token.
-const PROJECT = process.env.THOTH_E2E_WRITE_PROJECT ?? '';
+const PROJECT = process.env.ADRIE_E2E_WRITE_PROJECT ?? '';
 type Fixtures = { app: any; browser: any; screen: any };
 
 const saved = (browser: any) =>

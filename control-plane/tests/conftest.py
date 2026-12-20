@@ -253,7 +253,7 @@ def gateway() -> InMemoryWorkflowGateway:
 
 @pytest_asyncio.fixture
 async def client(gateway: InMemoryWorkflowGateway):
-    settings = Settings(THOTH_CONTROL_PLANE_API_KEY="test-key")
+    settings = Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key")
     app = create_app(settings, gateway)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
@@ -413,8 +413,8 @@ class OfflineControlPlane:
 
     async def _start_api(self) -> None:
         settings = Settings(
-            THOTH_CONTROL_PLANE_API_KEY="offline-smoke-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=self._artifact_root,
+            ADRIE_CONTROL_PLANE_API_KEY="offline-smoke-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=self._artifact_root,
         )
         gateway = TemporalWorkflowGateway(self._environment.client)
         app = create_app(settings, gateway, report_store=self._report_store)

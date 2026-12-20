@@ -55,20 +55,20 @@ jobs:
           umask 077
           {
             echo "COMPOSE_PROJECT_NAME=thoth-dast"
-            echo "THOTH_IMAGE=ghcr.io/epitomiclabs/adrie:master"
-            echo "THOTH_WEB_IMAGE=ghcr.io/epitomiclabs/adrie-web:master"
-            echo "THOTH_STAGE1_DATA_ROOT=${root}"
-            echo "THOTH_SITE_ORIGIN=${SITE}"
-            echo "THOTH_CONTROL_PLANE_API_KEY=$(openssl rand -hex 24)"
-            echo "THOTH_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "THOTH_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"
-            echo "THOTH_MEDIA_S3_ACCESS_KEY=thoth-dast-$(openssl rand -hex 6)"
-            echo "THOTH_MEDIA_S3_SECRET_KEY=$(openssl rand -hex 24)"
-            echo "THOTH_AUTH_SECRET=$(openssl rand -hex 32)"
-            echo "THOTH_AUTH_DEV_USERNAME=zap"
-            echo "THOTH_AUTH_DEV_PASSWORD=$(openssl rand -hex 24)"
-            echo "THOTH_AUTH_DEV_EMAIL=zap@dast.test"
+            echo "ADRIE_IMAGE=ghcr.io/epitomiclabs/adrie:master"
+            echo "ADRIE_WEB_IMAGE=ghcr.io/epitomiclabs/adrie-web:master"
+            echo "ADRIE_LOCAL_DATA_ROOT=${root}"
+            echo "ADRIE_SITE_ORIGIN=${SITE}"
+            echo "ADRIE_CONTROL_PLANE_API_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADRIE_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_MEDIA_S3_ACCESS_KEY=thoth-dast-$(openssl rand -hex 6)"
+            echo "ADRIE_MEDIA_S3_SECRET_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_AUTH_SECRET=$(openssl rand -hex 32)"
+            echo "ADRIE_AUTH_DEV_USERNAME=zap"
+            echo "ADRIE_AUTH_DEV_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADRIE_AUTH_DEV_EMAIL=zap@dast.test"
           } > local.dast.env
 
       - name: Start the site
@@ -84,14 +84,14 @@ jobs:
         run: |
           set -euo pipefail
           value() { grep -E "^$1=" local.dast.env | cut -d= -f2-; }
-          body="$(printf '{"username":"%s","password":"%s"}' "$(value THOTH_AUTH_DEV_USERNAME)" "$(value THOTH_AUTH_DEV_PASSWORD)")"
+          body="$(printf '{"username":"%s","password":"%s"}' "$(value ADRIE_AUTH_DEV_USERNAME)" "$(value ADRIE_AUTH_DEV_PASSWORD)")"
           curl -fsS -c jar.txt -H "Origin: ${SITE}" -H "Content-Type: application/json" -d "${body}" "${SITE}/auth/password" >/dev/null
           session="$(awk '$6 == "thoth_session" {print $7}' jar.txt)"
           rm -f jar.txt
           test -n "${session}"
           echo "::add-mask::${session}"
           curl -fsS -o /dev/null -H "Cookie: thoth_session=${session}" "${SITE}/auth/me"
-          key="$(value THOTH_CONTROL_PLANE_API_KEY)"
+          key="$(value ADRIE_CONTROL_PLANE_API_KEY)"
           echo "::add-mask::${key}"
           curl -fsS -o /dev/null -H "Authorization: Bearer ${key}" "${SITE}/auth/me"
           umask 077

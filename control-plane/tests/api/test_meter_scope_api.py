@@ -13,7 +13,7 @@ from adrie_control_plane.domain import Actor
 
 
 async def test_a_request_scope_names_the_callers_workspace(gateway) -> None:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
 
     async def probe(actor: Annotated[Actor, Depends(current_actor)]) -> dict:
         scope = metering.current_scope()
@@ -30,6 +30,6 @@ async def test_a_request_scope_names_the_callers_workspace(gateway) -> None:
 
 def test_the_app_installs_the_usage_store_it_is_given(gateway) -> None:
     sink = object()
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="k"), gateway, usage_store=sink)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="k"), gateway, usage_store=sink)
     assert metering.installed() is sink
     assert app.state.usage_store is sink

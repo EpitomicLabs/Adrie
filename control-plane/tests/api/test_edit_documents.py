@@ -112,7 +112,7 @@ class MemoryEditDocumentRepository:
 @pytest.mark.asyncio
 async def test_import_then_retrieve_an_authenticated_document(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -138,7 +138,7 @@ async def test_import_then_retrieve_an_authenticated_document(gateway) -> None:
 @pytest.mark.asyncio
 async def test_import_content_set_accepts_legacy_uuid_project_id(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -161,7 +161,7 @@ async def test_editor_routes_fail_closed_for_auth_unknown_input_and_missing_docu
     gateway,
 ) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -190,7 +190,7 @@ async def test_editor_routes_report_unavailable_persistence_without_affecting_wo
     gateway,
 ) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -208,7 +208,7 @@ async def test_editor_routes_report_unavailable_persistence_without_affecting_wo
 @pytest.mark.asyncio
 async def test_patch_saves_an_authenticated_document_revision(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -245,7 +245,7 @@ async def test_patch_saves_an_authenticated_document_revision(gateway) -> None:
 @pytest.mark.asyncio
 async def test_patch_fails_closed_for_auth_unknown_input_and_missing_document(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -286,7 +286,7 @@ async def test_patch_fails_closed_for_auth_unknown_input_and_missing_document(ga
 @pytest.mark.asyncio
 async def test_patch_returns_validated_latest_document_for_a_stale_revision(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -331,7 +331,7 @@ async def test_patch_returns_validated_latest_document_for_a_stale_revision(gate
 @pytest.mark.asyncio
 async def test_patch_reports_unavailable_persistence(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -358,7 +358,7 @@ async def test_patch_reports_unavailable_persistence(gateway) -> None:
 @pytest.mark.asyncio
 async def test_openapi_includes_one_patch_edit_document_operation(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -410,7 +410,7 @@ class UpgradeRepository(MemoryEditDocumentRepository):
 
 def upgrade_app(gateway, repository: MemoryEditDocumentRepository | None = None):
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         repository or UpgradeRepository(),
         project_store=OPEN_PROJECTS,
@@ -561,7 +561,7 @@ async def test_upgrade_route_conflicts_on_a_replayed_key_with_another_payload(ga
 @pytest.mark.asyncio
 async def test_upgrade_route_reports_unavailable_persistence(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -580,7 +580,7 @@ async def test_patch_edits_one_caption_cue_under_the_base_revision(gateway) -> N
     document = EditDocumentV2.model_validate(document_with_every_clip_kind())
     await repository.insert_revision(document)
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         repository,
         project_store=OPEN_PROJECTS,
@@ -621,7 +621,7 @@ async def test_patch_edits_one_caption_cue_under_the_base_revision(gateway) -> N
 @pytest.mark.asyncio
 async def test_a_project_lists_its_studio_documents(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,
@@ -655,7 +655,7 @@ async def test_a_project_lists_its_studio_documents(gateway) -> None:
 @pytest.mark.asyncio
 async def test_listing_studio_documents_without_a_database_is_503(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -675,7 +675,7 @@ async def test_a_malformed_studio_document_cursor_is_a_client_error(gateway) -> 
             raise AssertionError("unreachable")
 
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         BadCursorRepository(),
         project_store=OPEN_PROJECTS,
@@ -749,7 +749,7 @@ async def _draft_with_an_edit(client) -> str:
 
 def _restorable_app(gateway):
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         RestorableRepository(),
         project_store=OPEN_PROJECTS,
@@ -812,7 +812,7 @@ async def test_restore_conflicts_over_a_newer_save_and_refuses_an_unknown_revisi
 async def test_restore_will_not_cross_the_timeline_upgrade(gateway) -> None:
     repository = RestorableRepository()
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         repository,
         project_store=OPEN_PROJECTS,

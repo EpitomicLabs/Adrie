@@ -76,8 +76,8 @@ def _default_reports(monkeypatch: pytest.MonkeyPatch, report_store) -> None:
 
 def _settings(tmp_path: Path) -> Settings:
     return Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
     )
 
 

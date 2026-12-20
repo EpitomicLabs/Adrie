@@ -24,12 +24,12 @@ def _required(variable: str) -> Path:
 
 @pytest.fixture
 def whisper_dir() -> Path:
-    return _required("THOTH_TEST_WHISPER_MODEL_DIR")
+    return _required("ADRIE_TEST_WHISPER_MODEL_DIR")
 
 
 @pytest.fixture
 def diarization_dir() -> Path:
-    return _required("THOTH_TEST_DIARIZATION_MODEL_DIR")
+    return _required("ADRIE_TEST_DIARIZATION_MODEL_DIR")
 
 
 def _clip(tmp_path: Path, *, audio: bool) -> Path:

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 // Run only with e2e.write.config.ts: real saves and real renders, all inside a throwaway project.
 // The browser's write guard stops anything else; no voice, model or run can start.
-const PROJECT = process.env.THOTH_E2E_WRITE_PROJECT ?? '';
+const PROJECT = process.env.ADRIE_E2E_WRITE_PROJECT ?? '';
 const fixture = (name: string) => fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
 
 // The runner's fixtures are typed per test; these helpers only drive them.

@@ -87,7 +87,7 @@ async def test_each_draft_carries_its_source_runs_platform_title_owner_and_card(
         {"edoc_a": "wf_haze", "edoc_b": "wf_other", "edoc_c": "wf_gone", "edoc_d": None}
     )
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         listing,
         project_store=projects,

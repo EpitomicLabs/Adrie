@@ -23,7 +23,7 @@ def _run(tmp_path: Path, worker_log: str) -> str:
     fake.write_text(f'#!/usr/bin/env bash\ncat "{tmp_path / "worker.log"}"\n', encoding="utf-8")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     env_file = tmp_path / "stage1.env"
-    env_file.write_text(f"THOTH_STAGE1_DATA_ROOT={tmp_path / 'data'}\n", encoding="utf-8")
+    env_file.write_text(f"ADRIE_LOCAL_DATA_ROOT={tmp_path / 'data'}\n", encoding="utf-8")
     result = subprocess.run(
         ["bash", str(SCRIPT), str(env_file)],
         capture_output=True,

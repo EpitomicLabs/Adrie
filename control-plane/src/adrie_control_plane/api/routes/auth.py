@@ -82,7 +82,7 @@ def _to_login(code: str) -> RedirectResponse:
 
 
 def _same_site(request: Request) -> bool:
-    return request.headers.get("origin") == request.app.state.settings.THOTH_SITE_ORIGIN
+    return request.headers.get("origin") == request.app.state.settings.ADRIE_SITE_ORIGIN
 
 
 def _detail(code: str, status_code: int) -> JSONResponse:
@@ -143,18 +143,18 @@ async def password(body: PasswordBody, request: Request) -> Response:
     if sign_in is None or not settings.password_sign_in_enabled:
         return _detail("not_configured", 404)
     # Both compared every time, in constant time, so neither half leaks which one was wrong.
-    username_ok = compare_digest(body.username.encode(), settings.THOTH_AUTH_DEV_USERNAME.encode())
+    username_ok = compare_digest(body.username.encode(), settings.ADRIE_AUTH_DEV_USERNAME.encode())
     password_ok = compare_digest(
-        body.password.encode(), settings.THOTH_AUTH_DEV_PASSWORD.get_secret_value().encode()
+        body.password.encode(), settings.ADRIE_AUTH_DEV_PASSWORD.get_secret_value().encode()
     )
     if not (username_ok and password_ok):
         logger.warning("password sign-in refused")
         await asyncio.sleep(FAILED_PASSWORD_DELAY)
         return _detail("bad_credentials", 401)
-    email = settings.THOTH_AUTH_DEV_EMAIL.strip().lower()
+    email = settings.ADRIE_AUTH_DEV_EMAIL.strip().lower()
     try:
         done = await sign_in.sign_in_password(
-            email, settings.THOTH_AUTH_DEV_USERNAME, request.cookies.get(SESSION_COOKIE)
+            email, settings.ADRIE_AUTH_DEV_USERNAME, request.cookies.get(SESSION_COOKIE)
         )
     except SignInRefused as refused:
         return _detail(refused.code, 403)
@@ -171,7 +171,7 @@ async def login(provider: str, request: Request, next: str | None = None) -> Res
     if found is None or request.app.state.sign_in is None:
         return _to_login("not_configured")
     request.session[NEXT_KEY] = safe_next(next)
-    origin = request.app.state.settings.THOTH_SITE_ORIGIN.rstrip("/")
+    origin = request.app.state.settings.ADRIE_SITE_ORIGIN.rstrip("/")
     try:
         return await found.redirect(request, f"{origin}/auth/callback/{provider}")
     except PROVIDER_FAILURES:  # e.g. Google's metadata endpoint is unreachable

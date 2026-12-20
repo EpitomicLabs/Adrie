@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -20,7 +19,7 @@ from adrie_control_plane.application import ApprovalSubmission
 from adrie_control_plane.auth.models import ALL_SCOPES, CreateToken, Principal
 from adrie_control_plane.auth.service import SignInService
 from adrie_control_plane.billing import InvalidPlan, UnknownPlan, UnknownWorkspace
-from adrie_control_plane.config import Settings, SettingsValidationError
+from adrie_control_plane.config import Settings, SettingsValidationError, read_env
 from adrie_control_plane.domain import WorkflowEvent, WorkflowRequest
 from adrie_control_plane.infrastructure.account_store import AccountStore
 from adrie_control_plane.infrastructure.billing_store import BillingStore
@@ -78,9 +77,9 @@ app.add_typer(editor_app, name="editor")
 @editor_app.command("migrate")
 def editor_migrate() -> None:
     """Apply explicit Creator Studio editor schema migrations."""
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     root = Path(__file__).resolve().parents[2] / "migrations" / "editor"
     typer.echo(apply_editor_migrations(database_url.get_secret_value(), root))
 
@@ -94,9 +93,9 @@ def reports_import(
     artifact_root: Annotated[Path, typer.Option("--artifact-root")],
 ) -> None:
     """Import existing report files into PostgreSQL once; counts only."""
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     if not artifact_root.is_dir():
         typer.echo("artifact root not found")
         raise typer.Exit(1)
@@ -125,9 +124,9 @@ def projects_import(
 
     from adrie_control_plane.domain.projects import Project
 
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     text = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
     store = ProjectStore.connect(database_url.get_secret_value())
     imported = present = invalid = 0
@@ -175,9 +174,9 @@ def tokens_create(
     """Create a personal developer token (spec 3.3). Prints the token once and nothing else."""
     from pydantic import ValidationError
 
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     address = email.strip().lower()
     try:
         request = CreateToken.model_validate({"name": name, "scope": scope, "days": days})
@@ -202,9 +201,9 @@ app.add_typer(prices_app, name="prices")
 
 
 def _usage_store() -> UsageStore:
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     return UsageStore.connect(database_url.get_secret_value())
 
 
@@ -247,12 +246,12 @@ def quotas_reserve(platform: str, percent: int) -> None:
 
     settings = Settings()
     vault = Vault.from_key(settings.account_vault_key)
-    if vault is None or settings.THOTH_EDITOR_DATABASE_URL is None:
+    if vault is None or settings.ADRIE_EDITOR_DATABASE_URL is None:
         raise typer.BadParameter("the account vault key and the editor database are required")
     if platform not in PLATFORMS:
         typer.echo("invalid_reserve")
         raise typer.Exit(1)
-    store = SourceAccountStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value(), vault)
+    store = SourceAccountStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value(), vault)
     policy = store.policy(platform)  # type: ignore[arg-type]
     try:
         store.set_policy(
@@ -292,9 +291,9 @@ app.add_typer(subscriptions_app, name="subscriptions")
 
 
 def _billing_store() -> BillingStore:
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     return BillingStore.connect(database_url.get_secret_value())
 
 
@@ -393,9 +392,9 @@ def voice_say(
         # Eleven v3 and v4 have no speed setting: say so rather than drop it quietly.
         typer.echo(f"--speed is ignored by {model or ELEVENLABS_DEFAULT}")
     settings = Settings()
-    if settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if settings.ADRIE_EDITOR_DATABASE_URL is not None:
         # An operator call outside any workspace: metered for the bootstrap (spec 2026-10-20, 3.1).
-        metering.install(UsageStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()))
+        metering.install(UsageStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()))
     try:
         synthesizer = build_voice(settings, provider.replace("-", "_"))  # type: ignore[arg-type]
         result = asyncio.run(synthesizer.synthesize(request))
@@ -422,7 +421,7 @@ def media_import(
 ) -> None:
     """Copy the volume's media into the S3 store and verify it; counts only."""
     settings = Settings()
-    if not settings.THOTH_MEDIA_S3_ENDPOINT:
+    if not settings.ADRIE_MEDIA_S3_ENDPOINT:
         typer.echo("media store is not configured")
         raise typer.Exit(1)
     if not artifact_root.is_dir():
@@ -458,10 +457,10 @@ def media_import(
 
 
 def _settings() -> tuple[str, str]:
-    base_url = os.environ.get("THOTH_CONTROL_PLANE_URL", "http://localhost:8000").rstrip("/")
-    api_key = os.environ.get("THOTH_CONTROL_PLANE_API_KEY", "")
+    base_url = (read_env("ADRIE_CONTROL_PLANE_URL") or "http://localhost:8000").rstrip("/")
+    api_key = read_env("ADRIE_CONTROL_PLANE_API_KEY") or ""
     if not api_key:
-        raise typer.BadParameter("THOTH_CONTROL_PLANE_API_KEY must be set")
+        raise typer.BadParameter("ADRIE_CONTROL_PLANE_API_KEY must be set")
     return base_url, api_key
 
 
@@ -509,7 +508,7 @@ app.add_typer(styles_app, name="styles")
 
 
 def _styles_client(token: str) -> httpx.Client:
-    base_url = os.environ.get("THOTH_CONTROL_PLANE_URL", "http://localhost:8000").rstrip("/")
+    base_url = (read_env("ADRIE_CONTROL_PLANE_URL") or "http://localhost:8000").rstrip("/")
     return httpx.Client(
         base_url=f"{base_url}/api/v1", headers={"Authorization": f"Bearer {token}"}, timeout=300
     )
@@ -578,11 +577,11 @@ def _read_package(package_dir: Path) -> dict[str, Any]:
 def styles_probe(
     package_dir: Path,
     template_id: Annotated[str | None, typer.Option("--template-id")] = None,
-    workspace_token_env: Annotated[str, typer.Option("--workspace-token-env")] = "THOTH_TOKEN",
+    workspace_token_env: Annotated[str, typer.Option("--workspace-token-env")] = "ADRIE_TOKEN",
 ) -> None:
     """Save a style package, probe each of its slots and report; approval stays in the UI."""
     body = _read_package(package_dir)
-    token = os.environ.get(workspace_token_env, "")
+    token = read_env(workspace_token_env) or ""
     if not token:
         raise typer.BadParameter(f"{workspace_token_env} must be set")
     failed = False
@@ -635,9 +634,9 @@ def styles_probe(
 @workflow_app.command("backfill")
 def workflows_backfill() -> None:
     """Create run rows for workflows that already have reports; idempotent; counts only."""
-    database_url = Settings().THOTH_EDITOR_DATABASE_URL
+    database_url = Settings().ADRIE_EDITOR_DATABASE_URL
     if database_url is None:
-        raise typer.BadParameter("THOTH_EDITOR_DATABASE_URL must be configured")
+        raise typer.BadParameter("ADRIE_EDITOR_DATABASE_URL must be configured")
     settings = Settings()
     store = WorkflowRunStore.connect(database_url.get_secret_value())
     try:
@@ -659,7 +658,7 @@ async def _backfill_start_times(settings: Settings, workflow_ids: list[str]) -> 
 
     try:
         client = await Client.connect(
-            settings.THOTH_TEMPORAL_TARGET, namespace=settings.THOTH_TEMPORAL_NAMESPACE
+            settings.ADRIE_TEMPORAL_TARGET, namespace=settings.ADRIE_TEMPORAL_NAMESPACE
         )
     except Exception as error:
         typer.echo(f"temporal unavailable ({type(error).__name__}); using report times")
@@ -810,17 +809,17 @@ def assets_import(
     )
 
     settings = Settings()
-    if settings.THOTH_EDITOR_DATABASE_URL is None:
+    if settings.ADRIE_EDITOR_DATABASE_URL is None:
         typer.echo("editor_database_not_configured")
         raise typer.Exit(1)
     media = build_media_store(settings)
     service = WorkspaceLibraryService(
-        PostgresWorkspaceAssetRepository(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()),
-        LocalArtifactRoot(settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, media),
-        functools.partial(probe_media, settings.THOTH_FFPROBE),
+        PostgresWorkspaceAssetRepository(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()),
+        LocalArtifactRoot(settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, media),
+        functools.partial(probe_media, settings.ADRIE_FFPROBE),
         media,
         None,
-        Path(settings.THOTH_FFMPEG),
+        Path(settings.ADRIE_FFMPEG),
     )
     report = asyncio.run(import_directory(service, workspace, directory, catalog))
     for name, code in report.failed:

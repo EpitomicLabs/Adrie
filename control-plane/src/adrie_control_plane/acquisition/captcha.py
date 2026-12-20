@@ -10,7 +10,7 @@ slider's degrees-per-pixel is measured live in mid-drag.
 
 The 3D click subtype ("select 2 objects of the same shape") is answered by the local
 solver in :mod:`captcha_shapes`: two points on the one challenge image, clicked
-humanized, then Confirm — behind the ``THOTH_CAPTCHA_CLICK_SOLVER`` switch
+humanized, then Confirm — behind the ``ADRIE_CAPTCHA_CLICK_SOLVER`` switch
 (``off``/``local``/``local_vision``; the paid vision fallback in ``local_vision`` only
 runs when the local solver refuses and an OpenRouter key is set). Icon and unknown click
 subtypes are classified but never answered, and every modal the solver cannot answer
@@ -32,7 +32,6 @@ import hashlib
 import json
 import logging
 import math
-import os
 import random
 import re
 import shutil
@@ -43,6 +42,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 import adrie_control_plane.metering as metering
+from adrie_control_plane.config import read_env
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +91,12 @@ CLICK_PROMPTS: dict[str, tuple[str, ...]] = {
 #: The 3D solver's switch: ``off`` keeps today's classify-capture-refuse, ``local`` adds
 #: the free local solver (the default: the offline evaluation shows no wrong answer at the
 #: chosen margin), ``local_vision`` also falls back to the paid vision model on a refusal.
-CLICK_SOLVER_ENV = "THOTH_CAPTCHA_CLICK_SOLVER"
+CLICK_SOLVER_ENV = "ADRIE_CAPTCHA_CLICK_SOLVER"
 CLICK_SOLVERS = ("off", "local", "local_vision")
 #: The vision fallback rides the project's one OpenRouter key (config's
-#: THOTH_OPENROUTER_API_KEY) and its own model setting; no key means no call.
-OPENROUTER_KEY_ENV = "THOTH_OPENROUTER_API_KEY"
-VISION_MODEL_ENV = "THOTH_CAPTCHA_VISION_MODEL"
+#: ADRIE_OPENROUTER_API_KEY) and its own model setting; no key means no call.
+OPENROUTER_KEY_ENV = "ADRIE_OPENROUTER_API_KEY"
+VISION_MODEL_ENV = "ADRIE_CAPTCHA_VISION_MODEL"
 DEFAULT_VISION_MODEL = "qwen/qwen3-vl-30b-a3b-instruct"
 CONFIRM_TIMEOUT_MS = 3_000
 CONFIRM_POLL_MS = 120
@@ -114,7 +114,7 @@ IMAGES_TIMEOUT_MS = 4_000
 IMAGES_POLL_MS = 250
 #: Evidence capture: one sanitized sample per modal the solver cannot answer, the newest
 #: SAMPLE_LIMIT kept. Samples land under the worker's artifact root only when the environment
-#: names one (compose sets THOTH_CONTROL_PLANE_ARTIFACT_ROOT on stage1); an unset root means
+#: names one (compose sets ADRIE_CONTROL_PLANE_ARTIFACT_ROOT on stage1); an unset root means
 #: no capture and no writes anywhere. No click modal was ever recorded (2026-11-06 and
 #: earlier), so the samples are the evidence a click solver will be built from.
 SAMPLE_LIMIT = 50
@@ -236,7 +236,7 @@ async def _drag_attempt(page: Any, rng: random.Random, handle: Any, subtype: str
 
 def _click_mode() -> str:
     """The click-solver switch's value, with an unknown value landing on the safe side."""
-    mode = os.environ.get(CLICK_SOLVER_ENV, "local")
+    mode = read_env(CLICK_SOLVER_ENV) or "local"
     if mode not in CLICK_SOLVERS:
         logger.warning("tiktok captcha click solver mode unknown, staying off")
         return "off"
@@ -288,7 +288,7 @@ async def _shapes_attempt(
     result = same_shape_pair(decoded)
     points, reason = result.points, "unconfident"
     if points is None and _click_mode() == "local_vision":
-        key = os.environ.get(OPENROUTER_KEY_ENV, "")
+        key = read_env(OPENROUTER_KEY_ENV) or ""
         if not key:
             reason = "no_vision"
         else:
@@ -419,7 +419,7 @@ async def _capture_sample(page: Any, subtype: str, reason: str) -> Path | None:
     blanked in the saved DOM, and only the modal's own parts are read. Unset artifact root:
     no capture at all.
     """
-    root = os.environ.get("THOTH_CONTROL_PLANE_ARTIFACT_ROOT")
+    root = read_env("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT")
     if not root:
         return None
     try:
@@ -714,7 +714,7 @@ async def _vision_answer(marked: bytes, key: str) -> _VisionPick | None:
     vision reader's runs — and a reply that does not parse under the strict schema is a
     refusal, never a guess.
     """
-    model = os.environ.get(VISION_MODEL_ENV, DEFAULT_VISION_MODEL)
+    model = read_env(VISION_MODEL_ENV) or DEFAULT_VISION_MODEL
     try:
         run = await _run_vision_agent(marked, key, model)
     except Exception:

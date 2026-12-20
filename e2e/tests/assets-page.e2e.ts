@@ -2,7 +2,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 // The workspace asset library (spec 2026-11-13). Read-only: nothing is uploaded, renamed or deleted.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 for (const [width, height] of [[1280, 800], [390, 844]] as const) {
   test(`${width} Assets: the page lists the library and offers a bulk upload without a sideways scroll`, async ({ app, browser, screen }) => {

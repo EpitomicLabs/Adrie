@@ -17,14 +17,16 @@ from __future__ import annotations
 import re
 from pathlib import Path, PurePosixPath
 
+from adrie_control_plane.config import SettingsValidationError, with_adrie_names
+
 IMAGE_PATTERN = re.compile(r"ghcr\.io/(?:epitomiclabs/adrie|faallai/thoth)@sha256:[0-9a-f]{64}")
 REQUIRED_SECRET_VARIABLES = (
-    "THOTH_CONTROL_PLANE_API_KEY",
-    "THOTH_POSTGRES_PASSWORD",
-    "THOTH_EDITOR_POSTGRES_PASSWORD",
-    "THOTH_EDITOR_PREVIEW_SIGNING_KEY",
-    "THOTH_MEDIA_S3_ACCESS_KEY",
-    "THOTH_MEDIA_S3_SECRET_KEY",
+    "ADRIE_CONTROL_PLANE_API_KEY",
+    "ADRIE_POSTGRES_PASSWORD",
+    "ADRIE_EDITOR_POSTGRES_PASSWORD",
+    "ADRIE_EDITOR_PREVIEW_SIGNING_KEY",
+    "ADRIE_MEDIA_S3_ACCESS_KEY",
+    "ADRIE_MEDIA_S3_SECRET_KEY",
 )
 PLACEHOLDER_SECRET = "replace-with-local-secret"
 
@@ -75,30 +77,34 @@ def check_local_environment(values: dict[str, str], *, repository_root: Path) ->
     Checks run in a fixed order so the first failure is deterministic:
     release identity, external data root, then local credentials.
     """
-    _check_image(values.get("THOTH_IMAGE", ""))
-    _check_data_root(values.get("THOTH_STAGE1_DATA_ROOT", ""), repository_root)
+    try:
+        values = with_adrie_names(values)
+    except SettingsValidationError as error:
+        raise LocalPreflightError(str(error)) from None
+    _check_image(values.get("ADRIE_IMAGE", ""))
+    _check_data_root(values.get("ADRIE_LOCAL_DATA_ROOT", ""), repository_root)
     _check_secrets(values)
 
 
 def _check_image(image: str) -> None:
     if not IMAGE_PATTERN.fullmatch(image):
         raise LocalPreflightError(
-            "THOTH_IMAGE must be ghcr.io/epitomiclabs/adrie pinned to a lowercase sha256 digest"
+            "ADRIE_IMAGE must be ghcr.io/epitomiclabs/adrie pinned to a lowercase sha256 digest"
         )
 
 
 def _check_data_root(data_root: str, repository_root: Path) -> None:
     if not data_root.startswith("/"):
         raise LocalPreflightError(
-            "THOTH_STAGE1_DATA_ROOT must be an absolute POSIX path on the Docker host"
+            "ADRIE_LOCAL_DATA_ROOT must be an absolute POSIX path on the Docker host"
         )
     if ".." in PurePosixPath(data_root).parts:
-        raise LocalPreflightError("THOTH_STAGE1_DATA_ROOT must not traverse parent directories")
+        raise LocalPreflightError("ADRIE_LOCAL_DATA_ROOT must not traverse parent directories")
 
     candidate = data_root.rstrip("/").lower()
     for root in _repository_host_paths(repository_root):
         if candidate == root or candidate.startswith(f"{root}/"):
-            raise LocalPreflightError("THOTH_STAGE1_DATA_ROOT must be outside the repository")
+            raise LocalPreflightError("ADRIE_LOCAL_DATA_ROOT must be outside the repository")
 
 
 def _repository_host_paths(repository_root: Path) -> tuple[str, ...]:

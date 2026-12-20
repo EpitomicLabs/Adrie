@@ -162,20 +162,20 @@ def build_production_ports(settings: Settings, artifact_root: Path) -> Attributi
         raise SettingsValidationError("openrouter_key_missing")
     store = _account_store(settings)
     return AttributionPorts(
-        frames=FfmpegFrameSource(settings.THOTH_FFMPEG),
+        frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
         matcher=OrbMatcher(),
         text=RapidOcrReader(),
         discoverer=ProfileDiscoverer(
             leases=StoreLeases(store, _account_profiles(settings)) if store is not None else None
         ),
         acquirer=RunnerAcquirer(build_production_acquisition_runner(settings), artifact_root),
-        vision=AgnoVisionReader(openrouter, settings.THOTH_SOURCE_VISION_MODEL),
+        vision=AgnoVisionReader(openrouter, settings.ADRIE_SOURCE_VISION_MODEL),
         decisions=JevDecisionModel(openrouter),
-        scenes=FfmpegSceneDetector(settings.THOTH_FFMPEG),
-        transcriber=WhisperTranscriber(settings.THOTH_WHISPER_MODEL_DIR),
-        diarizer=SherpaDiarizer(settings.THOTH_DIARIZATION_MODEL_DIR),
+        scenes=FfmpegSceneDetector(settings.ADRIE_FFMPEG),
+        transcriber=WhisperTranscriber(settings.ADRIE_WHISPER_MODEL_DIR),
+        diarizer=SherpaDiarizer(settings.ADRIE_DIARIZATION_MODEL_DIR),
         motion=PillowMotion(),
-        embedder=OnnxEmbedder(settings.THOTH_EMBEDDING_MODEL_DIR),
+        embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
     )
 
 
@@ -370,12 +370,12 @@ def build_source_attribution_activity(
     reports: Reports | None = None,
     media: MediaStore | None = None,
 ) -> Callable[[SourceAttributionActivityInput], Awaitable[SourceAttributionActivityResult]]:
-    artifact_root = settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
+    artifact_root = settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
     # No fallback root: candidates land only below the running attribution's scratch.
     selected = attributor or _OnFirstUse(settings)
     selected_reports = reports or connect_reports(settings)
     selected_media = media or build_media_store(settings)
-    scratch_dir = settings.THOTH_MEDIA_SCRATCH_DIR
+    scratch_dir = settings.ADRIE_MEDIA_SCRATCH_DIR
 
     @activity.defn(name="attribute_source")
     async def configured_source_attribution_activity(

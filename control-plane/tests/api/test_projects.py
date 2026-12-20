@@ -12,7 +12,7 @@ from adrie_control_plane.infrastructure.source_account_models import Base
 from tests.sqlite_support import sqlite_engine
 
 AUTH = {"Authorization": "Bearer test-key"}
-SETTINGS = Settings(THOTH_CONTROL_PLANE_API_KEY="test-key")
+SETTINGS = Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key")
 
 
 @pytest_asyncio.fixture

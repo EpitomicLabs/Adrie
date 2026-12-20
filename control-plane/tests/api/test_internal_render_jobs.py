@@ -92,9 +92,9 @@ class StubRenderJobService:
 
 def internal_settings() -> Settings:
     return Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_RENDERER_INTERNAL_URL="http://renderer.internal:9000",
-        THOTH_RENDERER_INTERNAL_CREDENTIAL="internal-secret",
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_RENDERER_INTERNAL_URL="http://renderer.internal:9000",
+        ADRIE_RENDERER_INTERNAL_CREDENTIAL="internal-secret",
     )
 
 
@@ -148,7 +148,7 @@ async def test_the_creator_api_key_never_opens_a_private_route(gateway, url: str
 
 @pytest.mark.asyncio
 async def test_a_private_route_is_closed_when_no_renderer_is_configured(gateway) -> None:
-    settings = Settings(THOTH_CONTROL_PLANE_API_KEY="test-key")
+    settings = Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key")
     async with client(gateway, StubRenderJobService(), settings) as http:
         response = await http.get(BUNDLE_URL, headers=INTERNAL_HEADERS)
 

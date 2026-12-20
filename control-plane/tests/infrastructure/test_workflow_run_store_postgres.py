@@ -19,12 +19,12 @@ from adrie_control_plane.operations.editor_migrations import apply_editor_migrat
 from adrie_control_plane.progress import StepRecord, StepScope
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "editor"
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
 OWNER = Actor(actor_id="owner", actor_type="user")
 T0 = datetime(2026, 10, 26, 8, tzinfo=UTC)
 
 pytestmark = pytest.mark.skipif(
-    not DATABASE_URL, reason="THOTH_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
+    not DATABASE_URL, reason="ADRIE_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
 )
 
 

@@ -57,7 +57,7 @@ async def resolve_principal(request: Request, authorization: str | None) -> Prin
             scheme, _, credential = authorization.partition(" ")
             if scheme.lower() != "bearer" or not credential:
                 return None
-            expected = settings.THOTH_CONTROL_PLANE_API_KEY.get_secret_value()
+            expected = settings.ADRIE_CONTROL_PLANE_API_KEY.get_secret_value()
             if compare_digest(credential.encode("utf-8"), expected.encode("utf-8")):
                 await _note_service_key(request)
                 return Principal(None, BOOTSTRAP_WORKSPACE_ID, ALL_SCOPES, "service")
@@ -86,7 +86,7 @@ def require_write(request: Request, principal: Principal) -> None:
         return
     if "write" not in principal.scopes:
         raise _forbidden("insufficient_scope")
-    site = request.app.state.settings.THOTH_SITE_ORIGIN
+    site = request.app.state.settings.ADRIE_SITE_ORIGIN
     if principal.via == "session" and request.headers.get("origin") != site:
         raise _forbidden("cross_site_request")
 
@@ -141,7 +141,7 @@ def internal_renderer(
     all, so every private route stays closed instead of falling back to another
     secret.
     """
-    configured = request.app.state.settings.THOTH_RENDERER_INTERNAL_CREDENTIAL
+    configured = request.app.state.settings.ADRIE_RENDERER_INTERNAL_CREDENTIAL
     scheme, _, credential = authorization.partition(" ") if authorization else ("", "", "")
     expected = configured.get_secret_value() if configured is not None else ""
     if (

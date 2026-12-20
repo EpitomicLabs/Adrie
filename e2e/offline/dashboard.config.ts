@@ -21,6 +21,6 @@ export default {
         'if (window.top === window && location.protocol === "http:") localStorage.setItem("thoth.activeProject", "demo")',
       ],
     }),
-    app: { url: 'http://127.0.0.1:' + (process.env.THOTH_OFFLINE_PORT ?? '5187') },
+    app: { url: 'http://127.0.0.1:' + (process.env.ADRIE_OFFLINE_PORT ?? '5187') },
   }))),
 } satisfies E2EConfig;

@@ -4,7 +4,7 @@ import { expect } from 'e2e';
 // Studio shell v2 audit (spec 2026-11-01), read-only and model-free: screens are opened and modes
 // or panes switched; nothing is saved, voiced or rendered. Visual judgments happen live over
 // `e2e mcp`, by the coding agent reading screenshots (AGENTS.md, E2E audits).
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('1440 Story: tier 1 controls, the narration chip and a beat total that matches the canvas', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 1440, height: 900 });

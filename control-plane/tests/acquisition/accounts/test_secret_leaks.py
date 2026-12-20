@@ -56,7 +56,7 @@ async def test_secrets_never_leave_the_vault(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, report_store
 ) -> None:
     store = _store()
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
 
     async def checker(platform: str, access: object) -> str:
         logging.getLogger("test").info("checking %r", access)

@@ -155,7 +155,7 @@ def get_preview_signer(request: Request) -> EditorPreviewSigner:
 
 
 def _preview_path(request: Request, project_id: str, asset_id: str) -> str:
-    base = request.app.state.settings.THOTH_EDITOR_PREVIEW_BASE_URL or DEFAULT_PREVIEW_BASE_URL
+    base = request.app.state.settings.ADRIE_EDITOR_PREVIEW_BASE_URL or DEFAULT_PREVIEW_BASE_URL
     return f"{base}/projects/{project_id}/editor-assets/{asset_id}/preview"
 
 
@@ -207,7 +207,7 @@ async def issue_editor_asset_preview_capability(
     response.set_cookie(
         key=PREVIEW_COOKIE_NAME,
         value=capability.token,
-        max_age=settings.THOTH_EDITOR_PREVIEW_TTL_SECONDS,
+        max_age=settings.ADRIE_EDITOR_PREVIEW_TTL_SECONDS,
         path=preview_path,
         httponly=True,
         samesite="strict",
@@ -325,7 +325,7 @@ def _proxy_service(request: Request) -> PreviewProxyService:
     proxies = getattr(request.app.state, "preview_proxies", None)
     if proxies is None:
         proxies = PreviewProxyService(
-            request.app.state.media_store, request.app.state.settings.THOTH_FFMPEG
+            request.app.state.media_store, request.app.state.settings.ADRIE_FFMPEG
         )
         request.app.state.preview_proxies = proxies
     return proxies
@@ -336,7 +336,7 @@ def _glance_service(request: Request, service: EditorAssetService) -> AssetGlanc
     glances = getattr(request.app.state, "asset_glances", None)
     if glances is None:
         glances = AssetGlanceService(
-            service, request.app.state.media_store, request.app.state.settings.THOTH_FFMPEG
+            service, request.app.state.media_store, request.app.state.settings.ADRIE_FFMPEG
         )
         request.app.state.asset_glances = glances
     return glances

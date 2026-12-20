@@ -60,9 +60,9 @@ def mailer() -> FakeMailer:
 
 
 DEV_LOGIN = {
-    "THOTH_AUTH_DEV_USERNAME": "dev",
-    "THOTH_AUTH_DEV_PASSWORD": "correct horse",
-    "THOTH_AUTH_DEV_EMAIL": "Dev@Local.Test",
+    "ADRIE_AUTH_DEV_USERNAME": "dev",
+    "ADRIE_AUTH_DEV_PASSWORD": "correct horse",
+    "ADRIE_AUTH_DEV_EMAIL": "Dev@Local.Test",
 }
 
 
@@ -83,9 +83,9 @@ async def api(gateway, provider, mailer, dev_login):
             )
         )
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_SITE_ORIGIN=ORIGIN,
-        THOTH_AUTH_SECRET="s" * 32,
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_SITE_ORIGIN=ORIGIN,
+        ADRIE_AUTH_SECRET="s" * 32,
         **dev_login,
     )
     app = create_app(

@@ -70,9 +70,9 @@ def test_a_provider_without_its_worker_secret_warns_and_keeps_the_worker(
         },
     )
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_PROMPT_PROVIDER_CATALOG=runtime_catalog,
-        THOTH_PROMPT_PROVIDER_SECRETS={},
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_PROMPT_PROVIDER_CATALOG=runtime_catalog,
+        ADRIE_PROMPT_PROVIDER_SECRETS={},
     )
     built: dict = {}
     monkeypatch.setattr(worker, "Worker", lambda client, **options: built.update(options))
@@ -94,7 +94,7 @@ def test_the_prompt_worker_also_runs_story_assist(monkeypatch) -> None:
     monkeypatch.setattr(worker, "Worker", lambda client, **options: built.update(options))
 
     worker.build_prompt_proposal_worker(
-        client=None, settings=Settings(THOTH_CONTROL_PLANE_API_KEY="k")
+        client=None, settings=Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     )
 
     assert StoryAssistWorkflow in built["workflows"]

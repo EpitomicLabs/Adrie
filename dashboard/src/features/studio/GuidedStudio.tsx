@@ -70,7 +70,7 @@ import { SafeZoneOverlay } from "./story/SafeZone";
 import { ROLE_BEAT, beatOfClip, computeBeats, type BeatId } from "./story/story_beats";
 import { BEAT_ROLE, addHook, addMaterialToBeat, addOutro, creditLine } from "./story/story_edits";
 
-// ponytail: assumes the deployed five-minute THOTH_EDITOR_PREVIEW_TTL_SECONDS; read `expires_at` if it drops.
+// ponytail: assumes the deployed five-minute ADRIE_EDITOR_PREVIEW_TTL_SECONDS; read `expires_at` if it drops.
 const PREVIEW_RENEW_MS = 180_000;
 
 type Props = {

@@ -306,7 +306,7 @@ def test_the_harness_has_its_own_worker_and_queue(monkeypatch) -> None:
     monkeypatch.setattr(worker_module, "Worker", lambda client, **options: built.update(options))
 
     worker_module.build_style_harness_worker(
-        client=None, settings=Settings(THOTH_CONTROL_PLANE_API_KEY="k")
+        client=None, settings=Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     )
 
     assert STYLE_HARNESS_TASK_QUEUE == "thoth-style-harness"
@@ -322,7 +322,7 @@ def test_the_harness_has_its_own_worker_and_queue(monkeypatch) -> None:
 
     built.clear()
     worker_module.build_prompt_proposal_worker(
-        client=None, settings=Settings(THOTH_CONTROL_PLANE_API_KEY="k")
+        client=None, settings=Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     )
     assert StyleHarnessWorkflow not in built["workflows"]
     assert built["max_concurrent_activities"] == 1

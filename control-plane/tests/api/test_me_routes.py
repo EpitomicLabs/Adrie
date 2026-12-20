@@ -34,7 +34,7 @@ def build(gateway, **settings):
         user.user_id, user.workspace_id, token_hash("ses"), datetime.now(UTC) + timedelta(hours=1)
     )
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SITE_ORIGIN=ORIGIN, **settings),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SITE_ORIGIN=ORIGIN, **settings),
         gateway,
         account_store=accounts,
     )
@@ -101,7 +101,7 @@ async def test_workspace_tokens_are_refused_until_the_operator_enables_them(gate
             403,
             {"detail": "workspace_tokens_disabled"},
         )
-    async with build(gateway, THOTH_AUTH_WORKSPACE_TOKENS=True) as on:
+    async with build(gateway, ADRIE_AUTH_WORKSPACE_TOKENS=True) as on:
         made = await on.post(
             "/api/v1/workspace/tokens", json={"name": "partner"}, headers=SAME_SITE
         )
@@ -114,7 +114,7 @@ async def test_me_answers_without_an_account_store(gateway) -> None:
     from adrie_control_plane.api import create_app
     from adrie_control_plane.config import Settings
 
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         for path in ("/api/v1/me", "/auth/me"):
@@ -156,7 +156,7 @@ async def test_a_caller_without_a_user_has_no_language_to_save(api) -> None:
 
 async def test_owners_list_and_revoke_workspace_tokens_even_with_minting_off(gateway) -> None:
     # Audit A1: a workspace token minted while the flag was on must stay removable after.
-    async with build(gateway, THOTH_AUTH_WORKSPACE_TOKENS=True) as on:
+    async with build(gateway, ADRIE_AUTH_WORKSPACE_TOKENS=True) as on:
         made = await on.post(
             "/api/v1/workspace/tokens", json={"name": "partner"}, headers=SAME_SITE
         )

@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Tier 3a (operator, 2026-11-09): phones edit through the menus. Read-only: a menu is opened and
 // closed, and nothing is chosen, saved, voiced or rendered.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('430 Timeline: the preview sits above the lanes, and a long press opens the clip menu', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 430, height: 932 });

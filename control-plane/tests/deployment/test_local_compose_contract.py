@@ -28,12 +28,12 @@ def test_local_stage1_secret_and_evidence_inputs_are_git_safe() -> None:
     assert ".env.stage1.local" in gitignore
     assert "stage1-local-observations*.jsonl" in gitignore
     assert "stage1-local-reports/" in gitignore
-    assert "THOTH_IMAGE=ghcr.io/epitomiclabs/adrie@sha256:" + "0" * 64 in env_example
-    assert "THOTH_STAGE1_DATA_ROOT=/absolute/path/outside/repository/thoth-stage1" in env_example
-    assert "THOTH_CONTROL_PLANE_API_KEY=replace-with-local-secret" in env_example
-    assert "THOTH_POSTGRES_PASSWORD=replace-with-local-secret" in env_example
-    assert "THOTH_STAGE1_ACTIVITY_MODE" not in env_example
-    assert "THOTH_LIVE_TIKTOK_URL=replace-with-approved-public-fixture" in env_example
+    assert "ADRIE_IMAGE=ghcr.io/epitomiclabs/adrie@sha256:" + "0" * 64 in env_example
+    assert "ADRIE_LOCAL_DATA_ROOT=/absolute/path/outside/repository/thoth-stage1" in env_example
+    assert "ADRIE_CONTROL_PLANE_API_KEY=replace-with-local-secret" in env_example
+    assert "ADRIE_POSTGRES_PASSWORD=replace-with-local-secret" in env_example
+    assert "ADRIE_LOCAL_ACTIVITY_MODE" not in env_example
+    assert "ADRIE_LIVE_TIKTOK_URL=replace-with-approved-public-fixture" in env_example
     assert "https://www.tiktok.com/" not in env_example
     assert "4630917242bd9e3483c8f89ae4017438cadc23a1f699f5e516c2dc610beb18b1" not in env_example
 
@@ -56,7 +56,7 @@ def test_local_stage1_infrastructure_is_pinned_persistent_and_private() -> None:
         "temporalio/ui:2.34.0@sha256:"
         "cb17ea423d76a8a19a269d0bcd81fc12eee1f6365acd2a56b590dafb35696a95" in temporal_ui
     )
-    assert "${THOTH_STAGE1_DATA_ROOT:?" in postgres
+    assert "${ADRIE_LOCAL_DATA_ROOT:?" in postgres
     assert "/postgres" in postgres
     assert "pg_isready" in postgres
     assert "DB: postgres12" in temporal
@@ -73,30 +73,30 @@ def test_local_stage1_thoth_roles_share_one_digest_and_run_no_scout() -> None:
     api = _service_block(compose, "api")
     worker = _service_block(compose, "worker")
 
-    required_image = "${THOTH_IMAGE:?set digest-qualified THOTH_IMAGE}"
+    required_image = "${ADRIE_IMAGE:?set digest-qualified ADRIE_IMAGE}"
     assert api.count(required_image) == 1
     assert worker.count(required_image) == 1
     assert 'user: "10001:10001"' in api
     assert 'user: "10001:10001"' in worker
     assert '"127.0.0.1:8000:8000"' in api
     assert "ports:" not in worker
-    assert "THOTH_TEMPORAL_TARGET: temporal:7233" in api
-    assert "THOTH_TEMPORAL_TARGET: temporal:7233" in worker
-    assert "THOTH_TEMPORAL_NAMESPACE: thoth-stage1" in api
-    assert "THOTH_TEMPORAL_NAMESPACE: thoth-stage1" in worker
+    assert "ADRIE_TEMPORAL_TARGET: temporal:7233" in api
+    assert "ADRIE_TEMPORAL_TARGET: temporal:7233" in worker
+    assert "ADRIE_TEMPORAL_NAMESPACE: thoth-stage1" in api
+    assert "ADRIE_TEMPORAL_NAMESPACE: thoth-stage1" in worker
     # Scout and its CDP sidecar are retired (operator, 2026-10-30): no sidecar, no mode.
-    for retired in ("legacy-cdp", "THOTH_CDP", "ACTIVITY_MODE", "browser-profile", "seccomp"):
+    for retired in ("legacy-cdp", "ADRIE_CDP", "ACTIVITY_MODE", "browser-profile", "seccomp"):
         assert retired not in compose
     # No service shares the artifact volume (spec 2026-10-17, render storage).
-    assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in api
-    assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in worker
+    assert "ADRIE_LOCAL_DATA_ROOT}/artifacts" not in api
+    assert "ADRIE_LOCAL_DATA_ROOT}/artifacts" not in worker
 
 
 def test_local_stage1_compose_requires_digest_qualified_thoth_image() -> None:
     compose = _repo_text("compose.local.yml")
     assert "latest" not in compose
     assert "sha-1c904a7" not in compose
-    assert compose.count("${THOTH_IMAGE:?set digest-qualified THOTH_IMAGE}") == 2
+    assert compose.count("${ADRIE_IMAGE:?set digest-qualified ADRIE_IMAGE}") == 2
 
 
 def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
@@ -106,14 +106,12 @@ def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
     api = _service_block(compose, "api")
     editor_postgres = _service_block(compose, "editor-postgresql")
 
-    assert "THOTH_EDITOR_POSTGRES_PASSWORD=replace-with-local-secret" in env_example
+    assert "ADRIE_EDITOR_POSTGRES_PASSWORD=replace-with-local-secret" in env_example
     assert "postgres:16.4-bookworm@sha256:" in editor_postgres
-    assert (
-        "${THOTH_STAGE1_DATA_ROOT:?set THOTH_STAGE1_DATA_ROOT}/editor-postgres" in editor_postgres
-    )
+    assert "${ADRIE_LOCAL_DATA_ROOT:?set ADRIE_LOCAL_DATA_ROOT}/editor-postgres" in editor_postgres
     assert "POSTGRES_USER: thoth_editor" in editor_postgres
     assert "POSTGRES_DB: thoth_editor" in editor_postgres
-    assert "THOTH_EDITOR_DATABASE_URL:" in api
+    assert "ADRIE_EDITOR_DATABASE_URL:" in api
     assert "editor-postgresql:5432/thoth_editor" in api
     assert "editor-postgresql:" in api
     assert (
@@ -121,7 +119,7 @@ def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
         in dockerfile
     )
     workflow = _repo_text(".github/workflows/container-image.yml")
-    assert 'echo "THOTH_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"' in workflow
+    assert 'echo "ADRIE_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"' in workflow
     assert "up -d --wait postgresql editor-postgresql temporal temporal-ui api" in workflow
     assert "adrie-control editor migrate" in workflow
 
@@ -131,7 +129,7 @@ def test_local_stage1_compose_is_validated_by_offline_ci() -> None:
     # Blanking both renderer inputs is the whole point: the base stack has to
     # parse for an installation that never renders anything.
     disabled = (
-        "THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= "
+        "ADRIE_RENDERER_IMAGE= ADRIE_RENDERER_INTERNAL_CREDENTIAL= "
         "docker compose --env-file .env.local.example "
         "-f compose.local.yml config --quiet"
     )
@@ -159,8 +157,8 @@ def test_local_stage1_runbook_keeps_live_and_evidence_actions_operator_gated() -
     }
     assert all(token in runbook for token in required)
     assert "https://www.tiktok.com/@" not in runbook
-    assert "THOTH_CONTROL_PLANE_API_KEY=" not in runbook
-    assert "THOTH_POSTGRES_PASSWORD=" not in runbook
+    assert "ADRIE_CONTROL_PLANE_API_KEY=" not in runbook
+    assert "ADRIE_POSTGRES_PASSWORD=" not in runbook
 
 
 def test_blueprint_records_local_stage1_orchestration_without_claiming_soak() -> None:
@@ -174,9 +172,9 @@ def test_local_stage1_live_fixture_never_reaches_a_container() -> None:
     compose = _repo_text("compose.local.yml")
     runbook = _repo_text("docs/operations/local-docker.md")
 
-    assert "THOTH_LIVE_TIKTOK_URL" not in compose
+    assert "ADRIE_LIVE_TIKTOK_URL" not in compose
     assert (
-        "`THOTH_LIVE_TIKTOK_URL` is a host-side pytest variable and is never injected into a "
+        "`ADRIE_LIVE_TIKTOK_URL` is a host-side pytest variable and is never injected into a "
         "container." in runbook
     )
 
@@ -235,9 +233,9 @@ def test_provider_override_only_configures_the_worker() -> None:
     override = _repo_text("compose.local.providers.yml")
 
     assert re.findall(r"(?m)^  [a-z][a-z0-9-]*:$", override) == ["  worker:"]
-    assert "${THOTH_STAGE1_PROVIDER_ENV_FILE:?" in override
+    assert "${ADRIE_LOCAL_PROVIDER_ENV_FILE:?" in override
     assert "required: true" in override
-    assert "THOTH_SCOUT_" not in override  # Scout's provider roles, retired with it
+    assert "ADRIE_SCOUT_" not in override  # Scout's provider roles, retired with it
     assert "ports:" not in override
     assert "image:" not in override
 
@@ -247,8 +245,8 @@ def test_provider_inputs_stay_out_of_git_and_the_build_context() -> None:
     gitignore = _repo_text(".gitignore")
     dockerignore = _repo_text(".dockerignore")
 
-    assert "THOTH_NOVITA_API_KEY=replace-with-local-secret" in example
-    assert "THOTH_SUBTITLE_OCR_MODEL=deepseek/deepseek-ocr" in example
+    assert "ADRIE_NOVITA_API_KEY=replace-with-local-secret" in example
+    assert "ADRIE_SUBTITLE_OCR_MODEL=deepseek/deepseek-ocr" in example
     assert "not a usable provider file" in example
     assert "/stage1.providers.env" in gitignore
     assert "/stage1.providers.env" in dockerignore
@@ -267,16 +265,16 @@ def test_prompt_provider_secrets_are_worker_only() -> None:
     compose = _repo_text("compose.local.yml")
     api_env = _service_env(compose, "api")
     worker_env = _service_env(compose, "worker")
-    assert "THOTH_PROMPT_PROVIDER_CATALOG" in api_env
-    assert "THOTH_PROMPT_PROVIDER_SECRETS" not in api_env
-    assert "THOTH_PROMPT_PROVIDER_SECRETS" in worker_env
-    assert "THOTH_EDITOR_DATABASE_URL" in worker_env
+    assert "ADRIE_PROMPT_PROVIDER_CATALOG" in api_env
+    assert "ADRIE_PROMPT_PROVIDER_SECRETS" not in api_env
+    assert "ADRIE_PROMPT_PROVIDER_SECRETS" in worker_env
+    assert "ADRIE_EDITOR_DATABASE_URL" in worker_env
 
 
 def test_prompt_provider_example_values_stay_empty() -> None:
     env = _env_file()
-    assert "THOTH_PROMPT_PROVIDER_CATALOG=[]" in env
-    assert "THOTH_PROMPT_PROVIDER_SECRETS={}" in env
+    assert "ADRIE_PROMPT_PROVIDER_CATALOG=[]" in env
+    assert "ADRIE_PROMPT_PROVIDER_SECRETS={}" in env
 
 
 def test_editor_preview_signing_key_reaches_the_api_only() -> None:
@@ -285,8 +283,8 @@ def test_editor_preview_signing_key_reaches_the_api_only() -> None:
     env_example = _env_file()
 
     assert (
-        "THOTH_EDITOR_PREVIEW_SIGNING_KEY: "
-        "${THOTH_EDITOR_PREVIEW_SIGNING_KEY:?set THOTH_EDITOR_PREVIEW_SIGNING_KEY}" in api
+        "ADRIE_EDITOR_PREVIEW_SIGNING_KEY: "
+        "${ADRIE_EDITOR_PREVIEW_SIGNING_KEY:?set ADRIE_EDITOR_PREVIEW_SIGNING_KEY}" in api
     )
     # The dashboard is served outside Compose, so every other service is the check.
     for service in (
@@ -297,11 +295,11 @@ def test_editor_preview_signing_key_reaches_the_api_only() -> None:
         "minio",
         "worker",
     ):
-        assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in _service_block(compose, service)
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in _repo_text(RENDERER_OVERLAY)
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY=replace-with-local-secret" in env_example
+        assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY" not in _service_block(compose, service)
+    assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY" not in _repo_text(RENDERER_OVERLAY)
+    assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=replace-with-local-secret" in env_example
     workflow = _repo_text(".github/workflows/container-image.yml")
-    assert 'echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"' in workflow
+    assert 'echo "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"' in workflow
 
 
 def test_editor_preview_adds_no_service_port_or_mount() -> None:
@@ -326,11 +324,11 @@ def test_editor_preview_adds_no_service_port_or_mount() -> None:
 #: is allowed to hand the renderer. A name outside this set is either ignored by
 #: the service or a capability it has no business holding.
 RENDERER_ENVIRONMENT = {
-    "THOTH_RENDERER_CONTROL_PLANE_URL",
-    "THOTH_RENDERER_INTERNAL_CREDENTIAL",
-    "THOTH_CONTROL_PLANE_ARTIFACT_ROOT",
-    "THOTH_RENDERER_PORT",
-    "THOTH_RENDERER_VERSION",
+    "ADRIE_RENDERER_CONTROL_PLANE_URL",
+    "ADRIE_RENDERER_INTERNAL_CREDENTIAL",
+    "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT",
+    "ADRIE_RENDERER_PORT",
+    "ADRIE_RENDERER_VERSION",
 }
 
 
@@ -354,9 +352,9 @@ def test_renderer_is_opt_in_and_the_base_stack_carries_no_renderer_input() -> No
     compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
 
-    assert "THOTH_RENDERER" not in compose
+    assert "ADRIE_RENDERER" not in compose
     assert "remotion-renderer" not in compose
-    assert not {name for name in _environment_names(api) if name.startswith("THOTH_RENDERER")}
+    assert not {name for name in _environment_names(api) if name.startswith("ADRIE_RENDERER")}
 
 
 def test_renderer_overlay_turns_rendering_on_for_both_sides_at_once() -> None:
@@ -372,16 +370,16 @@ def test_renderer_overlay_turns_rendering_on_for_both_sides_at_once() -> None:
         "  remotion-renderer-sandbox:",
         "  renderer-internal:",  # the network declared under networks:
     ]
-    assert "THOTH_RENDERER_INTERNAL_URL: http://remotion-renderer:8080" in api
+    assert "ADRIE_RENDERER_INTERNAL_URL: http://remotion-renderer:8080" in api
     assert (
-        "THOTH_RENDERER_INTERNAL_CREDENTIAL: "
-        "${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set THOTH_RENDERER_INTERNAL_CREDENTIAL}" in api
+        "ADRIE_RENDERER_INTERNAL_CREDENTIAL: "
+        "${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}" in api
     )
     # The overlay adds a capability; it never restates what the base stack owns.
     assert "image:" not in api
     assert "command:" not in api
     assert "depends_on:" not in api
-    assert "${THOTH_RENDERER_IMAGE:?set digest-qualified THOTH_RENDERER_IMAGE}" in renderer
+    assert "${ADRIE_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}" in renderer
 
 
 def test_enabling_only_one_half_of_the_renderer_pair_fails_closed() -> None:
@@ -393,15 +391,15 @@ def test_enabling_only_one_half_of_the_renderer_pair_fails_closed() -> None:
     """
     overlay = _repo_text(RENDERER_OVERLAY)
 
-    assert overlay.count("${THOTH_RENDERER_IMAGE:?") == 2
-    assert overlay.count("${THOTH_RENDERER_INTERNAL_CREDENTIAL:?") == 2
-    assert overlay.count("${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}") == 3  # api, worker, sandbox
-    assert "${THOTH_RENDERER_SANDBOX_CREDENTIAL:?" not in overlay
-    assert "THOTH_RENDERER_INTERNAL_URL: ${" not in overlay
+    assert overlay.count("${ADRIE_RENDERER_IMAGE:?") == 2
+    assert overlay.count("${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?") == 2
+    assert overlay.count("${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-}") == 3  # api, worker, sandbox
+    assert "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:?" not in overlay
+    assert "ADRIE_RENDERER_INTERNAL_URL: ${" not in overlay
     # A default would let half a pair through as a working-looking stack.
     assert set(re.findall(r"\$\{([A-Z_]+):-", overlay)) == {
-        "THOTH_RENDERER_VERSION",
-        "THOTH_RENDERER_SANDBOX_CREDENTIAL",
+        "ADRIE_RENDERER_VERSION",
+        "ADRIE_RENDERER_SANDBOX_CREDENTIAL",
     }
 
 
@@ -409,7 +407,7 @@ def test_renderer_runs_unprivileged_on_a_digest_and_the_private_network_only() -
     overlay = _repo_text(RENDERER_OVERLAY)
     renderer = _service_block(overlay, "remotion-renderer")
 
-    assert "${THOTH_RENDERER_IMAGE:?set digest-qualified THOTH_RENDERER_IMAGE}" in renderer
+    assert "${ADRIE_RENDERER_IMAGE:?set digest-qualified ADRIE_RENDERER_IMAGE}" in renderer
     assert 'user: "10001:10001"' in renderer
     assert "networks: [renderer-internal]" in renderer
     # A render is a browser and an encoder: nothing about it needs a host port,
@@ -425,12 +423,12 @@ def test_renderer_receives_its_supported_settings_and_nothing_else() -> None:
     overlay = _repo_text(RENDERER_OVERLAY)
     renderer = _service_block(overlay, "remotion-renderer")
 
-    assert "THOTH_RENDERER_CONTROL_PLANE_URL: http://api:8000" in renderer
+    assert "ADRIE_RENDERER_CONTROL_PLANE_URL: http://api:8000" in renderer
     assert (
-        "THOTH_RENDERER_INTERNAL_CREDENTIAL: "
-        "${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set THOTH_RENDERER_INTERNAL_CREDENTIAL}" in renderer
+        "ADRIE_RENDERER_INTERNAL_CREDENTIAL: "
+        "${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}" in renderer
     )
-    assert "THOTH_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer" in renderer
+    assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer" in renderer
     assert _environment_names(renderer) == RENDERER_ENVIRONMENT
 
 
@@ -439,15 +437,15 @@ def test_renderer_holds_no_database_provider_or_creator_capability() -> None:
     renderer = _service_block(overlay, "remotion-renderer")
 
     for forbidden in (
-        "THOTH_EDITOR_DATABASE_URL",
-        "THOTH_CONTROL_PLANE_API_KEY",
-        "THOTH_EDITOR_PREVIEW_SIGNING_KEY",
-        "THOTH_PROMPT_PROVIDER_CATALOG",
-        "THOTH_PROMPT_PROVIDER_SECRETS",
-        "THOTH_SOURCE_INVESTIGATION_ACTIVITY_MODE",
-        "THOTH_CDP",
-        "THOTH_TEMPORAL_TARGET",
-        "THOTH_TEMPORAL_NAMESPACE",
+        "ADRIE_EDITOR_DATABASE_URL",
+        "ADRIE_CONTROL_PLANE_API_KEY",
+        "ADRIE_EDITOR_PREVIEW_SIGNING_KEY",
+        "ADRIE_PROMPT_PROVIDER_CATALOG",
+        "ADRIE_PROMPT_PROVIDER_SECRETS",
+        "ADRIE_SOURCE_INVESTIGATION_ACTIVITY_MODE",
+        "ADRIE_CDP",
+        "ADRIE_TEMPORAL_TARGET",
+        "ADRIE_TEMPORAL_NAMESPACE",
         "POSTGRES_PASSWORD",
         "AMQP",
         "REDIS",
@@ -475,7 +473,7 @@ def test_renderer_health_uses_the_authenticated_health_endpoint_it_already_serve
     assert "healthcheck:" in renderer
     assert "http://127.0.0.1:8080/health" in renderer
     assert "Bearer" in renderer
-    assert "THOTH_RENDERER_INTERNAL_CREDENTIAL" in renderer
+    assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" in renderer
     assert "/healthz" not in renderer
     assert "/readyz" not in renderer
 
@@ -486,18 +484,18 @@ def test_control_plane_dispatches_over_private_dns_and_the_worker_never_can() ->
     api = _service_block(overlay, "api")
     worker = _service_block(compose, "worker")
 
-    assert "THOTH_RENDERER_INTERNAL_URL: http://remotion-renderer:8080" in api
+    assert "ADRIE_RENDERER_INTERNAL_URL: http://remotion-renderer:8080" in api
     assert (
-        "THOTH_RENDERER_INTERNAL_CREDENTIAL: "
-        "${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set THOTH_RENDERER_INTERNAL_CREDENTIAL}" in api
+        "ADRIE_RENDERER_INTERNAL_CREDENTIAL: "
+        "${ADRIE_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}" in api
     )
     assert "127.0.0.1:8080" not in api
     assert "localhost" not in api
     # The renderer is dispatched to by the control plane alone, enabled or not. The worker
     # reaches only the style sandbox (style harness, phase 2).
     for block in (worker, _service_block(overlay, "worker")):
-        assert "THOTH_RENDERER_INTERNAL_URL" not in block
-        assert "THOTH_RENDERER_INTERNAL_CREDENTIAL" not in block
+        assert "ADRIE_RENDERER_INTERNAL_URL" not in block
+        assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" not in block
 
 
 def test_pinned_renderer_version_is_declared_once_on_each_side() -> None:
@@ -505,7 +503,7 @@ def test_pinned_renderer_version_is_declared_once_on_each_side() -> None:
     api = _service_block(overlay, "api")
     renderer = _service_block(overlay, "remotion-renderer")
 
-    pinned = "THOTH_RENDERER_VERSION: ${THOTH_RENDERER_VERSION:-remotion-4.0.550}"
+    pinned = "ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-remotion-4.0.550}"
     assert api.count(pinned) == 1
     assert renderer.count(pinned) == 1
 
@@ -527,18 +525,18 @@ def test_api_startup_never_waits_on_the_renderer() -> None:
     assert "remotion-renderer" not in depends.group("body")
     # Enabling the overlay must not add the wait the base stack refused to take.
     assert "depends_on:" not in _service_block(overlay, "api")
-    assert "THOTH_RENDERER_INTERNAL_URL: AnyHttpUrl | None = None" in settings
-    assert "THOTH_RENDERER_INTERNAL_CREDENTIAL: SecretStr | None = None" in settings
+    assert "ADRIE_RENDERER_INTERNAL_URL: AnyHttpUrl | None = None" in settings
+    assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL: SecretStr | None = None" in settings
 
 
 def test_renderer_inputs_are_placeholders_in_the_example_environment() -> None:
     env_example = _env_file()
 
     assert (
-        "THOTH_RENDERER_IMAGE=ghcr.io/epitomiclabs/adrie-remotion-renderer@sha256:" + "0" * 64
+        "ADRIE_RENDERER_IMAGE=ghcr.io/epitomiclabs/adrie-remotion-renderer@sha256:" + "0" * 64
         in env_example
     )
-    assert "THOTH_RENDERER_INTERNAL_CREDENTIAL=replace-with-local-secret" in env_example
+    assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL=replace-with-local-secret" in env_example
 
 
 def test_api_and_worker_share_the_account_profiles_directory() -> None:
@@ -547,13 +545,12 @@ def test_api_and_worker_share_the_account_profiles_directory() -> None:
     for service in ("api", "worker"):
         block = _service_block(compose, service)
         assert (
-            "source: ${THOTH_STAGE1_DATA_ROOT:?set THOTH_STAGE1_DATA_ROOT}/account-profiles"
-            in block
+            "source: ${ADRIE_LOCAL_DATA_ROOT:?set ADRIE_LOCAL_DATA_ROOT}/account-profiles" in block
         )
         assert "target: /var/lib/thoth/account-profiles" in block
     setup = _repo_text("docs/operations/local-docker.md")
     assert "artifacts,account-profiles," in setup
-    assert 'sudo chown -R 10001:10001 "$THOTH_STAGE1_DATA_ROOT"/account-profiles' in setup
+    assert 'sudo chown -R 10001:10001 "$ADRIE_LOCAL_DATA_ROOT"/account-profiles' in setup
 
 
 MINIO_IMAGE = "pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372"
@@ -564,10 +561,10 @@ def test_minio_is_pinned_private_and_on_the_data_root() -> None:
     minio = _service_block(compose, "minio")
     assert f"image: {MINIO_IMAGE}" in minio
     assert "ports:" not in minio
-    assert "source: ${THOTH_STAGE1_DATA_ROOT:?set THOTH_STAGE1_DATA_ROOT}/minio" in minio
-    assert "MINIO_ROOT_USER: ${THOTH_MEDIA_S3_ACCESS_KEY:?set THOTH_MEDIA_S3_ACCESS_KEY}" in minio
+    assert "source: ${ADRIE_LOCAL_DATA_ROOT:?set ADRIE_LOCAL_DATA_ROOT}/minio" in minio
+    assert "MINIO_ROOT_USER: ${ADRIE_MEDIA_S3_ACCESS_KEY:?set ADRIE_MEDIA_S3_ACCESS_KEY}" in minio
     assert (
-        "MINIO_ROOT_PASSWORD: ${THOTH_MEDIA_S3_SECRET_KEY:?set THOTH_MEDIA_S3_SECRET_KEY}" in minio
+        "MINIO_ROOT_PASSWORD: ${ADRIE_MEDIA_S3_SECRET_KEY:?set ADRIE_MEDIA_S3_SECRET_KEY}" in minio
     )
     assert "/minio/health/live" in minio
     assert "networks: [stage1-private]" in minio
@@ -577,17 +574,17 @@ def test_api_and_worker_reach_the_media_store() -> None:
     compose = _repo_text("compose.local.yml")
     for service in ("api", "worker"):
         block = _service_block(compose, service)
-        assert "THOTH_MEDIA_S3_ENDPOINT: minio:9000" in block
-        assert "THOTH_MEDIA_S3_BUCKET: thoth-media" in block
-        assert "THOTH_MEDIA_S3_SECRET_KEY: ${THOTH_MEDIA_S3_SECRET_KEY:?" in block
+        assert "ADRIE_MEDIA_S3_ENDPOINT: minio:9000" in block
+        assert "ADRIE_MEDIA_S3_BUCKET: thoth-media" in block
+        assert "ADRIE_MEDIA_S3_SECRET_KEY: ${ADRIE_MEDIA_S3_SECRET_KEY:?" in block
     # Only the worker waits for MinIO: the API reads no media (spec Correction 1), so a MinIO
     # outage must not take the API and the dashboard down with it.
     healthy_minio = "minio:\n        condition: service_healthy"
     assert healthy_minio in _service_block(compose, "worker")
     assert healthy_minio not in _service_block(compose, "api")
     env_example = _env_file()
-    assert "THOTH_MEDIA_S3_ACCESS_KEY=replace-with-local-secret" in env_example
-    assert "THOTH_MEDIA_S3_SECRET_KEY=replace-with-local-secret" in env_example
+    assert "ADRIE_MEDIA_S3_ACCESS_KEY=replace-with-local-secret" in env_example
+    assert "ADRIE_MEDIA_S3_SECRET_KEY=replace-with-local-secret" in env_example
 
 
 def test_the_deploy_imports_media_before_the_new_worker_starts() -> None:
@@ -607,13 +604,13 @@ def test_the_deploy_imports_media_before_the_new_worker_starts() -> None:
 def test_no_service_shares_the_artifact_volume() -> None:
     compose = _repo_text("compose.local.yml").replace("\r\n", "\n")
     overlay = _repo_text(RENDERER_OVERLAY).replace("\r\n", "\n")
-    assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in compose
-    assert "THOTH_STAGE1_DATA_ROOT}/artifacts" not in overlay
+    assert "ADRIE_LOCAL_DATA_ROOT}/artifacts" not in compose
+    assert "ADRIE_LOCAL_DATA_ROOT}/artifacts" not in overlay
     # The root is no longer a mount, but it must still exist when the container starts: an
     # editor upload refuses a missing root. The image creates this one (Dockerfile `test -w`).
     assert "RUN test -w /var/lib/thoth/artifacts" in _repo_text("Dockerfile")
     for service in ("api", "worker"):
-        assert "THOTH_CONTROL_PLANE_ARTIFACT_ROOT: /var/lib/thoth/artifacts" in _service_block(
+        assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /var/lib/thoth/artifacts" in _service_block(
             compose, service
         )
 

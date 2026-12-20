@@ -11,8 +11,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 env_file=${1:-.env.stage1.local}
-data_root=$(grep -E "^THOTH_STAGE1_DATA_ROOT=" "$env_file" | head -1 | cut -d= -f2- | tr -d '\r')
-[ -n "$data_root" ] || { echo "THOTH_STAGE1_DATA_ROOT is not set in $env_file" >&2; exit 1; }
+data_root=$(grep -E "^ADRIE_LOCAL_DATA_ROOT=" "$env_file" | head -1 | cut -d= -f2- | tr -d '\r')
+[ -n "$data_root" ] || { echo "ADRIE_LOCAL_DATA_ROOT is not set in $env_file" >&2; exit 1; }
 saved="$data_root/ops/captcha-outcomes.log"
 mkdir -p "$(dirname "$saved")"
 touch "$saved"

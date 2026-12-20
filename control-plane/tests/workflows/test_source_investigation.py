@@ -487,8 +487,8 @@ async def test_source_investigation_activity_materializes_its_report(
 ) -> None:
     configured_activity = build_source_investigation_activity(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
         ),
         runner=_offline_successful_runner(),
         reports=report_store,
@@ -526,8 +526,8 @@ async def test_production_worker_registration_binds_source_activity_to_configure
     worker.build_source_investigation_worker(
         object(),
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=configured_root,
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=configured_root,
         ),
         runner=_offline_successful_runner(),
         reports=report_store,
@@ -837,7 +837,7 @@ async def test_temporal_outage_fails_readiness_without_failing_liveness(
         "connect",
         classmethod(unavailable),
     )
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"))
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"))
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

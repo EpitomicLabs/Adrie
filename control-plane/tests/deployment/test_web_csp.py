@@ -17,14 +17,14 @@ CADDYFILE = (ROOT / "deploy/web/Caddyfile").read_text(encoding="utf-8")
 DASHBOARD_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
-    "font-src 'self' data:; frame-src {$THOTH_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}; "
+    "font-src 'self' data:; frame-src {$ADRIE_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 FRAME_CSP = (
     "default-src 'none'; script-src 'self' blob:; style-src 'self'; "
     "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "
     "connect-src blob:; frame-src 'none'; worker-src 'none'; object-src 'none'; "
-    "base-uri 'none'; form-action 'none'; frame-ancestors {$THOTH_SITE_ORIGIN:http://localhost:8088}"
+    "base-uri 'none'; form-action 'none'; frame-ancestors {$ADRIE_SITE_ORIGIN:http://localhost:8088}"
 )
 
 
@@ -55,7 +55,7 @@ def _directives(policy: str) -> dict[str, list[str]]:
     return {words[0]: words[1:] for words in parsed}
 
 
-DASHBOARD = _site("{$THOTH_SITE_ADDRESS::8088}")
+DASHBOARD = _site("{$ADRIE_SITE_ADDRESS::8088}")
 FRAME = _site(":8089")
 #: The frame's headers, imported by its site and again by its error route.
 FRAME_HEADERS = _site("(frame_headers)")
@@ -72,7 +72,7 @@ def test_the_dashboard_frames_only_the_preview_frame_origin() -> None:
     # The frame may navigate only where this allows, so a second origin widens what a hostile
     # slot module can reach (the navigation residual). Keep it to the one frame origin.
     frame_src = _directives(_csp(DASHBOARD))["frame-src"]
-    assert frame_src == ["{$THOTH_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}"]
+    assert frame_src == ["{$ADRIE_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}"]
 
 
 def test_frame_csp_blocks_the_network_and_embeds_only_in_the_dashboard() -> None:
@@ -82,7 +82,7 @@ def test_frame_csp_blocks_the_network_and_embeds_only_in_the_dashboard() -> None
     # http(s), ws(s) or data: ever.
     assert directives["connect-src"] == ["blob:"]
     assert directives["default-src"] == ["'none'"]
-    assert directives["frame-ancestors"] == ["{$THOTH_SITE_ORIGIN:http://localhost:8088}"]
+    assert directives["frame-ancestors"] == ["{$ADRIE_SITE_ORIGIN:http://localhost:8088}"]
     for words in directives.values():
         assert "'unsafe-eval'" not in words and "'unsafe-inline'" not in words
         assert "*" not in words and "http:" not in words and "https:" not in words
@@ -114,9 +114,9 @@ def test_the_image_and_the_overlay_carry_the_frame() -> None:
     dockerfile = (ROOT / "Dockerfile.web").read_text(encoding="utf-8")
     assert "COPY --from=build /src/dashboard/dist-frame /srv/frame" in dockerfile
     overlay = (ROOT / "compose.local.web.yml").read_text(encoding="utf-8")
-    assert '"127.0.0.1:${THOTH_PREVIEW_FRAME_PORT:-8089}:8089"' in overlay
+    assert '"127.0.0.1:${ADRIE_PREVIEW_FRAME_PORT:-8089}:8089"' in overlay
     for line in (
-        "THOTH_PREVIEW_FRAME_ORIGIN: ${THOTH_PREVIEW_FRAME_ORIGIN:-http://127.0.0.1:8089}",
-        "THOTH_SITE_ORIGIN: ${THOTH_SITE_ORIGIN:-http://localhost:8088}",
+        "ADRIE_PREVIEW_FRAME_ORIGIN: ${ADRIE_PREVIEW_FRAME_ORIGIN:-http://127.0.0.1:8089}",
+        "ADRIE_SITE_ORIGIN: ${ADRIE_SITE_ORIGIN:-http://localhost:8088}",
     ):
         assert line in overlay

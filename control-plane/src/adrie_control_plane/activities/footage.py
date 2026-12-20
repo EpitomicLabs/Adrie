@@ -283,13 +283,13 @@ def build_subject_activity(
     media: MediaStore | None = None,
 ) -> Callable[[FootageActivityInput], Awaitable[SubjectResult]]:
     selected = faces
-    if selected is None and settings.THOTH_FOOTAGE_ENABLED:
+    if selected is None and settings.ADRIE_FOOTAGE_ENABLED:
         from adrie_control_plane.footage.adapters.faces import shared_reader
 
-        selected = shared_reader(settings.THOTH_FACE_MODELS_DIR)  # missing models raise here
+        selected = shared_reader(settings.ADRIE_FACE_MODELS_DIR)  # missing models raise here
     selected_reports = reports or connect_reports(settings)
     selected_media = media or build_media_store(settings)
-    scratch_dir = settings.THOTH_MEDIA_SCRATCH_DIR
+    scratch_dir = settings.ADRIE_MEDIA_SCRATCH_DIR
 
     @activity.defn(name="find_subject")
     async def configured_subject_activity(input_: FootageActivityInput) -> SubjectResult:
@@ -356,7 +356,7 @@ def context_ports(settings: Settings, key: str, media: MediaStore) -> dict[str, 
 
     return {
         "card": OpenRouterCardModel(
-            key, [settings.THOTH_FOOTAGE_CARD_MODEL, settings.THOTH_FOOTAGE_QUERY_MODEL]
+            key, [settings.ADRIE_FOOTAGE_CARD_MODEL, settings.ADRIE_FOOTAGE_QUERY_MODEL]
         ),
         "captions_text": YtDlpCaptionFetcher(YtDlpClient()),
         "library_media": library_media,
@@ -391,18 +391,18 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
     from adrie_control_plane.infrastructure.footage_store import FootageStore
 
     key = settings.openrouter_api_key
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     if key is None or database is None:
         raise RuntimeError("footage needs the OpenRouter key and the editor database")
     accounts = _account_store(settings)
     leases = StoreLeases(accounts, _account_profiles(settings)) if accounts is not None else None
     return FootageBuilder(
         FootagePorts(
-            queries=AgnoQueryModel(key, settings.THOTH_FOOTAGE_QUERY_MODEL),
+            queries=AgnoQueryModel(key, settings.ADRIE_FOOTAGE_QUERY_MODEL),
             search=build_platform_search(leases),
-            embedder=OnnxEmbedder(settings.THOTH_EMBEDDING_MODEL_DIR),
+            embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
             downloader=YtDlpClipDownloader(
-                settings.THOTH_FFMPEG,
+                settings.ADRIE_FFMPEG,
                 resolve_tiktok=_tiktok_direct_url,
                 # Profile-free leases: a footage retry never unseals a browser profile.
                 fallback_session=(
@@ -411,29 +411,29 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
                     else None
                 ),
             ),
-            frames=FfmpegFrameSource(settings.THOTH_FFMPEG),
-            probe=FfprobeDuration(settings.THOTH_FFPROBE),
+            frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
+            probe=FfprobeDuration(settings.ADRIE_FFPROBE),
             text=RapidOcrReader(angle=False),
-            judge=AgnoFootageJudge(key, settings.THOTH_SOURCE_VISION_MODEL),
+            judge=AgnoFootageJudge(key, settings.ADRIE_SOURCE_VISION_MODEL),
             store=FootageStore.connect(database.get_secret_value()),
-            tracker=FfmpegRegionTracker(settings.THOTH_FFMPEG),
-            captions=AgnoCaptionJudge(key, settings.THOTH_SOURCE_VISION_MODEL),
+            tracker=FfmpegRegionTracker(settings.ADRIE_FFMPEG),
+            captions=AgnoCaptionJudge(key, settings.ADRIE_SOURCE_VISION_MODEL),
             # Spec 5c-2: the creator's own videos, photos and page card, under the same
             # account access policy as every other listing.
             creator=CreatorListings(ProfileDiscoverer(DEFAULT_FACTORIES, leases=leases)),
             photos=HttpPhotoFetcher(),
             # One copy of a recording (spec 2026-11-15, 9.9): 1 fps at 480 px, ORB in time.
-            recording_frames=FfmpegFrameSource(settings.THOTH_FFMPEG, width=RECORDING_WIDTH),
+            recording_frames=FfmpegFrameSource(settings.ADRIE_FFMPEG, width=RECORDING_WIDTH),
             matcher=OrbMatcher(step=1),
             # The story's subject by face (spec 2026-11-15, 10.12).
-            faces=shared_reader(settings.THOTH_FACE_MODELS_DIR),
+            faces=shared_reader(settings.ADRIE_FACE_MODELS_DIR),
             **context_ports(settings, key, build_media_store(settings)),  # type: ignore[arg-type]
         ),
         # The curated JSON list is not a filter (operator, 2026-10-31).
         aggregators=frozenset(),
-        story_min=settings.THOTH_FOOTAGE_STORY_MIN,
-        max_frames=settings.THOTH_SUBTITLE_OCR_MAX_FRAMES,
-        context_enabled=settings.THOTH_FOOTAGE_CONTEXT_ENABLED,
+        story_min=settings.ADRIE_FOOTAGE_STORY_MIN,
+        max_frames=settings.ADRIE_SUBTITLE_OCR_MAX_FRAMES,
+        context_enabled=settings.ADRIE_FOOTAGE_CONTEXT_ENABLED,
     )
 
 
@@ -451,13 +451,13 @@ def build_footage_activity(
     reports: Reports | None = None,
     media: MediaStore | None = None,
 ) -> Callable[[FootageActivityInput], Awaitable[FootageActivityResult]]:
-    artifact_root = settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
+    artifact_root = settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
     selected = builder or (
-        build_production_footage(settings) if settings.THOTH_FOOTAGE_ENABLED else None
+        build_production_footage(settings) if settings.ADRIE_FOOTAGE_ENABLED else None
     )
     selected_reports = reports or connect_reports(settings)
     selected_media = media or build_media_store(settings)
-    scratch_dir = settings.THOTH_MEDIA_SCRATCH_DIR
+    scratch_dir = settings.ADRIE_MEDIA_SCRATCH_DIR
 
     @activity.defn(name="build_footage")
     async def configured_footage_activity(input_: FootageActivityInput) -> FootageActivityResult:

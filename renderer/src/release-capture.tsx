@@ -267,9 +267,9 @@ export async function selfCheck(): Promise<void> {
     const agent = await page.evaluate(() => navigator.userAgent);
     console.log(
       JSON.stringify({
-        base_digest: process.env.THOTH_F1_BASE_DIGEST ?? null,
-        image_id: process.env.THOTH_F1_IMAGE_ID ?? null,
-        renderer_version: process.env.THOTH_RENDERER_VERSION ?? null,
+        base_digest: process.env.ADRIE_F1_BASE_DIGEST ?? null,
+        image_id: process.env.ADRIE_F1_IMAGE_ID ?? null,
+        renderer_version: process.env.ADRIE_RENDERER_VERSION ?? null,
         browser: typeof agent === "string" ? agent : null,
         release: capsule.identity,
         frames: capsule.frames.length,

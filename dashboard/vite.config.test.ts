@@ -14,7 +14,7 @@ test("a local developer token is added on the dev server only when set", () => {
   const request = { setHeader: (name: string, value: string) => headers.set(name, value) };
   injectDevToken(request, {});
   expect(headers.size).toBe(0);
-  injectDevToken(request, { THOTH_DEV_TOKEN: "thoth_pat_local" });
+  injectDevToken(request, { ADRIE_DEV_TOKEN: "thoth_pat_local" });
   expect(headers.get("Authorization")).toBe("Bearer thoth_pat_local");
 });
 

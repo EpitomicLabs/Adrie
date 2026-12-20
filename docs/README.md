@@ -28,7 +28,7 @@
 
 **Epitomic** is the organization and **Adrie** is the product. Older design files,
 migration plans, and historical records use Thoth or CLIPPER. The executable
-`adrie-control`, Python package `adrie_control_plane`, `THOTH_*` settings, and
+`adrie-control`, Python package `adrie_control_plane`, `ADRIE_*` settings, and
 `@thoth/*` imports are still active identifiers. Use their exact spelling.
 
 ## Verify a change

@@ -166,11 +166,11 @@ UPLOAD_SWEEP_INTERVAL_SECONDS = 3600
 
 def _preview_signer(settings: Settings) -> EditorPreviewSigner | None:
     """Build the preview signer only when an operator supplied a signing key."""
-    if settings.THOTH_EDITOR_PREVIEW_SIGNING_KEY is None:
+    if settings.ADRIE_EDITOR_PREVIEW_SIGNING_KEY is None:
         return None
     return EditorPreviewSigner(
-        key=settings.THOTH_EDITOR_PREVIEW_SIGNING_KEY.get_secret_value(),
-        ttl_seconds=settings.THOTH_EDITOR_PREVIEW_TTL_SECONDS,
+        key=settings.ADRIE_EDITOR_PREVIEW_SIGNING_KEY.get_secret_value(),
+        ttl_seconds=settings.ADRIE_EDITOR_PREVIEW_TTL_SECONDS,
     )
 
 
@@ -188,11 +188,11 @@ def _render_job_service(
     A missing database or renderer only makes render unavailable: every other
     part of the control plane must still start and serve.
     """
-    database_url = settings.THOTH_EDITOR_DATABASE_URL
+    database_url = settings.ADRIE_EDITOR_DATABASE_URL
     renderer = (
         HttpRendererGateway(
-            base_url=str(settings.THOTH_RENDERER_INTERNAL_URL),
-            credential=settings.THOTH_RENDERER_INTERNAL_CREDENTIAL,  # type: ignore[arg-type]
+            base_url=str(settings.ADRIE_RENDERER_INTERNAL_URL),
+            credential=settings.ADRIE_RENDERER_INTERNAL_CREDENTIAL,  # type: ignore[arg-type]
         )
         if settings.renderer_enabled
         else UnavailableRendererGateway()
@@ -205,14 +205,14 @@ def _render_job_service(
         ),
         documents=editor_repository,
         assets=editor_asset_repository,
-        artifacts=LocalArtifactRoot(settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, media),
+        artifacts=LocalArtifactRoot(settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, media),
         renderer=renderer,
         settings=RenderPresetSettings(
-            preset_id=settings.THOTH_RENDER_PRESET_ID,
-            renderer_version=settings.THOTH_RENDERER_VERSION,
+            preset_id=settings.ADRIE_RENDER_PRESET_ID,
+            renderer_version=settings.ADRIE_RENDERER_VERSION,
             max_asset_bytes=RENDER_ASSET_MAX_BYTES,
         ),
-        max_render_seconds=settings.THOTH_RENDER_MAX_SECONDS,
+        max_render_seconds=settings.ADRIE_RENDER_MAX_SECONDS,
         imports=studio_import_repository,
         billing=billing,
         styles=styles,
@@ -240,15 +240,15 @@ async def _sweep_uploads(
 def _source_account_store(settings: Settings) -> SourceAccountStore | None:
     """The source-account store, when the vault key and the editor database are configured."""
     vault = Vault.from_key(settings.account_vault_key)
-    if vault is None or settings.THOTH_EDITOR_DATABASE_URL is None:
+    if vault is None or settings.ADRIE_EDITOR_DATABASE_URL is None:
         return None
-    return SourceAccountStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value(), vault)
+    return SourceAccountStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value(), vault)
 
 
 def _account_profiles(settings: Settings) -> AccountProfiles | None:
     """Sealed browser profiles, removed with their account (spec 2026-10-13, 3.2)."""
     vault = Vault.from_key(settings.account_vault_key)
-    return None if vault is None else AccountProfiles(vault, settings.THOTH_ACCOUNT_PROFILE_DIR)
+    return None if vault is None else AccountProfiles(vault, settings.ADRIE_ACCOUNT_PROFILE_DIR)
 
 
 def _story_assist_service(app: FastAPI, gateway: Any) -> StoryAssistService:
@@ -269,7 +269,7 @@ def _style_templates(settings: Settings) -> Any:
         PostgresStyleTemplateRepository,
     )
 
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     if database is None:
         return MemoryStyleTemplateRepository()
     return PostgresStyleTemplateRepository(database.get_secret_value())
@@ -282,7 +282,7 @@ def _style_harness_runs(settings: Settings) -> Any:
         StyleHarnessRunRepository,
     )
 
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     if database is None:
         return InMemoryStyleHarnessRunRepository()
     return StyleHarnessRunRepository(database.get_secret_value())
@@ -292,7 +292,7 @@ def _skill_store(settings: Settings) -> Any:
     """Workspace skills (spec 2026-11-29): none without the editor database."""
     from adrie_control_plane.infrastructure.skills_store import SkillStore
 
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     return SkillStore.connect(database.get_secret_value()) if database is not None else None
 
 
@@ -300,13 +300,13 @@ def _gallery_store(settings: Settings) -> Any:
     """The template and skill gallery (spec 2026-11-29): none without the editor database."""
     from adrie_control_plane.infrastructure.skills_store import GalleryStore
 
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     return GalleryStore.connect(database.get_secret_value()) if database is not None else None
 
 
 def _narration_service(app: FastAPI, settings: Settings, gateway: Any) -> NarrationService:
     """Narration (spec 2026-10-31): unavailable without the editor database or Temporal."""
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
 
     async def source_run(project_id: str, document_id: str) -> str | None:
         try:
@@ -361,29 +361,29 @@ def create_app(
     settings = settings or Settings()  # type: ignore[call-arg]
     # The session check runs Scrapling in this process, so its log records are redacted too.
     configure_provider_logging()
-    if editor_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if editor_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         editor_repository = PostgresEditDocumentRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
-    if editor_asset_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if editor_asset_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         editor_asset_repository = PostgresEditorAssetRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
-    if prompt_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if prompt_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         prompt_repository = PostgresPromptLabRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
-    if prompt_proposal_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if prompt_proposal_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         prompt_proposal_repository = PostgresPromptProposalRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
-    if studio_review_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if studio_review_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         studio_review_repository = PostgresStudioReviewRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
-    if studio_import_repository is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if studio_import_repository is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         studio_import_repository = PostgresStudioImportRepository(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
     effective_catalog = (
         prompt_provider_catalog
@@ -400,8 +400,8 @@ def create_app(
     # One store for every route; building it does no I/O, so the API still starts with the
     # store down and only the media routes answer 503 (spec 2026-10-17, render storage).
     media = MeteredMediaStore(build_media_store(settings))
-    if billing_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        billing_store = BillingStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if billing_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        billing_store = BillingStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     style_templates = _style_templates(settings)
     render_service = render_job_service or _render_job_service(
         settings,
@@ -471,7 +471,7 @@ def create_app(
                         media,
                         editor_asset_repository,
                         UPLOAD_SWEEP_INTERVAL_SECONDS,
-                        delete=settings.THOTH_UPLOAD_SWEEP_DELETE,
+                        delete=settings.ADRIE_UPLOAD_SWEEP_DELETE,
                     )
                 )
             )
@@ -496,8 +496,8 @@ def create_app(
     app.state.editor_asset_service = EditorAssetService(editor_asset_repository)
     app.state.editor_asset_upload_service = EditorAssetUploadService(
         editor_asset_repository,
-        LocalArtifactRoot(settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, media),
-        functools.partial(probe_media, settings.THOTH_FFPROBE),
+        LocalArtifactRoot(settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, media),
+        functools.partial(probe_media, settings.ADRIE_FFPROBE),
     )
     app.state.editor_preview_signer = _preview_signer(settings)
     app.state.prompt_lab_service = PromptLabService(prompt_repository)
@@ -516,15 +516,15 @@ def create_app(
     app.state.source_account_store = source_account_store or _source_account_store(settings)
     app.state.account_profiles = account_profiles or _account_profiles(settings)
     # A missing database only makes report downloads answer 503; the rest still serves.
-    if report_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        report_store = ReportStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if report_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        report_store = ReportStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     app.state.report_store = report_store
-    if project_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        project_store = ProjectStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if project_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        project_store = ProjectStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     app.state.project_store = project_store
-    if workflow_run_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
+    if workflow_run_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
         workflow_run_store = WorkflowRunStore.connect(
-            settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
+            settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
         )
     app.state.workflow_run_store = workflow_run_store
     app.state.workflow_studio_service = WorkflowStudioImportService(
@@ -533,7 +533,7 @@ def create_app(
         media=media,
         assets=editor_asset_repository,
         imports=app.state.studio_import_service,
-        probe=functools.partial(probe_media, settings.THOTH_FFPROBE),
+        probe=functools.partial(probe_media, settings.ADRIE_FFPROBE),
     )
     # Unavailable until the lifespan reaches Temporal; the worker holds the provider credentials.
     app.state.story_assist_service = _story_assist_service(app, None)
@@ -541,44 +541,44 @@ def create_app(
         SfxAssets(
             assets=editor_asset_repository,
             media=media,
-            probe=functools.partial(probe_media, settings.THOTH_FFPROBE),
+            probe=functools.partial(probe_media, settings.ADRIE_FFPROBE),
         )
         if editor_asset_repository is not None
         else None
     )
     app.state.workspace_library_service = (
         WorkspaceLibraryService(
-            PostgresWorkspaceAssetRepository(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()),
-            LocalArtifactRoot(settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, media),
-            functools.partial(probe_media, settings.THOTH_FFPROBE),
+            PostgresWorkspaceAssetRepository(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()),
+            LocalArtifactRoot(settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, media),
+            functools.partial(probe_media, settings.ADRIE_FFPROBE),
             media,
             app.state.sfx_assets,
-            Path(settings.THOTH_FFMPEG),
+            Path(settings.ADRIE_FFMPEG),
         )
-        if settings.THOTH_EDITOR_DATABASE_URL is not None and app.state.sfx_assets is not None
+        if settings.ADRIE_EDITOR_DATABASE_URL is not None and app.state.sfx_assets is not None
         else None
     )
     app.state.narration_service = _narration_service(app, settings, None)
-    if usage_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        usage_store = UsageStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if usage_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        usage_store = UsageStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     app.state.usage_store = usage_store
     # The step store reads the same editor database; building it does no I/O, so the steps
     # endpoint degrades to an empty page when the database is unconfigured.
-    if step_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        step_store = StepStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if step_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        step_store = StepStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     app.state.step_store = step_store
     app.state.billing_store = billing_store
     app.state.payments = (
-        XenditInvoices(settings.THOTH_XENDIT_SECRET_KEY.get_secret_value())  # type: ignore[union-attr]
+        XenditInvoices(settings.ADRIE_XENDIT_SECRET_KEY.get_secret_value())  # type: ignore[union-attr]
         if settings.billing_enabled
         else None
     )
     if usage_store is not None:
         metering.install(usage_store)
-    if account_store is None and settings.THOTH_EDITOR_DATABASE_URL is not None:
-        account_store = AccountStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    if account_store is None and settings.ADRIE_EDITOR_DATABASE_URL is not None:
+        account_store = AccountStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
     auth_secret = (
-        settings.THOTH_AUTH_SECRET.get_secret_value() if settings.THOTH_AUTH_SECRET else None
+        settings.ADRIE_AUTH_SECRET.get_secret_value() if settings.ADRIE_AUTH_SECRET else None
     )
     app.state.sign_in = (
         None
@@ -607,7 +607,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.THOTH_CONTROL_PLANE_CORS_ORIGINS,
+        allow_origins=settings.ADRIE_CONTROL_PLANE_CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "PATCH", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=[

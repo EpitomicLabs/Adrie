@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 // Playback and pictures. The read-scope token cannot ask for previews, so the browser answers those
 // requests with local fixtures: this proves the Player and the rows, not the server's media.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 const PROJECT = DRAFT.split('/')[2]!;
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 

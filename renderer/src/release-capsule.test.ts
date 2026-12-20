@@ -252,11 +252,11 @@ describe("loadReleaseCapsule", () => {
     expect(canonical.endsWith(join("packages", "remotion-composition", "releases"))).toBe(true);
 
     // Nothing a process is handed can move the production lookup.
-    const previous = process.env.THOTH_RELEASE_ROOT;
-    process.env.THOTH_RELEASE_ROOT = join(root, "attacker");
+    const previous = process.env.ADRIE_RELEASE_ROOT;
+    process.env.ADRIE_RELEASE_ROOT = join(root, "attacker");
     expect(canonicalReleaseRoot()).toBe(canonical);
-    if (previous === undefined) delete process.env.THOTH_RELEASE_ROOT;
-    else process.env.THOTH_RELEASE_ROOT = previous;
+    if (previous === undefined) delete process.env.ADRIE_RELEASE_ROOT;
+    else process.env.ADRIE_RELEASE_ROOT = previous;
   });
 
   test("accepts only the allowlisted release identity", async () => {

@@ -17,7 +17,7 @@ RENDER_JOB_PATH = f"{RENDER_JOBS_PATH}/{{render_job_id}}"
 
 @pytest.fixture
 def schema(gateway) -> dict[str, object]:
-    return create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    return create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
 
 
 def test_schema_publishes_the_upgrade_and_asset_catalog_operations(schema) -> None:
@@ -151,12 +151,12 @@ FORBIDDEN_NAMES = frozenset(
 @pytest.mark.parametrize(
     "forbidden",
     [
-        "THOTH_EDITOR_PREVIEW_SIGNING_KEY",
-        "THOTH_EDITOR_DATABASE_URL",
+        "ADRIE_EDITOR_PREVIEW_SIGNING_KEY",
+        "ADRIE_EDITOR_DATABASE_URL",
         "postgresql://",
-        "THOTH_RENDERER_INTERNAL_URL",
-        "THOTH_RENDERER_INTERNAL_CREDENTIAL",
-        "THOTH_CONTROL_PLANE_ARTIFACT_ROOT",
+        "ADRIE_RENDERER_INTERNAL_URL",
+        "ADRIE_RENDERER_INTERNAL_CREDENTIAL",
+        "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT",
         "/internal/",
     ],
 )

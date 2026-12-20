@@ -32,24 +32,24 @@ the value.
 
 | Variable | Process | Meaning |
 | --- | --- | --- |
-| `THOTH_CONTROL_PLANE_API_KEY` | FastAPI, CLI | Legacy service key: smokes, CI and deploy scripts. Required. People sign in instead (see "Sign-in and developer access"). |
-| `THOTH_CONTROL_PLANE_CORS_ORIGINS` | FastAPI | JSON list of allowed dashboard origins, for example the local Vite origin. Empty by default. |
-| `THOTH_CONTROL_PLANE_ARTIFACT_ROOT` | FastAPI, Python worker working directory | Root for safe relative artifact locations. Defaults to `.thoth-artifacts`; API and worker must resolve the same root. |
-| `THOTH_EDITOR_DATABASE_URL` | FastAPI, `adrie-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. The local stack's Compose file derives it from the isolated editor database password. |
-| `THOTH_ACCOUNT_VAULT_KEY` | FastAPI, Python worker | Optional secret Fernet key that seals source-account cookies and proxies in the editor database. Without it (or without `THOTH_EDITOR_DATABASE_URL`) source accounts are off and acquisition runs anonymously. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
-| `THOTH_X_FXEMBED_URL` | Python worker | Base URL of the FxEmbed (FxTwitter) API that X acquisition and X profile listings read. Defaults to the public `https://api.fxtwitter.com`; set it to a self-hosted instance if the public edges prove unreliable. |
-| `THOTH_SOURCE_VISION_MODEL` | Python worker | Vision model for source attribution; default `qwen/qwen3-vl-30b-a3b-instruct`. |
-| `THOTH_OPENROUTER_API_KEY` | Python worker | Optional secret OpenRouter key for source attribution: cover vision and finalist classification (`THOTH_SOURCE_VISION_MODEL`), and TypeSafe Jev (`typesafe/jev-1.14`) typed decisions through the Decisions API. The content set's comment judge asks `baseten/mammoth-1` on the same API. Without it attribution decides by deterministic credit rules. |
-| `THOTH_FFMPEG` | Python worker | ffmpeg executable for attribution frames; default `ffmpeg`, `/usr/bin/ffmpeg` in the image. |
-| `THOTH_SOURCE_ATTRIBUTION_ENABLED` | FastAPI | Default `true`. `false` starts `identify_original` workflows without the attribution stage. |
-| `THOTH_TEMPORAL_TARGET` | FastAPI, Python worker | Temporal gRPC target; default `localhost:7233`. |
-| `THOTH_TEMPORAL_NAMESPACE` | FastAPI, Python worker | Temporal namespace; default `default`. |
+| `ADRIE_CONTROL_PLANE_API_KEY` | FastAPI, CLI | Legacy service key: smokes, CI and deploy scripts. Required. People sign in instead (see "Sign-in and developer access"). |
+| `ADRIE_CONTROL_PLANE_CORS_ORIGINS` | FastAPI | JSON list of allowed dashboard origins, for example the local Vite origin. Empty by default. |
+| `ADRIE_CONTROL_PLANE_ARTIFACT_ROOT` | FastAPI, Python worker working directory | Root for safe relative artifact locations. Defaults to `.thoth-artifacts`; API and worker must resolve the same root. |
+| `ADRIE_EDITOR_DATABASE_URL` | FastAPI, `adrie-control editor migrate` | Secret PostgreSQL URL for immutable Creator Studio revisions. The local stack's Compose file derives it from the isolated editor database password. |
+| `ADRIE_ACCOUNT_VAULT_KEY` | FastAPI, Python worker | Optional secret Fernet key that seals source-account cookies and proxies in the editor database. Without it (or without `ADRIE_EDITOR_DATABASE_URL`) source accounts are off and acquisition runs anonymously. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
+| `ADRIE_X_FXEMBED_URL` | Python worker | Base URL of the FxEmbed (FxTwitter) API that X acquisition and X profile listings read. Defaults to the public `https://api.fxtwitter.com`; set it to a self-hosted instance if the public edges prove unreliable. |
+| `ADRIE_SOURCE_VISION_MODEL` | Python worker | Vision model for source attribution; default `qwen/qwen3-vl-30b-a3b-instruct`. |
+| `ADRIE_OPENROUTER_API_KEY` | Python worker | Optional secret OpenRouter key for source attribution: cover vision and finalist classification (`ADRIE_SOURCE_VISION_MODEL`), and TypeSafe Jev (`typesafe/jev-1.14`) typed decisions through the Decisions API. The content set's comment judge asks `baseten/mammoth-1` on the same API. Without it attribution decides by deterministic credit rules. |
+| `ADRIE_FFMPEG` | Python worker | ffmpeg executable for attribution frames; default `ffmpeg`, `/usr/bin/ffmpeg` in the image. |
+| `ADRIE_SOURCE_ATTRIBUTION_ENABLED` | FastAPI | Default `true`. `false` starts `identify_original` workflows without the attribution stage. |
+| `ADRIE_TEMPORAL_TARGET` | FastAPI, Python worker | Temporal gRPC target; default `localhost:7233`. |
+| `ADRIE_TEMPORAL_NAMESPACE` | FastAPI, Python worker | Temporal namespace; default `default`. |
 | `VITE_CONTROL_PLANE_URL` | Dashboard build/dev server | Optional direct API origin. Leave unset for same-origin requests through Vite or Caddy. |
 
 For Vite development, leave `VITE_CONTROL_PLANE_URL` unset: the dev server proxies `/api/v1` to
 the local control plane, avoiding a browser CORS preflight. Set a
 direct control-plane URL only when the API allows the exact dashboard origin through
-`THOTH_CONTROL_PLANE_CORS_ORIGINS`.
+`ADRIE_CONTROL_PLANE_CORS_ORIGINS`.
 
 ## TikTok acquisition worker
 
@@ -64,7 +64,7 @@ rtk uv run python -m adrie_control_plane.worker
 
 The normal test suite deliberately does not run either installation command and does not launch a
 browser, contact TikTok/TikWM, or invoke Bun. The opt-in live gate requires an approved public
-post URL in `THOTH_LIVE_TIKTOK_URL`; provide it through the environment or a secret manager and
+post URL in `ADRIE_LIVE_TIKTOK_URL`; provide it through the environment or a secret manager and
 verify only its presence. Do not echo it, provider credentials, or provider URLs into shell
 history, logs, diagnostics, screenshots, reports, or verification output.
 
@@ -89,18 +89,18 @@ FastAPI process from the exact same digest by overriding the command with
 0.0.0.0 --port 8000`.
 
 Scout and its CDP sidecar are retired (operator, 2026-10-30), so the API and the worker are the
-only Adrie control-plane roles. Set `THOTH_FFMPEG=/usr/bin/ffmpeg` plus `THOTH_FFPROBE=/usr/bin/ffprobe` on the
+only Adrie control-plane roles. Set `ADRIE_FFMPEG=/usr/bin/ffmpeg` plus `ADRIE_FFPROBE=/usr/bin/ffprobe` on the
 worker. Provision `/var/lib/thoth/artifacts` and `/var/lib/thoth/account-profiles` as UID/GID
 `10001:10001`, or use an equivalent `fsGroup: 10001` or init-container ownership step. Do not run
 either process as root and do not make the mounts world-writable.
 
-Both services must receive `THOTH_CONTROL_PLANE_API_KEY`, `THOTH_TEMPORAL_TARGET`,
-`THOTH_TEMPORAL_NAMESPACE`, and `THOTH_CONTROL_PLANE_ARTIFACT_ROOT` at runtime through the
+Both services must receive `ADRIE_CONTROL_PLANE_API_KEY`, `ADRIE_TEMPORAL_TARGET`,
+`ADRIE_TEMPORAL_NAMESPACE`, and `ADRIE_CONTROL_PLANE_ARTIFACT_ROOT` at runtime through the
 approved environment or secret manager. Never bake these values or
-`THOTH_LIVE_TIKTOK_URL` into an image, build argument, workflow, or command history.
+`ADRIE_LIVE_TIKTOK_URL` into an image, build argument, workflow, or command history.
 
 Mount persistent storage at `/var/lib/thoth/artifacts` and set
-`THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts` for both API and worker. This runtime
+`ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts` for both API and worker. This runtime
 volume contains workflow artifacts; it is distinct from the approved external S3 prefixes used to
 archive sensitive observation JSONL and the finished aggregate report.
 
@@ -121,7 +121,7 @@ a 45-second deadline, TikWM resolution has a 15-second deadline, media downloads
 deadline, and the source activity has a five-minute start-to-close deadline with up to three
 attempts. Reports are written atomically at `reports/<workflow-id>/source-report.json`, with media
 at `reports/<workflow-id>/media/tiktok-<post-id>.mp4`, all relative to
-`THOTH_CONTROL_PLANE_ARTIFACT_ROOT`.
+`ADRIE_CONTROL_PLANE_ARTIFACT_ROOT`.
 
 Recovery is a deployment rollback to earlier pins; see
 [the local stack runbook](operations/local-docker.md).
@@ -301,14 +301,14 @@ routes and request schemas, see the [OpenAPI contract](../control-plane/openapi.
 Opening a workflow in Studio probes each media object where it is stored: ffprobe reads a
 five-minute signed MinIO URL, limited to the `http`, `https`, `tcp` and `tls` protocols (a
 local store path may open `file` only).
-`THOTH_MEDIA_S3_REGION` (default `us-east-1`) is the region the API signs those URLs with; it
+`ADRIE_MEDIA_S3_REGION` (default `us-east-1`) is the region the API signs those URLs with; it
 must match MinIO's region.
 
 The API also sweeps `uploads/` at startup and then hourly for objects over an hour old that no
 `editor_assets` row of any project points at. Such an object is left when a process is killed
 between copying an upload or import and registering it. By default the sweep only logs them
 (`upload sweep: N unregistered upload(s) found (report only)`). Setting
-`THOTH_UPLOAD_SWEEP_DELETE=true` lets it delete them. Every batch is checked against the database
+`ADRIE_UPLOAD_SWEEP_DELETE=true` lets it delete them. Every batch is checked against the database
 before anything is deleted, so if the database cannot answer, nothing is deleted.
 
 The `retryable` flag describes a failure. The workflow API does not expose a
@@ -335,31 +335,31 @@ Spec: `docs/history/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`
 ### Serving
 
 The stack serves the dashboard from the `web` container (`compose.local.web.yml`, image
-`THOTH_WEB_IMAGE`) at `http://localhost:8088`.
+`ADRIE_WEB_IMAGE`) at `http://localhost:8088`.
 
 - **Routing:** Caddy serves the built SPA with a fallback to `index.html`, and forwards `/api/v1`
   and `/auth` to the API.
 - **No credential in the container:** Caddy holds no key, and the browser never holds an API key.
 - **Container hardening:** it runs as uid 10001, read-only, with every capability dropped. Caddy
   listens only on unprivileged ports: 8088 for the site, 8080 and 8443 for a later domain.
-- **A real domain:** set `THOTH_SITE_ADDRESS` to the domain and `THOTH_SITE_ORIGIN` to
-  `https://<domain>`, and set `THOTH_WEB_HTTP_BIND=0.0.0.0:80` and
-  `THOTH_WEB_HTTPS_BIND=0.0.0.0:443` (they map to container 8080 and 8443). Caddy then obtains
+- **A real domain:** set `ADRIE_SITE_ADDRESS` to the domain and `ADRIE_SITE_ORIGIN` to
+  `https://<domain>`, and set `ADRIE_WEB_HTTP_BIND=0.0.0.0:80` and
+  `ADRIE_WEB_HTTPS_BIND=0.0.0.0:443` (they map to container 8080 and 8443). Caddy then obtains
   certificates itself, and the healthcheck accepts either site.
 
 ### Who may sign in
 
 | Provider | Accepted when |
 | --- | --- |
-| Google | The email is verified by Google, ends in `@THOTH_AUTH_GOOGLE_DOMAIN`, and any `hd` claim equals that domain |
-| GitHub | The primary email is verified, and the user is an `active` member of `THOTH_AUTH_GITHUB_ORG` |
+| Google | The email is verified by Google, ends in `@ADRIE_AUTH_GOOGLE_DOMAIN`, and any `hd` claim equals that domain |
+| GitHub | The primary email is verified, and the user is an `active` member of `ADRIE_AUTH_GITHUB_ORG` |
 
 These rules apply to restricted signup and are checked on each provider sign-in.
-With `THOTH_AUTH_PUBLIC_SIGNUP=true`, domain and organization restrictions are
+With `ADRIE_AUTH_PUBLIC_SIGNUP=true`, domain and organization restrictions are
 lifted. Email verification still applies.
 
-**Development sign-in.** Configure the editor database, `THOTH_AUTH_SECRET`,
-`THOTH_AUTH_DEV_USERNAME`, `THOTH_AUTH_DEV_PASSWORD` and `THOTH_AUTH_DEV_EMAIL`
+**Development sign-in.** Configure the editor database, `ADRIE_AUTH_SECRET`,
+`ADRIE_AUTH_DEV_USERNAME`, `ADRIE_AUTH_DEV_PASSWORD` and `ADRIE_AUTH_DEV_EMAIL`
 to offer a username and password form on a private development stack.
 - **Account:** it signs into the account with that email, creating it when missing. Like the
   bootstrap CLI, a new account claims the bootstrap workspace while it has no owner.
@@ -381,27 +381,27 @@ The account's [workspace](#workspaces) determines which projects it can access.
 
 | Variable | Process | Meaning |
 | --- | --- | --- |
-| `THOTH_SITE_ORIGIN` | FastAPI | The site origin; default `http://localhost:8088`. It builds the OAuth redirect URIs, and cookie-authenticated writes must carry it as `Origin`. |
-| `THOTH_AUTH_SECRET` | FastAPI | Secret for the code HMACs and the OAuth state cookie. Generate it with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
-| `THOTH_AUTH_GOOGLE_CLIENT_ID` | FastAPI | Google OAuth client of type Web application. |
-| `THOTH_AUTH_GOOGLE_CLIENT_SECRET` | FastAPI | Secret for that client. |
-| `THOTH_AUTH_GOOGLE_DOMAIN` | FastAPI | The one email domain Google sign-in accepts. |
-| `THOTH_AUTH_GITHUB_CLIENT_ID` | FastAPI | GitHub OAuth App client ID. |
-| `THOTH_AUTH_GITHUB_CLIENT_SECRET` | FastAPI | Secret for that app. |
-| `THOTH_AUTH_GITHUB_ORG` | FastAPI | The organization GitHub sign-in requires. |
-| `THOTH_AUTH_DEV_USERNAME` | FastAPI | Development sign-in username. |
-| `THOTH_AUTH_DEV_PASSWORD` | FastAPI | Development sign-in password (secret). |
-| `THOTH_AUTH_DEV_EMAIL` | FastAPI | The account the development sign-in signs into. |
-| `THOTH_SMTP_HOST` | FastAPI | SMTP server host for sign-in codes. |
-| `THOTH_SMTP_PORT` | FastAPI | SMTP server port; default 587 (STARTTLS). 465 means implicit TLS. |
-| `THOTH_SMTP_USERNAME` | FastAPI | SMTP user. |
-| `THOTH_SMTP_PASSWORD` | FastAPI | SMTP password (secret). |
-| `THOTH_SMTP_FROM` | FastAPI | The sender, for example `Adrie <no-reply@example.com>`. |
-| `THOTH_AUTH_WORKSPACE_TOKENS` | FastAPI | `true` enables workspace token creation. A token requires its creator to remain an active owner or admin. Owners and admins can still list and revoke tokens when creation is disabled. |
+| `ADRIE_SITE_ORIGIN` | FastAPI | The site origin; default `http://localhost:8088`. It builds the OAuth redirect URIs, and cookie-authenticated writes must carry it as `Origin`. |
+| `ADRIE_AUTH_SECRET` | FastAPI | Secret for the code HMACs and the OAuth state cookie. Generate it with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `ADRIE_AUTH_GOOGLE_CLIENT_ID` | FastAPI | Google OAuth client of type Web application. |
+| `ADRIE_AUTH_GOOGLE_CLIENT_SECRET` | FastAPI | Secret for that client. |
+| `ADRIE_AUTH_GOOGLE_DOMAIN` | FastAPI | The one email domain Google sign-in accepts. |
+| `ADRIE_AUTH_GITHUB_CLIENT_ID` | FastAPI | GitHub OAuth App client ID. |
+| `ADRIE_AUTH_GITHUB_CLIENT_SECRET` | FastAPI | Secret for that app. |
+| `ADRIE_AUTH_GITHUB_ORG` | FastAPI | The organization GitHub sign-in requires. |
+| `ADRIE_AUTH_DEV_USERNAME` | FastAPI | Development sign-in username. |
+| `ADRIE_AUTH_DEV_PASSWORD` | FastAPI | Development sign-in password (secret). |
+| `ADRIE_AUTH_DEV_EMAIL` | FastAPI | The account the development sign-in signs into. |
+| `ADRIE_SMTP_HOST` | FastAPI | SMTP server host for sign-in codes. |
+| `ADRIE_SMTP_PORT` | FastAPI | SMTP server port; default 587 (STARTTLS). 465 means implicit TLS. |
+| `ADRIE_SMTP_USERNAME` | FastAPI | SMTP user. |
+| `ADRIE_SMTP_PASSWORD` | FastAPI | SMTP password (secret). |
+| `ADRIE_SMTP_FROM` | FastAPI | The sender, for example `Adrie <no-reply@example.com>`. |
+| `ADRIE_AUTH_WORKSPACE_TOKENS` | FastAPI | `true` enables workspace token creation. A token requires its creator to remain an active owner or admin. Owners and admins can still list and revoke tokens when creation is disabled. |
 
 Every variable is optional, and an empty value means not configured:
 - Google and GitHub require their client credentials, an admission rule or public
-  signup, `THOTH_AUTH_SECRET`, the editor database and SMTP.
+  signup, `ADRIE_AUTH_SECRET`, the editor database and SMTP.
 - Development password sign-in works without SMTP.
 - Developer tokens and the service key have separate authentication paths.
 
@@ -409,10 +409,10 @@ Every variable is optional, and an empty value means not configured:
 
 - **Google Cloud console:** under APIs & Services, Credentials, create an OAuth client ID of type
   Web application. Add the authorised redirect URI
-  `http://localhost:8088/auth/callback/google`, or `<THOTH_SITE_ORIGIN>/auth/callback/google`.
+  `http://localhost:8088/auth/callback/google`, or `<ADRIE_SITE_ORIGIN>/auth/callback/google`.
 - **GitHub:** under Settings, Developer settings, OAuth Apps, create a new OAuth App.
-  - Set the homepage to `THOTH_SITE_ORIGIN`.
-  - Set the callback URL to `<THOTH_SITE_ORIGIN>/auth/callback/github`.
+  - Set the homepage to `ADRIE_SITE_ORIGIN`.
+  - Set the callback URL to `<ADRIE_SITE_ORIGIN>/auth/callback/github`.
   - Then, in the organization's settings under Third-party access, approve the app. Otherwise the
     membership check cannot see the organization and refuses everyone.
 
@@ -456,22 +456,22 @@ docker compose --env-file .env.local -f compose.local.yml exec -T api \
     adrie-control tokens create --email you@example.com --name laptop --scope admin
 ```
 
-**The legacy service key.** `THOTH_CONTROL_PLANE_API_KEY` still works as a service token for the
+**The legacy service key.** `ADRIE_CONTROL_PLANE_API_KEY` still works as a service token for the
 smokes, CI and the deploy scripts. It has no user, so it cannot manage personal tokens, and its
 use is recorded in `auth_events` at most once a minute.
 
 ### Local development without signing in
 
-For token-based development, supply a personal token as `THOTH_DEV_TOKEN` in the
+For token-based development, supply a personal token as `ADRIE_DEV_TOKEN` in the
 server environment before starting [Vite](RUNNING.md#dashboard-with-hot-reload).
 Use the narrowest scope needed and bind Vite to loopback.
 
-The Vite proxy adds `Authorization: Bearer $THOTH_DEV_TOKEN` to `/api/v1` and `/auth` requests.
+The Vite proxy adds `Authorization: Bearer $ADRIE_DEV_TOKEN` to `/api/v1` and `/auth` requests.
 It is not a `VITE_` variable, so it never enters a bundle, and `vite build` refuses to run while
 `VITE_CONTROL_PLANE_API_KEY` is set.
 
-For browser sign-in, unset `THOTH_DEV_TOKEN` and keep the local API's
-`THOTH_SITE_ORIGIN=http://localhost:8088`. The [Vite proxy](../dashboard/vite.auth.ts)
+For browser sign-in, unset `ADRIE_DEV_TOKEN` and keep the local API's
+`ADRIE_SITE_ORIGIN=http://localhost:8088`. The [Vite proxy](../dashboard/vite.auth.ts)
 checks the request's host, origin and listening port before translating a matching
 loopback origin. See [sign-in help](RUNNING.md#sign-in-and-troubleshooting).
 
@@ -541,10 +541,10 @@ Every workspace is on a plan with a monthly allowance of workflows and videos (s
   `{"detail": {"code": "plan_limit_reached", "kind", "used", "allowance", "period_end"}}`.
 - **Payment:** `POST /api/v1/billing/checkout` opens a Xendit invoice (QRIS, bank transfer,
   e-wallet, card). Xendit then calls `POST /billing/webhooks/xendit`, checked against
-  `THOTH_XENDIT_CALLBACK_TOKEN`, which extends or starts the plan once.
+  `ADRIE_XENDIT_CALLBACK_TOKEN`, which extends or starts the plan once.
 - **Margin:** `/api/v1/admin/plans/margin` compares each plan's price with metered cost,
   converted at the admin rate (`adrie-control plans rate <idr_per_usd>`).
-- **Public sign-up:** `THOTH_AUTH_PUBLIC_SIGNUP=true` admits verified users outside the Google
+- **Public sign-up:** `ADRIE_AUTH_PUBLIC_SIGNUP=true` admits verified users outside the Google
   domain or GitHub organization.
 - **Go-live steps, deferred by the operator until every feature is finished:**
   - a public HTTPS address (Xendit cannot reach `localhost`);
@@ -575,7 +575,7 @@ from stored display URLs. Diagnostic text is redacted before persistence and nev
 state.
 
 Artifact locations are validated relative durable paths. The API resolves them beneath
-`THOTH_CONTROL_PLANE_ARTIFACT_ROOT` only after actor/workflow/artifact authorization; it never
+`ADRIE_CONTROL_PLANE_ARTIFACT_ROOT` only after actor/workflow/artifact authorization; it never
 returns the storage path or a signed source URL.
 
 ## Narration (auto-draft)

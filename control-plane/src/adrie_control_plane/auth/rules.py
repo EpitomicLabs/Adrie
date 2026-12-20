@@ -1,6 +1,6 @@
 """Turn a provider's answer into a verified identity, or refuse it with a fixed code.
 
-Public sign-up (THOTH_AUTH_PUBLIC_SIGNUP) drops only the domain and organization rule; the
+Public sign-up (ADRIE_AUTH_PUBLIC_SIGNUP) drops only the domain and organization rule; the
 provider-verified email and the emailed code still apply (billing spec 3.2).
 """
 

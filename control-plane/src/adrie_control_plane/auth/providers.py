@@ -145,18 +145,18 @@ def build_providers(
     providers: dict[str, IdentityProvider] = {}
     if settings.google_sign_in_enabled:
         providers["google"] = GoogleProvider(
-            settings.THOTH_AUTH_GOOGLE_CLIENT_ID or "",
-            settings.THOTH_AUTH_GOOGLE_CLIENT_SECRET.get_secret_value(),  # type: ignore[union-attr]
-            settings.THOTH_AUTH_GOOGLE_DOMAIN or "",
+            settings.ADRIE_AUTH_GOOGLE_CLIENT_ID or "",
+            settings.ADRIE_AUTH_GOOGLE_CLIENT_SECRET.get_secret_value(),  # type: ignore[union-attr]
+            settings.ADRIE_AUTH_GOOGLE_DOMAIN or "",
             transport=transport,
-            public=settings.THOTH_AUTH_PUBLIC_SIGNUP,
+            public=settings.ADRIE_AUTH_PUBLIC_SIGNUP,
         )
     if settings.github_sign_in_enabled:
         providers["github"] = GitHubProvider(
-            settings.THOTH_AUTH_GITHUB_CLIENT_ID or "",
-            settings.THOTH_AUTH_GITHUB_CLIENT_SECRET.get_secret_value(),  # type: ignore[union-attr]
-            settings.THOTH_AUTH_GITHUB_ORG or "",
+            settings.ADRIE_AUTH_GITHUB_CLIENT_ID or "",
+            settings.ADRIE_AUTH_GITHUB_CLIENT_SECRET.get_secret_value(),  # type: ignore[union-attr]
+            settings.ADRIE_AUTH_GITHUB_ORG or "",
             transport=transport,
-            public=settings.THOTH_AUTH_PUBLIC_SIGNUP,
+            public=settings.ADRIE_AUTH_PUBLIC_SIGNUP,
         )
     return providers

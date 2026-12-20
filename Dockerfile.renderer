@@ -10,9 +10,9 @@
 FROM oven/bun:1.4.5 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
-    THOTH_RENDERER_PORT=8080 \
-    THOTH_RENDERER_VERSION=remotion-4.0.550 \
+    ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
+    ADRIE_RENDERER_PORT=8080 \
+    ADRIE_RENDERER_VERSION=remotion-4.0.550 \
     HOME=/home/thoth
 
 # Chrome Headless Shell's own shared libraries, the fonts a vertical text story
@@ -66,7 +66,7 @@ RUN bun --eval "await import('@remotion/renderer').then((m) => m.ensureBrowser()
 COPY --chown=thoth:thoth packages/remotion-composition/src/ /opt/thoth/packages/remotion-composition/src/
 # The slot types and Remotion primitives a style's modules import (plan 2026-12-08).
 COPY --chown=thoth:thoth packages/style-sdk/src/ /opt/thoth/packages/style-sdk/src/
-# The fixture the style probe renders a style's modules over (THOTH_RENDERER_MODE=probe).
+# The fixture the style probe renders a style's modules over (ADRIE_RENDERER_MODE=probe).
 COPY --chown=thoth:thoth packages/remotion-composition/probes/ /opt/thoth/packages/remotion-composition/probes/
 # The parity page and its harness are development surfaces. Excluding them from
 # the layer keeps them out of the image rather than deleting them from it.
@@ -92,18 +92,18 @@ RUN test -w /var/lib/thoth/artifacts \
     && bun --eval "await import('/opt/thoth/renderer/src/server.ts')" \
     && bun --eval "const { loadRendererConfig } = await import('/opt/thoth/renderer/src/config.ts'); \
         const c = loadRendererConfig({ \
-            THOTH_RENDERER_INTERNAL_CREDENTIAL: 'x'.repeat(32), \
-            THOTH_RENDERER_CONTROL_PLANE_URL: 'http://api:8000', \
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT: process.env.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, \
-            THOTH_RENDERER_COMPOSITION_ENTRY: '/tmp/untrusted/register.tsx' }); \
+            ADRIE_RENDERER_INTERNAL_CREDENTIAL: 'x'.repeat(32), \
+            ADRIE_RENDERER_CONTROL_PLANE_URL: 'http://api:8000', \
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: process.env.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, \
+            ADRIE_RENDERER_COMPOSITION_ENTRY: '/tmp/untrusted/register.tsx' }); \
         if (JSON.stringify(c).includes('untrusted')) { throw new Error('composition entry is configurable'); }" \
     && bun --eval "const { COMPOSITION_ENTRY_POINT } = await import('/opt/thoth/renderer/src/remotion-adapter.ts'); \
         if (COMPOSITION_ENTRY_POINT !== '/opt/thoth/packages/remotion-composition/src/register.tsx') { \
             throw new Error('composition entry is not the repository composition'); } \
         if (!(await Bun.file(COMPOSITION_ENTRY_POINT).exists())) { throw new Error('composition entry missing'); }" \
-    && test -z "$THOTH_EDITOR_DATABASE_URL" \
-    && test -z "$THOTH_CONTROL_PLANE_API_KEY" \
-    && test -z "$THOTH_PROMPT_PROVIDER_SECRETS" \
+    && test -z "$ADRIE_EDITOR_DATABASE_URL" \
+    && test -z "$ADRIE_CONTROL_PLANE_API_KEY" \
+    && test -z "$ADRIE_PROMPT_PROVIDER_SECRETS" \
     && test -z "$DOCKER_HOST" \
     && test ! -e /var/run/docker.sock \
     && test ! -x /usr/bin/python3 \

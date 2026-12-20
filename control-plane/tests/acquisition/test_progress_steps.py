@@ -165,8 +165,8 @@ async def test_the_activity_reads_the_link_then_saves_the_report(
 ) -> None:
     configured = build_source_investigation_activity(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
         ),
         runner=await _successful_runner(tiktok_report),
         reports=report_store,

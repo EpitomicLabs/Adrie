@@ -32,7 +32,7 @@ def stores():
 async def api(gateway, stores):
     projects, runs, reports, steps = stores
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,
@@ -199,7 +199,7 @@ async def served(gateway, stores, tmp_path):
 
     projects, runs, reports, steps = stores
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,

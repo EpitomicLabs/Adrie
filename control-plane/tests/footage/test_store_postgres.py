@@ -15,10 +15,10 @@ from adrie_control_plane.infrastructure.footage_store import FootageStore
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "editor"
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
-REQUIRED = os.environ.get("THOTH_REQUIRE_POSTGRES_TESTS") == "1"
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
+REQUIRED = os.environ.get("ADRIE_REQUIRE_POSTGRES_TESTS") == "1"
 if REQUIRED and not DATABASE_URL:
-    raise RuntimeError("THOTH_REQUIRE_POSTGRES_TESTS=1 but THOTH_TEST_EDITOR_DATABASE_URL is unset")
+    raise RuntimeError("ADRIE_REQUIRE_POSTGRES_TESTS=1 but ADRIE_TEST_EDITOR_DATABASE_URL is unset")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="needs a disposable Postgres")
 
 PODCAST = "https://www.youtube.com/watch?v=Sy_S4TgvKbY"

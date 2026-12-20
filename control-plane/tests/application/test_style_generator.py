@@ -151,7 +151,7 @@ def test_the_prompt_worker_also_generates_styles(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(worker, "Worker", lambda client, **options: built.update(options))
 
     worker.build_prompt_proposal_worker(
-        client=None, settings=Settings(THOTH_CONTROL_PLANE_API_KEY="k")
+        client=None, settings=Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     )
 
     assert StyleGenerateWorkflow in built["workflows"]

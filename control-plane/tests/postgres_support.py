@@ -1,7 +1,7 @@
 """A disposable, migrated editor database for the Postgres-backed repository tests.
 
-`make test-postgres` and CI set `THOTH_TEST_EDITOR_DATABASE_URL`; CI also sets
-`THOTH_REQUIRE_POSTGRES_TESTS=1`, where a skipped Postgres test is a failure.
+`make test-postgres` and CI set `ADRIE_TEST_EDITOR_DATABASE_URL`; CI also sets
+`ADRIE_REQUIRE_POSTGRES_TESTS=1`, where a skipped Postgres test is a failure.
 """
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ import pytest
 from adrie_control_plane.infrastructure.editor_database import editor_engine
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
-REQUIRED = os.environ.get("THOTH_REQUIRE_POSTGRES_TESTS") == "1"
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
+REQUIRED = os.environ.get("ADRIE_REQUIRE_POSTGRES_TESTS") == "1"
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations" / "editor"
 
 if REQUIRED and not DATABASE_URL:
-    raise RuntimeError("THOTH_REQUIRE_POSTGRES_TESTS=1 but THOTH_TEST_EDITOR_DATABASE_URL is unset")
+    raise RuntimeError("ADRIE_REQUIRE_POSTGRES_TESTS=1 but ADRIE_TEST_EDITOR_DATABASE_URL is unset")
 
 needs_postgres = pytest.mark.skipif(
-    not DATABASE_URL, reason="THOTH_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
+    not DATABASE_URL, reason="ADRIE_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
 )
 
 

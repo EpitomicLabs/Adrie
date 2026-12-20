@@ -46,10 +46,10 @@ from tests.application.test_workflow_studio_imports import (
 )
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "editor"
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
 
 pytestmark = pytest.mark.skipif(
-    not DATABASE_URL, reason="THOTH_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
+    not DATABASE_URL, reason="ADRIE_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
 )
 
 

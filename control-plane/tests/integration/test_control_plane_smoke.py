@@ -129,8 +129,8 @@ async def test_production_activity_and_api_share_a_custom_artifact_root(
     tmp_path, report_store
 ) -> None:
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="custom-root-key",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+        ADRIE_CONTROL_PLANE_API_KEY="custom-root-key",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
     )
     environment = await WorkflowEnvironment.start_time_skipping(
         data_converter=pydantic_data_converter

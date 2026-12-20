@@ -1,6 +1,6 @@
 """The source-account vault: Fernet encryption of cookie sets and proxy URLs.
 
-The key is `THOTH_ACCOUNT_VAULT_KEY`, a Fernet key. Plaintext exists only in memory while a
+The key is `ADRIE_ACCOUNT_VAULT_KEY`, a Fernet key. Plaintext exists only in memory while a
 session is built. A token this vault cannot open raises `VaultError`, which carries neither
 the token nor the key.
 """

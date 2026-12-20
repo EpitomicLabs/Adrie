@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Studio Timeline track, Tier 1 (spec 2026-11-08): the right-click menus and the shortcut list on the
 // narrated draft. Read-only and model-free: menus open and modes switch; no entry that edits is chosen.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('1440 Story: a Shown item\'s menu opens the Timeline on that clip', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 1440, height: 900 });

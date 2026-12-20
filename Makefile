@@ -50,7 +50,7 @@ smoke-browser: ## Offline stealthy-browser launch smoke; IMAGE=<image>
 smoke-renderer: ## Offline renderer + web smoke; IMAGE=<image> RENDERER_IMAGE=<image> WEB_IMAGE=<image>
 	bash docker/test-renderer-offline.sh $(IMAGE) $(RENDERER_IMAGE) $(WEB_IMAGE)
 
-deploy: ## Deploy the stack on the THOTH_IMAGE pinned in .env.local
+deploy: ## Deploy the stack on the ADRIE_IMAGE pinned in .env.local
 	bash scripts/ops/deploy-local.sh
 
 captcha-stats: ## Save the worker's captcha outcome lines, then count every saved one

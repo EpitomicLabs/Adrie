@@ -68,7 +68,7 @@ async def seeded_app(
     )
     proposal_repository = proposal_repo or MemoryProposalRepository()
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         prompt_repository=prompt_repo,
         prompt_proposal_repository=proposal_repository,
@@ -379,8 +379,8 @@ async def test_settings_catalog_is_projected_when_no_catalog_injected() -> None:
     prompt_repo = MemoryPromptLabRepository()
     app = factory(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
         ),
         None,
         prompt_repository=prompt_repo,
@@ -406,8 +406,8 @@ async def test_injected_catalog_overrides_settings_catalog() -> None:
 
     app = factory(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
         ),
         None,
         prompt_repository=MemoryPromptLabRepository(),
@@ -435,8 +435,8 @@ async def test_settings_catalog_survives_lifespan() -> None:
 
     app = factory(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER],
         ),
         FakeWorkflowGateway(),
         prompt_repository=MemoryPromptLabRepository(),

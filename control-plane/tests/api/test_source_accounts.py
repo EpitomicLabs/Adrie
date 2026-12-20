@@ -34,7 +34,7 @@ def _store() -> SourceAccountStore:
 
 
 def client(store: SourceAccountStore | None = None) -> httpx.AsyncClient:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1")
 
 
@@ -259,7 +259,7 @@ async def test_accounts_are_relabelled_disabled_reimported_and_deleted() -> None
 
 
 def _client_with_checker(store: SourceAccountStore, verdict: str) -> httpx.AsyncClient:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
     seen: list[tuple[str, object]] = []
 
     async def checker(platform: str, access: object) -> str:
@@ -303,7 +303,7 @@ def test_the_api_installs_the_provider_log_redaction(monkeypatch: pytest.MonkeyP
 
     calls: list[bool] = []
     monkeypatch.setattr(app_module, "configure_provider_logging", lambda: calls.append(True))
-    create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"))
+    create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"))
     assert calls == [True]
 
 
@@ -361,7 +361,7 @@ def _profiled_client(store: SourceAccountStore, root: Path) -> httpx.AsyncClient
 
     profiles = AccountProfiles(store._vault, root)  # the store's own vault, as the app builds it
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         source_account_store=store,
         account_profiles=profiles,
     )
@@ -482,7 +482,7 @@ async def test_a_policy_put_without_budget_or_engine_keeps_them() -> None:
 def _client_with_proxy_checker(
     store: SourceAccountStore, verdicts: dict[str, str]
 ) -> httpx.AsyncClient:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), source_account_store=store)
     asked: list[str] = []
 
     async def checker(proxy_url: str) -> str:

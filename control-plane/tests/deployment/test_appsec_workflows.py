@@ -41,7 +41,7 @@ def test_dast_scans_behind_the_sign_in_on_a_throwaway_stack() -> None:
     because ZAP could not sign in. The scan now signs in on the runner's throwaway stack, fails
     when it cannot, and scans the whole API from its OpenAPI document."""
     dast = (WORKFLOWS / "dast.yml").read_text(encoding="utf-8")
-    for name in ("THOTH_AUTH_DEV_USERNAME", "THOTH_AUTH_DEV_PASSWORD", "THOTH_AUTH_DEV_EMAIL"):
+    for name in ("ADRIE_AUTH_DEV_USERNAME", "ADRIE_AUTH_DEV_PASSWORD", "ADRIE_AUTH_DEV_EMAIL"):
         assert f'echo "{name}=' in dast
     assert "/auth/password" in dast and "/auth/me" in dast
     assert "ZAP_AUTH_HEADER_VALUE" in dast

@@ -10,7 +10,7 @@ this document is executed automatically by CI or by repository tests.
 ## Execution environment
 
 Run every command below from one shell inside the WSL distribution that owns
-`THOTH_STAGE1_DATA_ROOT`, started in this repository checkout. `docker`, `docker compose`, and `uv`
+`ADRIE_LOCAL_DATA_ROOT`, started in this repository checkout. `docker`, `docker compose`, and `uv`
 must all resolve in that shell. Driving Compose from a Windows shell while the data root lives in
 the WSL filesystem splits ownership across two views of the same paths and makes the Linux UID/GID
 checks below unreliable.
@@ -18,11 +18,11 @@ checks below unreliable.
 ## Release identity
 
 Record the final implementation commit and the OCI index digest from the successful GitHub Actions
-summary. Set `THOTH_IMAGE` in the untracked `.env.local` to the digest-qualified reference.
+summary. Set `ADRIE_IMAGE` in the untracked `.env.local` to the digest-qualified reference.
 Never deploy a branch, `latest`, or `sha-*` tag.
 
 The digest must be built from the exact implementation commit that will be evaluated. Replacing
-`THOTH_IMAGE` with a different digest creates a new deployment identity, and observations collected
+`ADRIE_IMAGE` with a different digest creates a new deployment identity, and observations collected
 under different digests cannot be merged into one evaluated dataset.
 
 Once the soak window has started, the deployed digest is frozen until the window closes.
@@ -34,7 +34,7 @@ operator change record.
 ## Prepare persistent storage
 
 Create `postgres`, `editor-postgres`, `artifacts`, `account-profiles`, `observations`, and `reports`
-below the absolute `THOTH_STAGE1_DATA_ROOT` outside this repository. Initialize `artifacts` and
+below the absolute `ADRIE_LOCAL_DATA_ROOT` outside this repository. Initialize `artifacts` and
 `account-profiles` as UID/GID `10001:10001`; keep the account profiles out of evidence and support
 output.
 
@@ -42,11 +42,11 @@ Place the data root inside the WSL filesystem rather than under `/mnt/c`, becaus
 ownership is not reliable on the Windows drive mount.
 
 ```bash
-mkdir -p "$THOTH_STAGE1_DATA_ROOT"/{postgres,editor-postgres,artifacts,account-profiles,observations,reports}
-sudo chown -R 10001:10001 "$THOTH_STAGE1_DATA_ROOT"/artifacts
-sudo chown -R 10001:10001 "$THOTH_STAGE1_DATA_ROOT"/account-profiles
-sudo chmod 750 "$THOTH_STAGE1_DATA_ROOT"/artifacts
-sudo chmod 700 "$THOTH_STAGE1_DATA_ROOT"/account-profiles
+mkdir -p "$ADRIE_LOCAL_DATA_ROOT"/{postgres,editor-postgres,artifacts,account-profiles,observations,reports}
+sudo chown -R 10001:10001 "$ADRIE_LOCAL_DATA_ROOT"/artifacts
+sudo chown -R 10001:10001 "$ADRIE_LOCAL_DATA_ROOT"/account-profiles
+sudo chmod 750 "$ADRIE_LOCAL_DATA_ROOT"/artifacts
+sudo chmod 700 "$ADRIE_LOCAL_DATA_ROOT"/account-profiles
 ```
 
 Root is used only for this bounded ownership initialization. API and worker processes stay non-root. World-writable permissions are forbidden. PostgreSQL owns `postgres/` with the identity
@@ -57,15 +57,15 @@ expected by the pinned image; do not change its ownership manually.
 Copy `.env.local.example` to `.env.local` (an existing `.env.stage1.local` is still read while no
 `.env.local` exists) and fill the values locally. The file is
 ignored by Git and must never be committed, pasted into a shared terminal, or attached to a change
-record. The variables Compose requires are `THOTH_IMAGE`, `THOTH_STAGE1_DATA_ROOT`,
-`THOTH_CONTROL_PLANE_API_KEY`, `THOTH_POSTGRES_PASSWORD`, and `THOTH_EDITOR_POSTGRES_PASSWORD`. Missing required variables make
+record. The variables Compose requires are `ADRIE_IMAGE`, `ADRIE_LOCAL_DATA_ROOT`,
+`ADRIE_CONTROL_PLANE_API_KEY`, `ADRIE_POSTGRES_PASSWORD`, and `ADRIE_EDITOR_POSTGRES_PASSWORD`. Missing required variables make
 `docker compose config` fail before any pull or startup.
 
 Acquisition runs in Python only. Scout and its CDP sidecar are retired (operator, 2026-10-30), so
 there is no acquisition mode to choose: an acquisition that fails is fixed in Python. A leftover
-`THOTH_STAGE1_ACTIVITY_MODE` line in `.env.stage1.local` is read by nothing.
+`ADRIE_LOCAL_ACTIVITY_MODE` line in `.env.stage1.local` is read by nothing.
 
-`THOTH_LIVE_TIKTOK_URL` is a host-side pytest variable and is never injected into a container. It is
+`ADRIE_LIVE_TIKTOK_URL` is a host-side pytest variable and is never injected into a container. It is
 read only by `control-plane/tests/live`, which is not part of the image. The fixture is referred to by
 variable name only. An unset or placeholder fixture prevents the live smoke; it never causes another
 URL to be selected silently.
@@ -81,12 +81,12 @@ file on restricted storage, then export its path:
 ```bash
 install -m 600 /dev/null "$HOME/secrets/local.providers.env"
 $EDITOR "$HOME/secrets/local.providers.env"
-export THOTH_STAGE1_PROVIDER_ENV_FILE="$HOME/secrets/local.providers.env"
+export ADRIE_LOCAL_PROVIDER_ENV_FILE="$HOME/secrets/local.providers.env"
 ```
 
-The file holds exactly `THOTH_NOVITA_API_KEY` and `THOTH_SUBTITLE_OCR_MODEL`, plus the
-optional `THOTH_OPENROUTER_API_KEY` that source attribution uses and the optional
-`THOTH_ELEVENLABS_API_KEY` that narration's voice uses (2026-10-31). A wider file is
+The file holds exactly `ADRIE_NOVITA_API_KEY` and `ADRIE_SUBTITLE_OCR_MODEL`, plus the
+optional `ADRIE_OPENROUTER_API_KEY` that source attribution uses and the optional
+`ADRIE_ELEVENLABS_API_KEY` that narration's voice uses (2026-10-31). A wider file is
 usually an accidental copy of the repository `.env`, and a service-level `env_file` injects every
 line of the file it names into that container, so the extra variables would become container
 environment. The preflight rejects a third variable, a placeholder key, a relative or
@@ -107,7 +107,7 @@ root outside the repository, and non-placeholder credentials. It names
 variables and never prints their values.
 
 ```bash
-uv run --project control-plane adrie-control operations local-preflight --env-file .env.local --provider-env-file "$THOTH_STAGE1_PROVIDER_ENV_FILE"
+uv run --project control-plane adrie-control operations local-preflight --env-file .env.local --provider-env-file "$ADRIE_LOCAL_PROVIDER_ENV_FILE"
 ```
 
 Omitting `--provider-env-file` preserves the earlier non-live behaviour and validates the base
@@ -139,7 +139,7 @@ docker compose --env-file .env.local -f compose.local.yml -f compose.local.provi
 ```
 
 `config --quiet` exits `0` and prints nothing when the merge is valid; a missing or unset
-`THOTH_STAGE1_PROVIDER_ENV_FILE` fails there, before any container is created.
+`ADRIE_LOCAL_PROVIDER_ENV_FILE` fails there, before any container is created.
 
 Once the override is in use, every later Compose command for this project repeats both `-f` flags. A
 command that omits the override and recreates the worker silently rebuilds it without the provider
@@ -322,7 +322,7 @@ until it succeeds.
 A draft opened from a `produce_video` run gains a narration only when someone presses
 **Create narration** in Studio. It needs:
 
-- `THOTH_ELEVENLABS_API_KEY` in the provider file above (the worker refuses the narration with
+- `ADRIE_ELEVENLABS_API_KEY` in the provider file above (the worker refuses the narration with
   `voice_not_configured` before any spend when it is missing);
 - a model for the `narration_script` Prompt Lab stage in the project's *Presets & prompts*;
 - the bundled sound effects seeded once after the deploy that brings migration 0027:
@@ -347,6 +347,6 @@ Scout is retired, so there is no rollback mode; deployment rollback is the recov
 Restarting a container reuses the environment it was created with, and recreating the API and the
 worker preserves Temporal history and artifacts for audit.
 
-Do not run `docker compose down -v` and do not delete `THOTH_STAGE1_DATA_ROOT` during restart or
+Do not run `docker compose down -v` and do not delete `ADRIE_LOCAL_DATA_ROOT` during restart or
 rollback. The rollback drill is not performed until the soak report is ready, and it remains subject
 to explicit human approval.

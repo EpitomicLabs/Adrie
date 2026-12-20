@@ -207,19 +207,19 @@ services:
       temporal:
         condition: service_healthy
     environment:
-      THOTH_CONTROL_PLANE_API_KEY: ${SMOKE_API_KEY:?}
-      THOTH_EDITOR_PREVIEW_SIGNING_KEY: ${SMOKE_PREVIEW_KEY:?}
-      THOTH_TEMPORAL_TARGET: temporal:7233
-      THOTH_TEMPORAL_NAMESPACE: thoth-stage1
-      THOTH_EDITOR_DATABASE_URL: "postgresql://thoth_editor:${SMOKE_DB_PASSWORD:?}@editor-postgresql:5432/thoth_editor"
-      THOTH_CONTROL_PLANE_ARTIFACT_ROOT: /var/lib/thoth/artifacts
-      THOTH_MEDIA_S3_ENDPOINT: minio:9000
-      THOTH_MEDIA_S3_BUCKET: thoth-media
-      THOTH_MEDIA_S3_ACCESS_KEY: ${SMOKE_MINIO_USER:?}
-      THOTH_MEDIA_S3_SECRET_KEY: ${SMOKE_MINIO_PASSWORD:?}
-      THOTH_RENDERER_INTERNAL_URL: http://remotion-renderer:8080
-      THOTH_RENDERER_INTERNAL_CREDENTIAL: ${SMOKE_RENDERER_CREDENTIAL:?}
-      THOTH_RENDER_MAX_SECONDS: "900"
+      ADRIE_CONTROL_PLANE_API_KEY: ${SMOKE_API_KEY:?}
+      ADRIE_EDITOR_PREVIEW_SIGNING_KEY: ${SMOKE_PREVIEW_KEY:?}
+      ADRIE_TEMPORAL_TARGET: temporal:7233
+      ADRIE_TEMPORAL_NAMESPACE: thoth-stage1
+      ADRIE_EDITOR_DATABASE_URL: "postgresql://thoth_editor:${SMOKE_DB_PASSWORD:?}@editor-postgresql:5432/thoth_editor"
+      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /var/lib/thoth/artifacts
+      ADRIE_MEDIA_S3_ENDPOINT: minio:9000
+      ADRIE_MEDIA_S3_BUCKET: thoth-media
+      ADRIE_MEDIA_S3_ACCESS_KEY: ${SMOKE_MINIO_USER:?}
+      ADRIE_MEDIA_S3_SECRET_KEY: ${SMOKE_MINIO_PASSWORD:?}
+      ADRIE_RENDERER_INTERNAL_URL: http://remotion-renderer:8080
+      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${SMOKE_RENDERER_CREDENTIAL:?}
+      ADRIE_RENDER_MAX_SECONDS: "900"
     healthcheck:
       test:
         - CMD-SHELL
@@ -239,7 +239,7 @@ services:
       api:
         condition: service_healthy
     environment:
-      THOTH_SITE_ADDRESS: ":8088"
+      ADRIE_SITE_ADDRESS: ":8088"
     read_only: true
     tmpfs:
       - /data:uid=10001,gid=10001,mode=0700
@@ -255,17 +255,17 @@ services:
     image: ${SMOKE_RENDERER_IMAGE:?}
     user: "10001:10001"
     environment:
-      THOTH_RENDERER_CONTROL_PLANE_URL: http://api:8000
-      THOTH_RENDERER_INTERNAL_CREDENTIAL: ${SMOKE_RENDERER_CREDENTIAL:?}
-      THOTH_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
-      THOTH_RENDERER_PORT: "8080"
-      THOTH_RENDER_MAX_SECONDS: ${SMOKE_RENDER_MAX_SECONDS:?}
+      ADRIE_RENDERER_CONTROL_PLANE_URL: http://api:8000
+      ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${SMOKE_RENDERER_CREDENTIAL:?}
+      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
+      ADRIE_RENDERER_PORT: "8080"
+      ADRIE_RENDER_MAX_SECONDS: ${SMOKE_RENDER_MAX_SECONDS:?}
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           bun --eval "const response = await fetch('http://127.0.0.1:8080/health',
-          { headers: { Authorization: 'Bearer ' + process.env.THOTH_RENDERER_INTERNAL_CREDENTIAL } });
+          { headers: { Authorization: 'Bearer ' + process.env.ADRIE_RENDERER_INTERNAL_CREDENTIAL } });
           if (response.status !== 200) { process.exit(1); }"
       interval: 5s
       timeout: 5s
@@ -316,8 +316,8 @@ OUTPUT_FILE = Path("/tmp/smoke-output.mp4")
 STUDIO_FILE = Path("/tmp/smoke-studio.mp4")
 #: One real card crop stands in for the profile card and both comment cards.
 CARD_FILE = Path("/tmp/smoke-card.png")
-API_KEY = os.environ["THOTH_CONTROL_PLANE_API_KEY"]
-DATABASE_URL = os.environ["THOTH_EDITOR_DATABASE_URL"]
+API_KEY = os.environ["ADRIE_CONTROL_PLANE_API_KEY"]
+DATABASE_URL = os.environ["ADRIE_EDITOR_DATABASE_URL"]
 PROJECT_ID = os.environ["SMOKE_PROJECT_ID"]
 ASSET_ID = os.environ["SMOKE_ASSET_ID"]
 #: Statuses the render contract knows about. Anything else is a waiting row.
@@ -909,9 +909,9 @@ mounts=$(docker inspect --format '{{range .Mounts}}{{.Destination}};{{end}}' "$r
 [ -z "$mounts" ] || fail renderer_holds_no_control_plane_capability
 capabilities=$(compose exec -T remotion-renderer sh -c 'printenv | cut -d= -f1 | sort')
 case "$capabilities" in
-    *THOTH_EDITOR_DATABASE_URL* | *THOTH_CONTROL_PLANE_API_KEY* | *THOTH_PROMPT_PROVIDER* \
-        | *THOTH_EDITOR_PREVIEW_SIGNING_KEY* | *DOCKER_HOST* | *THOTH_CDP* | *POSTGRES* \
-        | *THOTH_MEDIA_S3_* | *MINIO_*)
+    *ADRIE_EDITOR_DATABASE_URL* | *ADRIE_CONTROL_PLANE_API_KEY* | *ADRIE_PROMPT_PROVIDER* \
+        | *ADRIE_EDITOR_PREVIEW_SIGNING_KEY* | *DOCKER_HOST* | *ADRIE_CDP* | *POSTGRES* \
+        | *ADRIE_MEDIA_S3_* | *MINIO_*)
         fail renderer_holds_no_control_plane_capability
         ;;
 esac

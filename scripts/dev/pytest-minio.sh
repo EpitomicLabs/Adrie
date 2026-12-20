@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the media store contract against a throwaway MinIO (the stack's own image), removed
-# afterwards. A skipped MinIO test fails here (THOTH_REQUIRE_MINIO_TESTS=1).
+# afterwards. A skipped MinIO test fails here (ADRIE_REQUIRE_MINIO_TESTS=1).
 #
 #     bash scripts/dev/pytest-minio.sh [pytest args...]
 set -euo pipefail
@@ -20,8 +20,8 @@ done
 curl -fsS "http://127.0.0.1:$port/minio/health/live" >/dev/null
 
 [ "$#" -gt 0 ] || set -- tests/infrastructure/test_media_store.py
-THOTH_TEST_MEDIA_S3_ENDPOINT="127.0.0.1:$port" \
-THOTH_TEST_MEDIA_S3_ACCESS_KEY=thoth-test \
-THOTH_TEST_MEDIA_S3_SECRET_KEY=thoth-test-secret \
-THOTH_REQUIRE_MINIO_TESTS=1 \
+ADRIE_TEST_MEDIA_S3_ENDPOINT="127.0.0.1:$port" \
+ADRIE_TEST_MEDIA_S3_ACCESS_KEY=thoth-test \
+ADRIE_TEST_MEDIA_S3_SECRET_KEY=thoth-test-secret \
+ADRIE_REQUIRE_MINIO_TESTS=1 \
     bash "$root/scripts/dev/pytest-wsl.sh" "$@"

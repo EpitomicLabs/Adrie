@@ -3,14 +3,14 @@
 	# Unprivileged ports: a domain deploy maps host 80/443 here, so no capability is needed.
 	http_port 8080
 	https_port 8443
-	# Local by default; a real domain in THOTH_SITE_ADDRESS turns on automatic HTTPS.
+	# Local by default; a real domain in ADRIE_SITE_ADDRESS turns on automatic HTTPS.
 	auto_https disable_redirects
 }
 
-{$THOTH_SITE_ADDRESS::8088} {
+{$ADRIE_SITE_ADDRESS::8088} {
 	encode zstd gzip
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; frame-src {$THOTH_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; frame-src {$ADRIE_PREVIEW_FRAME_ORIGIN:http://127.0.0.1:8089}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
@@ -23,7 +23,7 @@
 	# Xendit posts payment callbacks to /billing/webhooks/* (billing spec 2.2).
 	@backend path /api/v1/* /auth/* /billing/webhooks/*
 	handle @backend {
-		reverse_proxy {$THOTH_API_UPSTREAM:api:8000}
+		reverse_proxy {$ADRIE_API_UPSTREAM:api:8000}
 	}
 
 	# Hashed build files: served as-is, and a missing one is a 404, never index.html.
@@ -59,7 +59,7 @@
 # govern; the one <style> the Player injects ships as frame.css instead.
 (frame_headers) {
 	header {
-		Content-Security-Policy "default-src 'none'; script-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src blob:; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {$THOTH_SITE_ORIGIN:http://localhost:8088}"
+		Content-Security-Policy "default-src 'none'; script-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src blob:; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {$ADRIE_SITE_ORIGIN:http://localhost:8088}"
 		# An opaque-origin document loads its module script and fonts in CORS mode. Every file here
 		# is the public static build, so any origin may read it.
 		Access-Control-Allow-Origin "*"

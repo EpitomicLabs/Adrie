@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Run on an Indonesian target (dev1440id): the language comes from the signed-in user, which that
 // target's browser rewrites. No English the operator's words would replace is left on these screens.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('Story reads Indonesian', async ({ app, screen }) => {
   await app.open(DRAFT);

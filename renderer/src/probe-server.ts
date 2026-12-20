@@ -1,6 +1,6 @@
 /**
  * The style probe (plan 2026-12-08, Task 5): this renderer image, started with
- * `THOTH_RENDERER_MODE=probe`, on a network with no egress.
+ * `ADRIE_RENDERER_MODE=probe`, on a network with no egress.
  *
  * `/check` runs the static gate over a style's slot modules. `/probe` gates them too, then
  * renders a short fixture with them staged and answers the clip and a few stills, so a person can

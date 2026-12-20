@@ -218,7 +218,7 @@ async def test_an_unanswerable_modal_saves_a_sample_in_real_chromium(tmp_path, m
     """The recorded whirl modal with its slider stripped: a click-shaped page. The sample
     carries the prompt the production reader saw, the rendered boxes, the sanitized DOM and
     both images as served."""
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     async with async_api.async_playwright() as playwright:
         browser = await launch(playwright)
         try:
@@ -289,7 +289,7 @@ async def test_a_canvas_challenge_on_a_full_screen_overlay_saves_a_clipped_pictu
 ) -> None:
     """The 2026 container can be a full-screen overlay over the creator's profile; the
     sample's picture must be clipped to the modal's own content, never the page behind."""
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     async with async_api.async_playwright() as playwright:
         browser = await launch(playwright)
         try:

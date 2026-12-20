@@ -27,19 +27,19 @@ runner = CliRunner()
 
 CANARY_KEY = "synthetic-canary-only-not-a-real-key"
 VALID_OCR_MODEL = "deepseek/deepseek-ocr"
-VALID_CONTENT = f"THOTH_NOVITA_API_KEY={CANARY_KEY}\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n"
+VALID_CONTENT = f"ADRIE_NOVITA_API_KEY={CANARY_KEY}\nADRIE_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n"
 
 REPOSITORY_ROOT = Path("C:/Users/operator/checkouts/CLIPPER")
 
 VALID_LOCAL_ENVIRONMENT = {
-    "THOTH_IMAGE": "ghcr.io/epitomiclabs/adrie@sha256:" + "a1" * 32,
-    "THOTH_STAGE1_DATA_ROOT": "/home/operator/thoth-stage1",
-    "THOTH_CONTROL_PLANE_API_KEY": "local-api-key",
-    "THOTH_POSTGRES_PASSWORD": "local-database-password",
-    "THOTH_EDITOR_POSTGRES_PASSWORD": "local-editor-database-password",
-    "THOTH_EDITOR_PREVIEW_SIGNING_KEY": "local-preview-signing-key",
-    "THOTH_MEDIA_S3_ACCESS_KEY": "local-media-access",
-    "THOTH_MEDIA_S3_SECRET_KEY": "local-media-secret-key",
+    "ADRIE_IMAGE": "ghcr.io/epitomiclabs/adrie@sha256:" + "a1" * 32,
+    "ADRIE_LOCAL_DATA_ROOT": "/home/operator/thoth-stage1",
+    "ADRIE_CONTROL_PLANE_API_KEY": "local-api-key",
+    "ADRIE_POSTGRES_PASSWORD": "local-database-password",
+    "ADRIE_EDITOR_POSTGRES_PASSWORD": "local-editor-database-password",
+    "ADRIE_EDITOR_PREVIEW_SIGNING_KEY": "local-preview-signing-key",
+    "ADRIE_MEDIA_S3_ACCESS_KEY": "local-media-access",
+    "ADRIE_MEDIA_S3_SECRET_KEY": "local-media-secret-key",
 }
 
 posix_only = pytest.mark.skipif(
@@ -100,9 +100,9 @@ def test_provider_file_does_not_echo_unrecognized_assignment_names(
 def test_provider_file_requires_both_variables(tmp_path: Path) -> None:
     directory = _outside_repository(tmp_path)
     for content, missing in (
-        (f"THOTH_NOVITA_API_KEY={CANARY_KEY}\n", "THOTH_SUBTITLE_OCR_MODEL"),
-        (f"THOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n", "THOTH_NOVITA_API_KEY"),
-        ("", "THOTH_NOVITA_API_KEY"),
+        (f"ADRIE_NOVITA_API_KEY={CANARY_KEY}\n", "ADRIE_SUBTITLE_OCR_MODEL"),
+        (f"ADRIE_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n", "ADRIE_NOVITA_API_KEY"),
+        ("", "ADRIE_NOVITA_API_KEY"),
     ):
         candidate = _provider_file(directory, content)
         with pytest.raises(LocalPreflightError) as failure:
@@ -112,12 +112,12 @@ def test_provider_file_requires_both_variables(tmp_path: Path) -> None:
 
 def test_provider_file_rejects_a_duplicated_variable(tmp_path: Path) -> None:
     candidate = _provider_file(
-        _outside_repository(tmp_path), VALID_CONTENT + "THOTH_NOVITA_API_KEY=second-value\n"
+        _outside_repository(tmp_path), VALID_CONTENT + "ADRIE_NOVITA_API_KEY=second-value\n"
     )
 
     with pytest.raises(LocalPreflightError) as failure:
         check_provider_file(candidate, repository_root=tmp_path / "repo")
-    assert "THOTH_NOVITA_API_KEY" in str(failure.value)
+    assert "ADRIE_NOVITA_API_KEY" in str(failure.value)
     assert "second-value" not in str(failure.value)
 
 
@@ -128,30 +128,30 @@ def test_provider_file_rejects_a_duplicated_variable(tmp_path: Path) -> None:
 def test_provider_file_rejects_an_empty_or_placeholder_key(tmp_path: Path, key: str) -> None:
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        f"THOTH_NOVITA_API_KEY={key}\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
+        f"ADRIE_NOVITA_API_KEY={key}\nADRIE_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
     )
 
     with pytest.raises(LocalPreflightError) as failure:
         check_provider_file(candidate, repository_root=tmp_path / "repo")
-    assert "THOTH_NOVITA_API_KEY" in str(failure.value)
+    assert "ADRIE_NOVITA_API_KEY" in str(failure.value)
 
 
 @pytest.mark.parametrize("model", ["", "deepseek ocr", "deepseek-ocr", "  ", "a/b c"])
 def test_provider_file_requires_a_provider_qualified_ocr_model(tmp_path: Path, model: str) -> None:
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        f"THOTH_NOVITA_API_KEY={CANARY_KEY}\nTHOTH_SUBTITLE_OCR_MODEL={model}\n",
+        f"ADRIE_NOVITA_API_KEY={CANARY_KEY}\nADRIE_SUBTITLE_OCR_MODEL={model}\n",
     )
 
     with pytest.raises(LocalPreflightError) as failure:
         check_provider_file(candidate, repository_root=tmp_path / "repo")
-    assert "THOTH_SUBTITLE_OCR_MODEL" in str(failure.value)
+    assert "ADRIE_SUBTITLE_OCR_MODEL" in str(failure.value)
 
 
 def test_provider_file_rejects_a_control_character_in_a_value(tmp_path: Path) -> None:
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        f"THOTH_NOVITA_API_KEY={CANARY_KEY}\x00tail\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
+        f"ADRIE_NOVITA_API_KEY={CANARY_KEY}\x00tail\nADRIE_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n",
     )
 
     with pytest.raises(LocalPreflightError) as failure:
@@ -305,7 +305,7 @@ def test_provider_file_rejects_the_editor_preview_signing_key(tmp_path: Path) ->
     """The API's signing key is not a Scout provider input and never travels with one."""
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        VALID_CONTENT + "THOTH_EDITOR_PREVIEW_SIGNING_KEY=do-not-print-this\n",
+        VALID_CONTENT + "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=do-not-print-this\n",
     )
 
     with pytest.raises(LocalPreflightError) as failure:
@@ -317,7 +317,7 @@ def test_provider_file_rejects_the_editor_preview_signing_key(tmp_path: Path) ->
 def test_provider_file_accepts_the_optional_openrouter_key(tmp_path: Path) -> None:
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        VALID_CONTENT + "THOTH_OPENROUTER_API_KEY=synthetic-openrouter-canary\n",
+        VALID_CONTENT + "ADRIE_OPENROUTER_API_KEY=synthetic-openrouter-canary\n",
     )
 
     check_provider_file(candidate, repository_root=tmp_path / "repo")
@@ -326,12 +326,12 @@ def test_provider_file_accepts_the_optional_openrouter_key(tmp_path: Path) -> No
 @pytest.mark.parametrize("key", ["", "replace-with-local-secret", "short"])
 def test_provider_file_rejects_a_placeholder_openrouter_key(tmp_path: Path, key: str) -> None:
     candidate = _provider_file(
-        _outside_repository(tmp_path), VALID_CONTENT + f"THOTH_OPENROUTER_API_KEY={key}\n"
+        _outside_repository(tmp_path), VALID_CONTENT + f"ADRIE_OPENROUTER_API_KEY={key}\n"
     )
 
     with pytest.raises(LocalPreflightError) as failure:
         check_provider_file(candidate, repository_root=tmp_path / "repo")
-    assert "THOTH_OPENROUTER_API_KEY" in str(failure.value)
+    assert "ADRIE_OPENROUTER_API_KEY" in str(failure.value)
     if key:
         assert key not in str(failure.value)
 
@@ -340,7 +340,7 @@ def test_provider_file_accepts_the_optional_elevenlabs_key(tmp_path: Path) -> No
     """Narration's voice (spec 2026-10-31) reads it in the worker, like OpenRouter's key."""
     candidate = _provider_file(
         _outside_repository(tmp_path),
-        VALID_CONTENT + "THOTH_ELEVENLABS_API_KEY=synthetic-elevenlabs-canary\n",
+        VALID_CONTENT + "ADRIE_ELEVENLABS_API_KEY=synthetic-elevenlabs-canary\n",
     )
 
     check_provider_file(candidate, repository_root=tmp_path / "repo")
@@ -349,11 +349,17 @@ def test_provider_file_accepts_the_optional_elevenlabs_key(tmp_path: Path) -> No
 @pytest.mark.parametrize("key", ["", "replace-with-local-secret", "short"])
 def test_provider_file_rejects_a_placeholder_elevenlabs_key(tmp_path: Path, key: str) -> None:
     candidate = _provider_file(
-        _outside_repository(tmp_path), VALID_CONTENT + f"THOTH_ELEVENLABS_API_KEY={key}\n"
+        _outside_repository(tmp_path), VALID_CONTENT + f"ADRIE_ELEVENLABS_API_KEY={key}\n"
     )
 
     with pytest.raises(LocalPreflightError) as failure:
         check_provider_file(candidate, repository_root=tmp_path / "repo")
-    assert "THOTH_ELEVENLABS_API_KEY" in str(failure.value)
+    assert "ADRIE_ELEVENLABS_API_KEY" in str(failure.value)
     if key:
         assert key not in str(failure.value)
+
+
+def test_provider_file_accepts_the_old_names(tmp_path: Path) -> None:
+    old = f"THOTH_NOVITA_API_KEY={CANARY_KEY}\nTHOTH_SUBTITLE_OCR_MODEL={VALID_OCR_MODEL}\n"
+    candidate = _provider_file(_outside_repository(tmp_path), old)
+    check_provider_file(candidate, repository_root=tmp_path / "repo")

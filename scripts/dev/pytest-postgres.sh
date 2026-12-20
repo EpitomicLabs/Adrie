@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the Postgres-backed tests against a throwaway PostgreSQL 16.4 (the stack's own image),
-# removed afterwards. A skipped Postgres test fails here (THOTH_REQUIRE_POSTGRES_TESTS=1).
+# removed afterwards. A skipped Postgres test fails here (ADRIE_REQUIRE_POSTGRES_TESTS=1).
 #
 #     bash scripts/dev/pytest-postgres.sh [pytest args...]
 set -euo pipefail
@@ -19,6 +19,6 @@ done
 docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null
 
 [ "$#" -gt 0 ] || set -- $(cd "$root/control-plane" && ls tests/*/*_postgres.py)
-THOTH_TEST_EDITOR_DATABASE_URL="postgresql://postgres:thoth@127.0.0.1:$port/postgres" \
-THOTH_REQUIRE_POSTGRES_TESTS=1 \
+ADRIE_TEST_EDITOR_DATABASE_URL="postgresql://postgres:thoth@127.0.0.1:$port/postgres" \
+ADRIE_REQUIRE_POSTGRES_TESTS=1 \
     bash "$root/scripts/dev/pytest-wsl.sh" "$@"

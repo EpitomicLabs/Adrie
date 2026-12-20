@@ -44,7 +44,7 @@ def public_prompt_provider_catalog(
 ) -> tuple[PromptProviderDefinition, ...]:
     """Project the runtime catalog onto the browser-safe shape; no endpoints or credentials."""
     public: list[PromptProviderDefinition] = []
-    for runtime in settings.THOTH_PROMPT_PROVIDER_CATALOG:
+    for runtime in settings.ADRIE_PROMPT_PROVIDER_CATALOG:
         if not runtime.enabled:
             continue
         public.append(

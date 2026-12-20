@@ -669,8 +669,8 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
     )
     from adrie_control_plane.voice.factory import build_voice
 
-    database = settings.THOTH_EDITOR_DATABASE_URL.get_secret_value()
-    probe = functools.partial(probe_media, settings.THOTH_FFPROBE)
+    database = settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value()
+    probe = functools.partial(probe_media, settings.ADRIE_FFPROBE)
     assets = PostgresEditorAssetRepository(database)
     studio = WorkflowStudioImportService(
         runs=WorkflowRunStore.connect(database),
@@ -681,9 +681,9 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
         probe=probe,
     )
     uploads = EditorAssetUploadService(
-        assets, LocalArtifactRoot(settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT, media), probe
+        assets, LocalArtifactRoot(settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, media), probe
     )
-    transcriber = WhisperTranscriber(settings.THOTH_WHISPER_MODEL_DIR)
+    transcriber = WhisperTranscriber(settings.ADRIE_WHISPER_MODEL_DIR)
     usage = UsageStore.connect(database)
     store = NarrationStore(database)
 
@@ -718,13 +718,13 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
         return await fetch_planner_asset(assets, media, project_id, asset_id, directory)
 
     planner = None
-    if settings.THOTH_PLANNER_ENABLED:
+    if settings.ADRIE_PLANNER_ENABLED:
         from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
         from adrie_control_plane.assembly.planner_service import Planner
 
         key = settings.openrouter_api_key
         model = (
-            PlannerModel(key, settings.THOTH_PLANNER_MODEL, settings.THOTH_PLANNER_FALLBACK_MODEL)
+            PlannerModel(key, settings.ADRIE_PLANNER_MODEL, settings.ADRIE_PLANNER_FALLBACK_MODEL)
             if key
             else None
         )
@@ -732,8 +732,8 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             store,
             fetch_asset,
             model,
-            settings.THOTH_FFMPEG,
-            settings.THOTH_FFPROBE,
+            settings.ADRIE_FFMPEG,
+            settings.ADRIE_FFPROBE,
             faces=_face_reader(settings),
             people=_card_people(database),
         )
@@ -764,7 +764,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
         from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
 
         return await intro_card_end(
-            video, FfmpegFrameSource(settings.THOTH_FFMPEG), RapidOcrReader(angle=False)
+            video, FfmpegFrameSource(settings.ADRIE_FFMPEG), RapidOcrReader(angle=False)
         )
 
     return NarrationActivities(
@@ -779,7 +779,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             prompts=PromptLabService(PostgresPromptLabRepository(database)),
             preferences=PostgresPromptProposalRepository(database),
             provider=OpenAICompatiblePromptProvider(
-                runtime_catalog=settings.THOTH_PROMPT_PROVIDER_CATALOG,
+                runtime_catalog=settings.ADRIE_PROMPT_PROVIDER_CATALOG,
                 secrets=settings.prompt_provider_secrets,
             ),
             prices=prices,
@@ -790,7 +790,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
                 probe,
                 media,
                 SfxAssets(assets=assets, media=media, probe=probe),
-                Path(settings.THOTH_FFMPEG),
+                Path(settings.ADRIE_FFMPEG),
             ),
             workspace_of=workspace_of,
             planner=planner,
@@ -803,12 +803,12 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
 def _face_reader(settings: Any) -> Any | None:
     """The footage stage's shared ArcFace reader, or None: the planner then plans without faces
     (spec 2026-11-17, 6)."""
-    if not settings.THOTH_FOOTAGE_ENABLED:
+    if not settings.ADRIE_FOOTAGE_ENABLED:
         return None
     try:
         from adrie_control_plane.footage.adapters.faces import shared_reader
 
-        return shared_reader(settings.THOTH_FACE_MODELS_DIR)
+        return shared_reader(settings.ADRIE_FACE_MODELS_DIR)
     except Exception as error:
         logger.warning("planner face models unavailable: %s", type(error).__name__)
         return None

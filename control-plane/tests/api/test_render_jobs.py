@@ -178,7 +178,7 @@ class StubRenderJobService:
 
 def render_app(gateway, service: StubRenderJobService):
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         render_job_service=service,
         project_store=OPEN_PROJECTS,
@@ -595,7 +595,7 @@ async def test_cleanup_refuses_a_job_a_renderer_may_still_be_writing(gateway) ->
 @pytest.mark.asyncio
 async def test_an_app_without_a_renderer_still_serves_capability(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
@@ -609,7 +609,7 @@ async def test_an_app_without_a_renderer_still_serves_capability(gateway) -> Non
 def test_the_composed_render_service_checks_studio_import_readiness(gateway) -> None:
     imports = object()
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         studio_import_repository=imports,  # type: ignore[arg-type]
         project_store=OPEN_PROJECTS,

@@ -1,6 +1,6 @@
 """The FxEmbed (FxTwitter API) client: X posts, replies, and profile media, signed out.
 
-The base URL is `THOTH_X_FXEMBED_URL` (default the public API), so moving to a self-hosted
+The base URL is `ADRIE_X_FXEMBED_URL` (default the public API), so moving to a self-hosted
 instance is one environment value. Never raises past `RequestFetchError`; a missing post or an
 unreadable body is None, and every refusal is logged with its HTTP status.
 """
@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import quote
@@ -18,6 +17,7 @@ from urllib.parse import quote
 from adrie_control_plane.acquisition.browser import _classify_request_error, _is_timeout
 from adrie_control_plane.acquisition.models import AcquisitionReason
 from adrie_control_plane.acquisition.threads_service import RequestFetchError, _scrapling_get
+from adrie_control_plane.config import read_env
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ class FxEmbedClient:
     ) -> None:
         self._get = get or _scrapling_get
         self._retry_pause = retry_pause
-        base = base_url or os.environ.get("THOTH_X_FXEMBED_URL") or DEFAULT_FXEMBED_URL
+        base = base_url or read_env("ADRIE_X_FXEMBED_URL") or DEFAULT_FXEMBED_URL
         self._base = base.rstrip("/")
 
     async def _json(self, path: str) -> dict[str, Any] | None:

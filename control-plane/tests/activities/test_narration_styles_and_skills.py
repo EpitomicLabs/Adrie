@@ -344,7 +344,7 @@ async def test_cut_preview_works_on_a_draft_with_an_archived_custom_template() -
         document_with_every_clip_kind()
     ).model_copy(update={"style": AppliedStyle(template_id=TPL, revision=1)})
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         repository,
         project_store=OPEN_PROJECTS,
@@ -392,7 +392,7 @@ async def test_prompt_lab_binds_a_custom_style_variant_only_on_the_style_stage()
 
 
 async def test_the_style_starter_of_a_custom_template_is_its_own() -> None:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), None)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), None)
     await app.state.style_templates.save("ws_bootstrap", custom_template(), base_revision=None)
 
     async with httpx.AsyncClient(

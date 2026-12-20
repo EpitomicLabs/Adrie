@@ -56,8 +56,8 @@ class S3MediaStore:
     def from_settings(cls, settings: Settings) -> S3MediaStore:
         from adrie_control_plane.config import SettingsValidationError
 
-        access, secret = settings.THOTH_MEDIA_S3_ACCESS_KEY, settings.THOTH_MEDIA_S3_SECRET_KEY
-        if not settings.THOTH_MEDIA_S3_ENDPOINT or access is None or secret is None:
+        access, secret = settings.ADRIE_MEDIA_S3_ACCESS_KEY, settings.ADRIE_MEDIA_S3_SECRET_KEY
+        if not settings.ADRIE_MEDIA_S3_ENDPOINT or access is None or secret is None:
             raise SettingsValidationError("media_s3_credentials_missing")
         # A custom pool replaces minio's own, so it carries minio's TLS defaults explicitly.
         http = urllib3.PoolManager(
@@ -72,14 +72,14 @@ class S3MediaStore:
             ),
         )
         client = Minio(
-            settings.THOTH_MEDIA_S3_ENDPOINT,
+            settings.ADRIE_MEDIA_S3_ENDPOINT,
             access_key=access.get_secret_value(),
             secret_key=secret.get_secret_value(),
-            secure=settings.THOTH_MEDIA_S3_SECURE,
-            region=settings.THOTH_MEDIA_S3_REGION,
+            secure=settings.ADRIE_MEDIA_S3_SECURE,
+            region=settings.ADRIE_MEDIA_S3_REGION,
             http_client=http,
         )
-        return cls(client, settings.THOTH_MEDIA_S3_BUCKET)
+        return cls(client, settings.ADRIE_MEDIA_S3_BUCKET)
 
     def put_file(self, location: str, path: Path) -> None:
         key = checked_locator(location)

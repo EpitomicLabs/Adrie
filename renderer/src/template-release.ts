@@ -565,9 +565,9 @@ function allowed(value: string | undefined, pattern: RegExp): string {
  */
 function referenceImageOf(environment: Record<string, string | undefined>): ReferenceImage {
   return Object.freeze({
-    base_digest: allowed(environment.THOTH_F1_BASE_DIGEST, DIGEST),
-    image_id: allowed(environment.THOTH_F1_IMAGE_ID, DIGEST),
-    renderer_version: allowed(environment.THOTH_RENDERER_VERSION, RENDERER_VERSION),
+    base_digest: allowed(environment.ADRIE_F1_BASE_DIGEST, DIGEST),
+    image_id: allowed(environment.ADRIE_F1_IMAGE_ID, DIGEST),
+    renderer_version: allowed(environment.ADRIE_RENDERER_VERSION, RENDERER_VERSION),
   });
 }
 

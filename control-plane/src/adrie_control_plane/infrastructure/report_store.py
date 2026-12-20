@@ -179,6 +179,6 @@ def connect_reports(settings: Settings) -> ReportStore:
     """The production store; the editor database is required (spec 2026-10-16)."""
     from adrie_control_plane.config import SettingsValidationError
 
-    if settings.THOTH_EDITOR_DATABASE_URL is None:
+    if settings.ADRIE_EDITOR_DATABASE_URL is None:
         raise SettingsValidationError("editor_database_missing")
-    return ReportStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
+    return ReportStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
