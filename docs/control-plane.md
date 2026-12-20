@@ -220,7 +220,7 @@ never a cleanup PASS, and no route may have its cleanup result assumed.
 | `maximum_terminal_failure_rate` | 0.02 |
 
 The window, run-count, and parity values are the accelerated acceptance policy defined in
-`docs/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`, which supersedes only
+`docs/history/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`, which supersedes only
 those three numbers from the original Stage 1 cutover design. The three rate thresholds, the
 zero-tolerance cleanup and audit rules, the schema version, and every human gate are unchanged. At
 12 valid completed runs the unchanged rates leave no room for a single terminal failure.
@@ -330,7 +330,7 @@ cursor. Reconnect can repeat a snapshot, so clients must apply events idempotent
 
 ## Sign-in and developer access
 
-Spec: `docs/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`, SaaS sub-project 1.
+Spec: `docs/history/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`, SaaS sub-project 1.
 
 ### Serving
 
@@ -525,7 +525,7 @@ for the caller's workspace.
 ### Billing
 
 Every workspace is on a plan with a monthly allowance of workflows and videos (spec
-`docs/superpowers/specs/2026-10-20-billing-design.md`).
+`docs/history/superpowers/specs/2026-10-20-billing-design.md`).
 
 - **Plans** live in the database, never in code. Migration `0016` seeds only `free` (Rp0, 3
   workflows, 1 video, 30 days).
@@ -580,7 +580,7 @@ returns the storage path or a signed source URL.
 
 ## Narration (auto-draft)
 
-Spec `docs/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`. `NarrationWorkflow`
+Spec `docs/history/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`. `NarrationWorkflow`
 (`workflows/narration.py`) runs per draft: transcribe the main video, write the script on the
 prompt queue (`narration_script` stage), **wait for the operator's decision in Studio**, voice each
 beat with ElevenLabs, then write the draft (`assembly/narration_timeline.py`). Nothing is voiced

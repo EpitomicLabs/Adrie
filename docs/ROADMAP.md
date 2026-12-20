@@ -2,7 +2,7 @@
 
 This file is the single list of work that is not done yet, in the order it should be done. The
 migration stages keep their detail in
-[python-scout-migration-roadmap.md](python-scout-migration-roadmap.md); finished work is recorded
+[python-scout-migration-roadmap.md](history/python-scout-migration-roadmap.md); finished work is recorded
 in `CHANGELOG.md`. Update this file when an item finishes or the operator changes an order.
 
 The dated snapshots below describe earlier releases. For current setup and
@@ -34,7 +34,7 @@ Scout on 2026-10-31.
 Item 6 (auto-draft), first milestone: the narrated draft is built on `feat/auto-draft-narration`
 (2026-10-31, not yet merged): Create narration, script approval in Studio with a TTS estimate,
 ElevenLabs voice per beat, word-highlight captions, ducking, licensed SFX, and re-voice per beat.
-Spec `docs/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`.
+Spec `docs/history/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`.
 
 ### Open follow-ups from the 2026-10-30 and 2026-10-31 deploys
 
@@ -83,8 +83,8 @@ with its own spec, plan and rollout. They run **before item 2**, in this order:
 ## Dashboard redesign track
 
 The operator started this on 2026-10-24/25, because a dashboard run now takes 6 to 10 minutes (PR #67) and every flow goes through the dashboard. The steps run in this order; the numbered priority items above are unchanged.
-- **The design:** `docs/DESIGN.md`, `docs/design/pen-dev-prompts.md`, `design/thoth-dashboard-v2.pen`.
-- **The backend contract:** `docs/superpowers/specs/2026-10-25-run-progress-contract-design.md`.
+- **The design:** `docs/DESIGN.md`, `docs/history/pen-dev-prompts.md`, `design/thoth-dashboard-v2.pen`.
+- **The backend contract:** `docs/history/superpowers/specs/2026-10-25-run-progress-contract-design.md`.
 
 | Step | Scope | Status |
 |---|---|---|
@@ -144,9 +144,9 @@ The operator agreed this order:
 | 3. Footage library | Per event and searched by moment. Fed by trusted accounts on every platform, keyword search, reverse visual search from the main video's frames, OCR of source credits, and earlier runs' downloads. Copies are merged by perceptual hash, and the most original copy is kept. Each main post is read into a "context card" by a model; relevance is judged from a candidate's content, not its metadata. | Not started; needs a written design, after the research report's seven validation tests and a context-card test on three earlier random posts |
 | 4. Stressed narration delivery | The script marks stressed words, and the voice settings are tuned to be more expressive | Not started; first one short paid voice sample, with the operator's approval |
 
-Step 3 status (2026-11-15): the footage library was designed and approved (`docs/superpowers/specs/2026-11-15-footage-library-design.md`) and built on `feat/footage-library`: the context card, two-round people queries, the context gate, caption moments in long videos, originals before reposts, and a per-workspace library (migration 0033). It is not pushed yet; continuous following of accounts is out of scope (operator, 2026-11-15).
+Step 3 status (2026-11-15): the footage library was designed and approved (`docs/history/superpowers/specs/2026-11-15-footage-library-design.md`) and built on `feat/footage-library`: the context card, two-round people queries, the context gate, caption moments in long videos, originals before reposts, and a per-workspace library (migration 0033). It is not pushed yet; continuous following of accounts is out of scope (operator, 2026-11-15).
 
-Track status (2026-11-29): the reference-faithful editing track is complete on `master` (`7663e7fc`). All four steps are merged: narration loudness (PR #129), the workspace asset library (PR #130), planner stage 1 (PR #132), the footage library (PR #133), stressed narration delivery (PR #135), commentary context footage (PR #146) and footage sourcing v2 (PR #147). Stage 8 Discovery v1 is parked unpushed on `feat/stage8-discovery` (backend tasks 1-5 committed; operator, 2026-11-29). Next is Style Template System Slice 1 on `feat/style-templates-and-skills`: custom workspace templates, prompt to template, installable declarative `SKILL.md` skills and a creator-approved gallery (spec `docs/superpowers/specs/2026-11-29-style-templates-and-skills-design.md`).
+Track status (2026-11-29): the reference-faithful editing track is complete on `master` (`7663e7fc`). All four steps are merged: narration loudness (PR #129), the workspace asset library (PR #130), planner stage 1 (PR #132), the footage library (PR #133), stressed narration delivery (PR #135), commentary context footage (PR #146) and footage sourcing v2 (PR #147). Stage 8 Discovery v1 is parked unpushed on `feat/stage8-discovery` (backend tasks 1-5 committed; operator, 2026-11-29). Next is Style Template System Slice 1 on `feat/style-templates-and-skills`: custom workspace templates, prompt to template, installable declarative `SKILL.md` skills and a creator-approved gallery (spec `docs/history/superpowers/specs/2026-11-29-style-templates-and-skills-design.md`).
 
 ## Studio Timeline track (added 2026-11-05)
 
@@ -165,7 +165,7 @@ gets its own spec, plan and branch; the scope below is the audit's input, not an
 | 5. Design findings | The playhead paints over track names when scrolled; raw names such as `main_video`; Ripple and Snap labels touch their switches; the Materials search field is squashed; "34.467s" beside "8.9 s"; Story/Timeline and Request review stay on Review and Render; at 1024 an empty Inspector takes a third of the width and cuts the last lane; Mute on soundless tracks | Not started |
 | 6. Not tested yet | Ripple, audio volume and captions in the Timeline; Inspector number fields send one operation per keystroke (noted from the code) | Not started |
 
-Status 2026-11-08: research, spec (`docs/superpowers/specs/2026-11-08-studio-timeline-track-design.md`,
+Status 2026-11-08: research, spec (`docs/history/superpowers/specs/2026-11-08-studio-timeline-track-design.md`,
 three tiers, Story menus included) and the Tier 1 plan are written; Tier 1 is built on
 `feat/studio-timeline-track` (menus, keys, drag to a track, Replace media, plain names), not pushed.
 Tier 2 and Tier 3 follow, in that order (operator, 2026-11-08).
@@ -280,7 +280,7 @@ projection helper stay in the code for item 2.
   - re-import the X cookies when an account shows `expired`;
   - the Camoufox layer's venv `chown` size.
 - **Persistence:**
-  - convert the seven psycopg editor repositories to the SQLAlchemy ORM. Spec: `docs/superpowers/specs/2026-10-26-editor-repositories-orm-design.md`. Done 2026-10-26 on `refactor/editor-repositories-orm` (its own PR and deploy).
+  - convert the seven psycopg editor repositories to the SQLAlchemy ORM. Spec: `docs/history/superpowers/specs/2026-10-26-editor-repositories-orm-design.md`. Done 2026-10-26 on `refactor/editor-repositories-orm` (its own PR and deploy).
 - **Security findings deferred by the 2026-11-26 triage** (operator: "tolong catat dulu temuan yang perbaikan nya di tunda"; branch `fix/security-triage`):
   - **Python majors, Dependabot #141.**
     - **Contents:** openai 2→3, sherpa-onnx-core 1→2, scrapling 0.4→0.5, camoufox 0.5.8→0.5.9, agno, fastapi, typer, opencv and others, with every lower bound in `pyproject.toml` raised.
@@ -304,7 +304,7 @@ The operator asked that these not be lost.
 
 - Interactive sign-in through a worker-run browser (never automated password entry).
 - Capabilities that need a session: Instagram comment pagination, the grid beyond 12, view counts.
-- Accounts page full management (added 2026-11-30, operator): one card per platform, proxies assigned in the account's row, proxy test and credential replace, cooldown release, and proxy failures no longer cool accounts down. Built on `feat/accounts-full-management` (spec `docs/superpowers/specs/2026-11-30-accounts-page-full-management-design.md`).
+- Accounts page full management (added 2026-11-30, operator): one card per platform, proxies assigned in the account's row, proxy test and credential replace, cooldown release, and proxy failures no longer cool accounts down. Built on `feat/accounts-full-management` (spec `docs/history/superpowers/specs/2026-11-30-accounts-page-full-management-design.md`).
 - Instagram signed-in fallback for withheld posts (added 2026-11-30, operator, next after the Accounts page): a post Instagram serves signed out without its data (`request_incomplete`, seen on `p/DgW1GdvAacg`) retries with a leased account. Needs working proxies first: on 2026-11-30 every stage1 proxy is a DataImpulse port and the Instagram one answered 407.
 - Rotation of `THOTH_ACCOUNT_VAULT_KEY`.
 - Creator Studio: the next legacy mode and the three deferred F3 minors.

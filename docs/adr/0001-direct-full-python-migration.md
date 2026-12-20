@@ -4,7 +4,7 @@
 
 **Amended 2026-09-27 (operator decision):** no live test runs until every stage is ported. The per-stage live smoke moves into the final acceptance, and the offline suite refuses non-loopback connections outside tests marked `live`.
 
-Until now the [Python Scout migration](../python-scout-migration-roadmap.md) moved one capability
+Until now the [Python Scout migration](../history/python-scout-migration-roadmap.md) moved one capability
 at a time through its own operational gates: activation parity, controlled fallback, an
 accelerated acceptance window with in-window parity samples, restart recovery, a rollback drill,
 and a human cutover decision. The TypeScript Scout runtime is no longer used for daily work, so

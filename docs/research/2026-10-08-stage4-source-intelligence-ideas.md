@@ -4,7 +4,7 @@
 - Status: ideas only, recorded at the operator's request before any specification. Nothing
   here is approved design. The operator directs each flow part before a spec is written.
 - Scope: the behavior Scout runs in `scout/pipeline/trace_source.ts` and its support modules,
-  which Stage 4 of `docs/python-scout-migration-roadmap.md` moves into Python.
+  which Stage 4 of `docs/history/python-scout-migration-roadmap.md` moves into Python.
 
 ## Current flow in Scout
 
@@ -100,7 +100,7 @@ TikWM, the CDP browser, ffmpeg (frames), and multi-platform search (`topic_to_ur
   can replace S4a.
 - Source accounts can serve any lookup that needs a session.
 - `agno>=3,<4` is already the selected agent SDK for a source investigator
-  (`docs/decisions/2026-08-28-source-investigator-sdk.md`), behind a framework-neutral
+  (`docs/history/2026-08-28-source-investigator-sdk.md`), behind a framework-neutral
   `SourceInvestigator` protocol.
 
 ## Open questions for the operator

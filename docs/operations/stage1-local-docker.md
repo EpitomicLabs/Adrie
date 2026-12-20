@@ -221,7 +221,7 @@ the recovery mechanism.
 ## Accelerated acceptance target
 
 A new dataset is evaluated against the accelerated acceptance policy in
-`docs/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`:
+`docs/history/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`:
 
 - at least 24 hours between the first and last valid completed run;
 - at least 12 valid completed runs.

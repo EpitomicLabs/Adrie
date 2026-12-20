@@ -19,9 +19,10 @@
 - [Blueprint](../BLUEPRINT.md) describes the architecture and subsystem status.
 - [Roadmap](ROADMAP.md) records priorities and dated milestones. Check the
   [changelog](../CHANGELOG.md) for work completed since each milestone.
-- [Architecture decisions](adr/) and [earlier decisions](decisions/) explain major trade-offs.
-- [Design files](../design/README.md), [specifications](superpowers/specs/), and
-  [implementation plans](superpowers/plans/) record how features evolved.
+- [Architecture decisions](adr) explain major trade-offs.
+- [Design files](../design/README.md) and the [active specifications](superpowers/specs) cover work in progress.
+- [History](history/) keeps finished specifications and plans, session notes and the migration roadmap.
+  A spec or plan moves there in the pull request that completes it.
 
 ## Names in the repository
 

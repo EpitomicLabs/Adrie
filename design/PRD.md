@@ -13,11 +13,11 @@ This PRD is a design brief, not authorization to implement product code, promote
 ## Source hierarchy
 
 1. `AGENTS.md` and `.superpowers/sdd/2026-09-25-creator-studio-f3-first-mode-migration/progress.md` for repository boundaries and current delivery evidence.
-2. `docs/superpowers/specs/2026-09-24-creator-studio-f3-ux-first-migration-design.md` for the F3 product behavior and non-goals.
-3. `docs/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md` for proposed visual, interaction, and accessibility details.
-4. `docs/superpowers/specs/2026-09-24-creator-studio-responsive-review-design.md` for responsive capabilities; `docs/superpowers/specs/2026-09-11-ui-first-creator-studio-design.md` for the parent Studio model.
-5. `docs/superpowers/plans/2026-09-24-creator-studio-f3-workspace-ux.md` and `docs/superpowers/plans/2026-09-25-creator-studio-f3-first-mode-migration.md` for delivery seams, not additional product scope.
-6. `docs/superpowers/specs/2026-09-24-creator-studio-f3-selected-direction.png` for hierarchy and tone. Its sample media, avatar, brand decoration, Add Scene, and Preview changes controls are illustrative, not requirements.
+2. `docs/history/superpowers/specs/2026-09-24-creator-studio-f3-ux-first-migration-design.md` for the F3 product behavior and non-goals.
+3. `docs/history/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md` for proposed visual, interaction, and accessibility details.
+4. `docs/history/superpowers/specs/2026-09-24-creator-studio-responsive-review-design.md` for responsive capabilities; `docs/history/superpowers/specs/2026-09-11-ui-first-creator-studio-design.md` for the parent Studio model.
+5. `docs/history/superpowers/plans/2026-09-24-creator-studio-f3-workspace-ux.md` and `docs/history/superpowers/plans/2026-09-25-creator-studio-f3-first-mode-migration.md` for delivery seams, not additional product scope.
+6. `docs/history/superpowers/specs/2026-09-24-creator-studio-f3-selected-direction.png` for hierarchy and tone. Its sample media, avatar, brand decoration, Add Scene, and Preview changes controls are illustrative, not requirements.
 
 If the prototype, a plan, and a product specification disagree, preserve the behavior contract and flag the discrepancy for operator review. Do not invent an operation to make a mockup look complete.
 

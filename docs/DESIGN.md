@@ -22,7 +22,7 @@ This is the single design reference for the dashboard. The `.pen` designs are ma
 - the current dashboard code (`dashboard/src`) and API (`control-plane/src/adrie_control_plane/api`);
 - `docs/ROADMAP.md`;
 - the UI audit of 2026-10-18;
-- [the original design file](../design/thoth-dashboard.pen) and [later studies](../design/README.md);
+- [the original design file](https://github.com/EpitomicLabs/Adrie/blob/62e41d53/design/thoth-dashboard.pen) and [later studies](../design/README.md);
 - Temporal Python SDK docs read through Context7: activity heartbeat details and `describe().pending_activities`, `workflow.set_current_details`.
 
 ---
@@ -277,7 +277,7 @@ This is for the implementation spec, not the design file.
    - The workflow builds the list at start from the intent and flags, and updates each stage's `status`, `started_at`, `finished_at` and `current_step`.
    - This replaces the single hard-coded `source` stage.
    - It is a workflow-code change, so it goes behind a `workflow.patched` gate like `produce-video-chain`.
-2. **Steps from inside activities.** *Amended 2026-10-25: steps are written by activities to Postgres (`workflow_steps`), not sent as heartbeats, because Temporal throttles heartbeats 30-60 s. See `docs/superpowers/specs/2026-10-25-run-progress-contract-design.md` §3. The heartbeat text below is superseded.*
+2. **Steps from inside activities.** *Amended 2026-10-25: steps are written by activities to Postgres (`workflow_steps`), not sent as heartbeats, because Temporal throttles heartbeats 30-60 s. See `docs/history/superpowers/specs/2026-10-25-run-progress-contract-design.md` §3. The heartbeat text below is superseded.*
    - Activities call `activity.heartbeat({"stage", "step", "done", "total", "wait_until"})` at each step.
    - The gateway reads the latest one through `handle.describe()`, from `raw_description.pending_activities[].heartbeat_details`, and merges it into the snapshot as the running stage's `current_step`.
    - No workflow-history writes happen per step, and steps are lost harmlessly on retry.
@@ -389,7 +389,7 @@ email verification. Development password sign-in skips that step.
 
 - **Backup:** the current file is backed up byte-for-byte at `D:/thoth-tmp/bu/design/thoth-dashboard-backup-2026-10-24.pen` (sha256 `eca501d5…`).
 - **New file:** the redesign is made in a **new** file, `design/thoth-dashboard-v2.pen`. The old file stays untouched as the reference.
-- **Order:** tokens, then components, then screens, then states, then narrow variants. See `docs/design/pen-dev-prompts.md`.
+- **Order:** tokens, then components, then screens, then states, then narrow variants. See `docs/history/pen-dev-prompts.md`.
 - **Exports:** PNGs of each finished screen go to `design/exports/v2/`.
 
 ## 12. Language, theme, notifications (operator rulings 2026-10-25)
@@ -430,7 +430,7 @@ The New run dialog shows a cost hint only after metering prices are set. Prices 
 Approved by the operator on 2026-10-25 (research: `docs/research/2026-10-25-studio-design-research.md`).
 
 Studio turns a Content Set, or later an auto-draft, into a video.
-- **What it keeps from Creator Studio F3** (`docs/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md`):
+- **What it keeps from Creator Studio F3** (`docs/history/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md`):
   - one preview;
   - honest revision-bound operations;
   - the save-state vocabulary;

@@ -4,7 +4,7 @@ Date: 2026-10-25. Author: Claude (the operator asked for this research to be don
 
 **Inputs:**
 - `docs/DESIGN.md`;
-- the Creator Studio F3 specs (`docs/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md` and its parents);
+- the Creator Studio F3 specs (`docs/history/superpowers/specs/2026-09-25-creator-studio-f3-full-ui-ux-design.md` and its parents);
 - `design/PRD.md` and `design/DESIGN.md`;
 - the 5c-1 and 5c-2 specs;
 - the workflow-to-Studio spec;
