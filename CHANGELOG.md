@@ -14,6 +14,9 @@ All notable changes to this project will be documented in this changelog.
   - The throwaway environment now has a random account vault key, so the source-account routes are scanned instead of answering 503.
   - The ZAP reports go to the job log as well as the summary, because the console lists only five URLs per alert.
   - The DAST run on master `f80f48e6` passed: 0 failures, warnings only. The PR #193 failure came from master images with the renamed Compose files and cleared once master published the new code.
+  - With source accounts scanned, the 5xx answers on the PR dropped from 24 to 3:
+    - `POST /api/v1/projects` answered 503 for a name holding a NUL. The name passed validation, PostgreSQL refused it, and the store reported a database failure. Project names now refuse control characters with 422, as the asset library already strips them. A new Postgres test pins the cause.
+    - Starting or listing style harness runs answers `style_harness_unavailable` (503) because the DAST stack runs no style sandbox. That is the intended answer and stays.
 - Checks:
   - Both images were built locally and scanned with the CI's Trivy 0.76.2 (HIGH and CRITICAL, fixed only): 0 findings in each.
   - The rebuilt Caddy served the dashboard and the preview frame (200) with its security headers, answered 404 for a missing asset, logged no errors, and runs with every capability dropped.
@@ -23,7 +26,7 @@ All notable changes to this project will be documented in this changelog.
 **Next steps**
 
 - Operator gates: push and PR, merge, then deploy the new web and renderer images to the local stack and the VPS. Each needs its own approval. The VPS builds web on the host, so its build picks up the new Caddy stage.
-- After the merge: run the image scan and DAST on master, and read the full list of 5xx URLs from the DAST log.
+- After the merge: run the image scan and DAST on master.
 - Watch for a Caddy release newer than 2.11.9, then drop the source build.
 
 ## 2026-12-21 - Name the settings ADRIE_
