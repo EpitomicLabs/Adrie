@@ -62,7 +62,7 @@ Sources: [OpenRouter: What is Jev](https://openrouter.ai/blog/insights/what-is-j
 
 ## Agno
 
-- Already selected: `docs/decisions/2026-08-28-source-investigator-sdk.md` (accepted
+- Already selected: `docs/history/2026-08-28-source-investigator-sdk.md` (accepted
   2026-08-30) chose Agno over PydanticAI after a six-case spike, both passing. `agno>=3,<4` is
   a production dependency, locked at 3.0.1, behind the framework-neutral `SourceInvestigator`
   protocol. Nothing in production imports it yet.

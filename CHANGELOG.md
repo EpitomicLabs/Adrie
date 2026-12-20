@@ -2,9 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-20 - Tidy the repository
+
+- Design `docs/superpowers/specs/2026-12-20-repo-tidy-design.md`. Finished specs and plans (181 files) moved from `docs/superpowers/` to `docs/history/superpowers/`, with the session recap, the early decision note, the Scout migration roadmap and the pen.dev prompts. Only active work stays in `docs/superpowers/`; a spec or plan moves to history in the pull request that completes it.
+- Removed from the tree (git history keeps them): a `.superpowers` ledger committed by mistake, and the CLIPPER and Thoth design files (`clipper-reui`, `clipper-review-desk`, `thoth-dashboard` and its v2, about 18 MB). Links to them point at commit 62e41d53.
+- `skills-lock.json` belongs to the local `.agents/skills` install: untracked and ignored. After a pull, restore a local copy with `git show 62e41d53:skills-lock.json > skills-lock.json`.
+- Every link to a moved file was rewritten, this changelog included; a check over every Markdown link finds no new broken link.
+- Next steps: push and a pull request need the operator's approval.
+
 ## 2026-12-20 - Move the control plane to control-plane/ as adrie_control_plane
 
-- First step of the Adrie internal rename (design `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, plan `docs/superpowers/plans/2026-12-20-adrie-rename-pr1-folder-package.md`). The Python tree moved from `python/` to `control-plane/` with `git mv`, the package from `thoth_control_plane` to `adrie_control_plane`, and the distribution to `adrie-control-plane`.
+- First step of the Adrie internal rename (design `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, plan `docs/history/superpowers/plans/2026-12-20-adrie-rename-pr1-folder-package.md`). The Python tree moved from `python/` to `control-plane/` with `git mv`, the package from `thoth_control_plane` to `adrie_control_plane`, and the distribution to `adrie-control-plane`.
 - The CLI is `adrie-control`; `thoth-control` runs the same app until the old names are retired. Docs, scripts, workflows and the Workshop's price hint use the new name. `docs/python-control-plane.md` is now `docs/control-plane.md`.
 - Paths updated in the Makefile, Dockerfile, Compose (the api command names the module), the CI, DAST and yt-dlp workflows, Dependabot, the dev and deploy scripts, the dashboard's OpenAPI generation, the renderer and composition tests. `uv.lock` was regenerated with uv 0.13.13; only the project's own entry changed.
 - A new test fails while `python/` paths or `thoth_control_plane` appear outside history. Unchanged on purpose: container paths under `/opt/thoth` and `/var/lib/thoth`, every `THOTH_*` name, queues, headers, cookies, storage keys and data names.
@@ -161,7 +169,7 @@ All notable changes to this project will be documented in this changelog.
 ## 2026-12-15 - Plan the dashboard visual parity restyle
 
 - Wrote the design and the implementation plan for restyling the dashboard with the block replicas of the Visual Parity repository. The operator chose to work on `design/dashboard-ui-v2`, so its behaviour fixes carry over. No product code changed.
-- Proposed one neutral dark theme with the copper accent, `app-shell-1` as the shell, Inter for text, and the removal of Cult UI and `motion`. Merged token values and contrast are in `docs/superpowers/specs/2026-12-15-dashboard-visual-parity-design.md`.
+- Proposed one neutral dark theme with the copper accent, `app-shell-1` as the shell, Inter for text, and the removal of Cult UI and `motion`. Merged token values and contrast are in `docs/history/superpowers/specs/2026-12-15-dashboard-visual-parity-design.md`.
 - Checked the branch with its uncommitted audit fixes in place: 2,183 dashboard tests passed, oxlint reported 0 errors and 93 warnings, and `tsc -b` and the app build passed. The preview frame build and the Python suite were not run. The e2e MCP server did not connect.
 - Next steps: the operator answers the four decisions in the design and approves the plan, then Stage 2 (theme, primitives, shell and run detail). Push, merge, deploy and live checks keep their separate gates.
 
@@ -617,7 +625,7 @@ All notable changes to this project will be documented in this changelog.
 
 **Why:** live run `wf_3e39eeda558fe2f1a2c64697` on `https://www.instagram.com/p/DgZcJZFgVBP/` (stage1 on 662cf633) resolved the credit `@dubbers17` on `tiktok` and listed the account, but the main stayed `@trendingbuzz.id`'s repost. Milestone uploads sharing `followers`/`akun` with the repost caption filled finalists 2-4 ahead of the 96.4M-play original; the repost's pasted comment and news card held 97% of the ORB corners on slide 1; and the attributed trace judged `@dubbers17`'s person clips against the event's words (4 of 5 `object_absent`) after `_off_story` dropped 19 of 24 uploads.
 
-**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, PR #156; spec `docs/superpowers/specs/2026-12-06-overlaid-repost-and-viral-finalist-design.md`):
+**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, PR #156; spec `docs/history/superpowers/specs/2026-12-06-overlaid-repost-and-viral-finalist-design.md`):
 - Attribution ignores social-metric words (`followers`, `akun`, `juta`, ...) when ranking by topic. An upload that strictly outplays every one ahead of it joins right after the closest upload and the two best on topic, inside the 4 finalists; uniform plays keep the old order.
 - `OrbMatcher.prepare_masked` leaves each OCR box, padded 3% and clamped to the frame, out of ORB. Attribution, footage and assembly try it only after the unmasked match misses, on repost videos whose first 15 s carry text, and accept only a 1 fps `is_copy` alignment against the candidate's first 60 s (a static wall filmed twice scores peaks under 3 and is rejected). Matchers without masking keep the old path.
 - The attributed trace judges with `a person on camera` when the card names people, screens the account's uploads before the post first, most played first, and lists up to 2 of them off the story as probes: a probe stands in for the main or is rejected `story`, never B-roll, so it never takes a slot of its query.
@@ -640,7 +648,7 @@ All notable changes to this project will be documented in this changelog.
 
 **Why:** live run `wf_37cd71b883baf10be668af88` on `https://www.instagram.com/p/DgZcJZFgVBP/` read the credit `Sumber:TikTok/dubbers17` across slides and kept 6 photo slides, but the main stayed `@trendingbuzz.id`'s framed repost. Attribution tried only the 3 newest of 14 plausible `@dubbers17` uploads. Footage rejected her own video as off the story because the card's `people[0].accounts` were ignored, and never listed the credited account. A clean original that talks to camera, or copies a later carousel video, could not stand in. Assembly never had the footage clip files in its scratch, so the stand-in check could not run on stage1.
 
-**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, PR #156; spec `docs/superpowers/specs/2026-12-06-repost-original-recovery-design.md`):
+**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, PR #156; spec `docs/history/superpowers/specs/2026-12-06-repost-original-recovery-design.md`):
 - Attribution tries 4 finalists (still 2 batches at concurrency 2). The upload closest before the repost stays first; the rest are ordered by how many distinctive words of the caption, cover headline and OCR lines their caption and hashtags share, then plays, then time. A credit decided by the model records `credit platform <platform>` as decision evidence. No schema change.
 - Footage, on a repost whose original was not found: the card never lists the reposter (also with `?`) as an account and lists the credited account under the subject. A clip saying one of the subject's accounts whole counts as naming the subject (accounts of 3+ characters; the reposter never counts). The credited account is listed (YouTube falls back to a search) as `trace` clips with names stripped from the vision prompt; its own-account clips are judged as person clips.
 - Footage keeps a shown clean original that copies the main or a later video of the repost as `same_event`, also on a commentary card and when it talks to camera. Commentary cards still send no reference frame (`wf_0c1e0f15`), other B-roll stays `related` (`wf_3bde7dc3`), other talking heads are still rejected as commentary, and a non-original copy of a later video stays B-roll.
@@ -664,7 +672,7 @@ All notable changes to this project will be documented in this changelog.
 
 **Why:** run `wf_96d9bee933b81ad156390452` on `https://www.instagram.com/p/DgZcJZFgVBP/` (9 slides from `@trendingbuzz.id`: 3 videos, 6 photos) kept the reposter's video. The credit `Sumber:TikTok/dubbers17` sits on photo slides 2-9, but attribution read OCR only from the first video's opening seconds. It also called slide 1 (a TikTok clip in a news frame, `subject_media=text`, no creator on screen) an original reaction before reading any credit. The photo slides never reached OCR, Studio or the script, and footage ended `none` once both later video slides were rejected for subtitles.
 
-**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, spec `docs/superpowers/specs/2026-12-01-mixed-carousel-ocr-and-credit-attribution-design.md`):
+**What changed** (branch `feat/mixed-carousel-ocr-and-credit-attribution`, spec `docs/history/superpowers/specs/2026-12-01-mixed-carousel-ocr-and-credit-attribution-design.md`):
 - One set of named-credit rules in `attribution/credit.py`, shared with `footage/reposts.py`. It reads platform words as OCR misreads them (`TaTok`, `TakTok`, `TiTok` count as TikTok).
 - Attribution OCR-reads every photo slide and the opening seconds of every other video slide. Those video frames also join the frames matched against candidates, so a match on slide 2+ can replace the main.
 - The reaction shortcut to `original` is skipped when a frame or slide credits another `@handle`-shaped account (`Sumber:TikTok/dubbers17`), or when a text/image subject shows no creator. A plain channel name ("Sumber: Kompas TV") does not count. A credit only in the caption (`cr: @akun`) does not skip the judge when the creator is on screen (operator, 2026-12-01).
@@ -724,7 +732,7 @@ All notable changes to this project will be documented in this changelog.
 
 **Why:** run `wf_4f7fd49fe98d28fc4ab57a8e` failed with `request_incomplete` on an Instagram post. Probes the same day showed the post is age-gated: signed out, the page names the post but withholds it (`xig_polaris_media` with `if_not_gated_logged_out: null` and a `gating_ruling`), so the `fallback` mode never tried an account. operator-1's session had also died: Instagram answered `302 -> /` with a new `sessionid`, in a loop, which read as `request_blocked`. After the operator signed in again through a throwaway remote-browser spike, a signed-in GET returned the post in `xdt_api__v1__media__shortcode__web_info.items[]`, the item shape the parser already reads.
 
-**What changed** (branch `feat/instagram-gated-fallback`, spec `docs/superpowers/specs/2026-11-30-instagram-gated-post-fallback-design.md`):
+**What changed** (branch `feat/instagram-gated-fallback`, spec `docs/history/superpowers/specs/2026-11-30-instagram-gated-post-fallback-design.md`):
 - New acquisition reason and failure code `content_gated` (not retryable), with a `source.content_gated` warning step ("The post is hidden from signed-out visitors" / "Postingan disembunyikan dari pengunjung yang belum masuk").
 - The Instagram parser also reads the signed-in post node; the signed-out node keeps priority. Signed-in pages carry no comments for these posts.
 - `fallback` leases an account for `content_gated`. A post still gated while signed in fails with `content_gated` and leaves the account `healthy` (no cooldown).
@@ -748,7 +756,7 @@ All notable changes to this project will be documented in this changelog.
 
 **Why** (operator, 2026-11-30): the Accounts page was hard to understand and to manage, "how to manage accounts per platform, how to assign or unassign a proxy, how to delete or add", and the operator wants to manage everything from the dashboard. The same day a probe found the Instagram account's DataImpulse proxy answering `407`, which acquisition reported as `request_blocked`, so a proxy fault was cooling accounts down.
 
-**What changed** (branch `feat/accounts-full-management`, spec `docs/superpowers/specs/2026-11-30-accounts-page-full-management-design.md`):
+**What changed** (branch `feat/accounts-full-management`, spec `docs/history/superpowers/specs/2026-11-30-accounts-page-full-management-design.md`):
 - One card per platform: plain-language access settings ("Use an account: never / when signed out fails / always"; engine and budget behind "More settings"), its accounts, and "+ Add [platform] account".
 - Each account row assigns or unassigns its proxy in place (native select, with "+ Import proxies"), shows why it cools down and since when, and offers Release cooldown. A release after a platform block or challenge asks first. The ⋯ menu holds re-import, edit, enable/disable and delete with a confirmation.
 - The proxy pool moves onto the same page with its last test, Test, Test all, Replace credentials and Delete. `/accounts/proxies` redirects there, and a banner appears when a proxy fails.
@@ -1524,7 +1532,7 @@ The operator found our narration flat next to the reference videos. Measured rea
 
 A paid listening spike (401 input characters) settled the choice: Eleven v4 with inline audio tags ("lebih enak versi 4"). Every style gets stressed delivery as the default.
 
-**What changed** (spec `docs/superpowers/specs/2026-11-24-stressed-narration-delivery-design.md`, plan `docs/superpowers/plans/2026-11-24-stressed-narration-delivery.md`):
+**What changed** (spec `docs/history/superpowers/specs/2026-11-24-stressed-narration-delivery-design.md`, plan `docs/history/superpowers/plans/2026-11-24-stressed-narration-delivery.md`):
 - **Audio tags in the script.** The script writer may put English ElevenLabs tags such as `[curious]` inside a beat's text, before the words they stress.
   - Each style's `DeliveryRules` sets the allowed tags, a per-beat cap, a guide and the voice stability:
     - Style A: expressive, stability 0.45, up to 3 tags;
@@ -1598,7 +1606,7 @@ The operator reported that Studio playback stuttered on draft edoc_afd07b23, alt
 
 **Cause.** Every source is stored as downloaded, with long keyframe gaps: the main at 8.3 s, and footage at 4.2 s (60 fps), 7.0 s (HEVC) and 10.4 s. At about 2 s per cut, 23 of 32 cuts had to decode more than 1 s before their first frame, and up to 7.7 s. The Player premounted only 1 s ahead, so it paused to buffer.
 
-**Fix** (spec `docs/superpowers/specs/2026-11-18-preview-proxies-design.md`; commits a800a6af, ff2399e9, 3a3d1620):
+**Fix** (spec `docs/history/superpowers/specs/2026-11-18-preview-proxies-design.md`; commits a800a6af, ff2399e9, 3a3d1620):
 - **The proxy.** A video asset gets a preview proxy: H.264, 30 fps, a keyframe every second, the long side at most 960 px, AAC audio, faststart.
 - **When and where.** The API builds it in the background, one at a time, when a video's preview capability is issued and no proxy is kept yet. It is kept at `previews/<project>/<asset>.v1.mp4`. This is the glance's pattern, and it is billed to nobody.
 - **How it is served.**
@@ -1671,8 +1679,8 @@ Open items carried forward: the footage downloader's JS runtime and yt-dlp-ejs, 
 
 On draft `edoc_3ee4719b`, the Denny Sumargo podcast sections were admitted but never shown. Style A had one footage beat, 6.5 s long, filled in material order, and only 2 of 5 clips fit. The operator asked that Style B's placement become the default ("tapi bukan berarti akan menjadi hardcode"). They also asked why the timeline cannot stack clips the way CapCut does ("ya itu yang ku maksud"). The same draft in Style B showed 7 `clip_overlap` warnings.
 
-- **Spec:** `docs/superpowers/specs/2026-11-17-planner-default-design.md`.
-- **Plan:** `docs/superpowers/plans/2026-11-17-planner-default.md` (Tasks 1-4), executed natively.
+- **Spec:** `docs/history/superpowers/specs/2026-11-17-planner-default-design.md`.
+- **Plan:** `docs/history/superpowers/plans/2026-11-17-planner-default.md` (Tasks 1-4), executed natively.
 - **Brainstorm record:** items 80-85.
 
 **What the 7 warnings were.**
@@ -1794,7 +1802,7 @@ On run `wf_c7efa4c2` the operator found footage "di kejadian yang sama dengan ma
   - the run stops only when the face is doubtful ("tertahan hanya kalau ragu");
   - one clip per run may discuss the subject without showing them ("boleh 1 klip per run").
 - The operator confirmed that fewer clips are fine if they fit the story ("jika sedikit tapi berkorelasi tepat dengan cerita tidak masalah").
-- Plan: `docs/superpowers/plans/2026-11-16-footage-related-events.md` (Tasks 1-10), executed natively. The brainstorm record is items 66-77.
+- Plan: `docs/history/superpowers/plans/2026-11-16-footage-related-events.md` (Tasks 1-10), executed natively. The brainstorm record is items 66-77.
 
 **Face spikes** (no paid call, public clips, no change on stage1).
 - **SFace** overlapped: the same person and different people both scored 0.33-0.53.
@@ -1927,7 +1935,7 @@ Carried forward:
 
 The operator looked at draft `edoc_6979cd46` (run `wf_c345c5a04ebd9290781b2fdf`, Mutant at USS). They found two problems: "masih menampilkan footage footage yang dari main", and "tidak ada pembahasan di podcast nya denny sumargo". They also asked for narration that draws on what the podcast says ("narasi nya jadi luas dan tidak terfokus ke main saja").
 
-The design revision is spec section 9 plus 9.9, approved 2026-11-16 ("ya sesuai"). Plan: `docs/superpowers/plans/2026-11-16-footage-revision.md`, executed natively. The brainstorm record is items 59-65.
+The design revision is spec section 9 plus 9.9, approved 2026-11-16 ("ya sesuai"). Plan: `docs/history/superpowers/plans/2026-11-16-footage-revision.md`, executed natively. The brainstorm record is items 59-65.
 
 **What the look showed.**
 - **The 3 TikTok news recaps** (`@jawaposofficial`, `@koranjakarta`, `@bontangpost.id`) were one second-phone recording of the incident, copied 3 times with their own watermark, captions or header bar. dHash missed the copies.
@@ -2021,7 +2029,7 @@ Carried forward:
 
 The reference-faithful editing track, step 3. The operator's case is draft `edoc_c570bd32`, on Mutant wanting to be invited to Denny Sumargo's podcast. It "harusnya bisa menambahkan beberapa potongan footage youtube dari channel denny sumargo … karena satu context". A person knows such a video exists from following social media every day; Thoth runs once, so it has to find it from the main post's own context (operator, 2026-11-15).
 
-Design: `docs/superpowers/specs/2026-11-15-footage-library-design.md`, approved 2026-11-15 ("ya sesuai dan setuju"). Plan: `docs/superpowers/plans/2026-11-15-footage-library.md`, executed natively. The brainstorm record is items 46-56.
+Design: `docs/history/superpowers/specs/2026-11-15-footage-library-design.md`, approved 2026-11-15 ("ya sesuai dan setuju"). Plan: `docs/history/superpowers/plans/2026-11-15-footage-library.md`, executed natively. The brainstorm record is items 46-56.
 
 **Why the old stage missed it.** On run `wf_4c7961fc`, 70 candidates were checked and 0 kept:
 - **Object queries.** The queries named objects ("sneakers", "pedang excalibur urban sneaker society"), never "Mutant" or "Saiful".
@@ -2146,7 +2154,7 @@ Ruled out of the pass, with its cost: a hard deadline before the checks phase st
 
 ## 2026-11-13 - Planner stage 1: Style B cut per phrase, picture chosen by content
 
-The reference-faithful editing track, step 2. Style B drafts sat on the main video for about 79% of their length, cut on sentence ends, and pushed in on every shot; the WinNews references cut on every phrase, show what each phrase says, keep the camera still and credit each clip. The operator accepted the rule-based rhythm and asked that each phrase's picture be chosen by content and checked against the picture itself ("gunakan opsi 2 yaitu mencocokan isi per frasa"; "kita juga perlu melihat gambar"). Design: `docs/superpowers/specs/2026-11-13-planner-stage-1-design.md`; plan: `docs/superpowers/plans/2026-11-13-planner-stage-1.md`; brainstorm record items 24-41.
+The reference-faithful editing track, step 2. Style B drafts sat on the main video for about 79% of their length, cut on sentence ends, and pushed in on every shot; the WinNews references cut on every phrase, show what each phrase says, keep the camera still and credit each clip. The operator accepted the rule-based rhythm and asked that each phrase's picture be chosen by content and checked against the picture itself ("gunakan opsi 2 yaitu mencocokan isi per frasa"; "kita juga perlu melihat gambar"). Design: `docs/history/superpowers/specs/2026-11-13-planner-stage-1-design.md`; plan: `docs/history/superpowers/plans/2026-11-13-planner-stage-1.md`; brainstorm record items 24-41.
 
 **The trial that shaped it** (throwaway scripts outside the repo, USD 0.0911 in paid calls):
 - **Price buys nothing here.**
@@ -2457,8 +2465,8 @@ The beats now sit 0.5 dB apart, with true peaks at −1.7 dB. The voice and narr
 ## 2026-11-10 - Style templates: Style A and Style B as data
 
 Branch `feat/style-templates`, stacked on `feat/studio-effects-layer` (PR #127, not yet merged).
-- **Spec:** `docs/superpowers/specs/2026-11-10-style-templates-design.md`, approved by the operator on 2026-11-10.
-- **Plan:** `docs/superpowers/plans/2026-11-10-style-templates.md`.
+- **Spec:** `docs/history/superpowers/specs/2026-11-10-style-templates-design.md`, approved by the operator on 2026-11-10.
+- **Plan:** `docs/history/superpowers/plans/2026-11-10-style-templates.md`.
 - **Execution:** done natively, then one fresh review of the whole branch and one fix pass.
 
 **What changed.** A style is now data, not code. A style template holds:
@@ -2719,8 +2727,8 @@ After that come the style editor, Style B's material flow (a news photo of each 
 ## 2026-11-10 - Studio effects layer
 
 Branch `feat/studio-effects-layer` from master `4971b458` (PR #126 merged; PR #125 merged as `ff4d1004` before it).
-- **Spec:** `docs/superpowers/specs/2026-11-09-studio-effects-layer-design.md`, approved by the operator on 2026-11-09.
-- **Plan:** `docs/superpowers/plans/2026-11-09-studio-effects-layer.md`.
+- **Spec:** `docs/history/superpowers/specs/2026-11-09-studio-effects-layer-design.md`, approved by the operator on 2026-11-09.
+- **Plan:** `docs/history/superpowers/plans/2026-11-09-studio-effects-layer.md`.
 - **Execution:** done natively, task by task, then one fresh review of the whole branch and one fix pass.
 
 **What changed.** The edit document and Studio gain the effects that Style A (IsseiNugroho) and Style B (WinNews) need:
@@ -2825,8 +2833,8 @@ After that comes the planner slice of roadmap item 6.
 ## 2026-11-09 - Studio full-width timeline
 
 Branch `feat/studio-full-timeline` from `2b6cbdbf` (the Tier 3b head, because PR #125 is still open), PR #126, stacked on #125.
-- **Spec:** `docs/superpowers/specs/2026-11-09-studio-full-width-timeline-design.md`, approved by the operator on a clickable mock-up.
-- **Plan:** `docs/superpowers/plans/2026-11-09-studio-full-width-timeline.md`.
+- **Spec:** `docs/history/superpowers/specs/2026-11-09-studio-full-width-timeline-design.md`, approved by the operator on a clickable mock-up.
+- **Plan:** `docs/history/superpowers/plans/2026-11-09-studio-full-width-timeline.md`.
 - **Execution:** done natively, with one fresh review of the whole branch at the end.
 
 **What changed.** At 1024 px and wider, the Timeline mode of the Edit job:
@@ -2884,7 +2892,7 @@ Text can no longer be selected anywhere in the Studio editor, except in inputs, 
 ## 2026-11-09 - Studio Timeline Tier 3b: filmstrips, waveforms, the volume line
 
 Branch `feat/studio-timeline-tier3b` from master `d3c89bbb`, PR #125.
-- **Plan:** `docs/superpowers/plans/2026-11-09-studio-timeline-tier3b.md`, from spec section 7.
+- **Plan:** `docs/history/superpowers/plans/2026-11-09-studio-timeline-tier3b.md`, from spec section 7.
 - **Execution:** done natively, with one fresh review of the whole branch at the end.
 
 **Merge and deploy records carried here.**
@@ -3004,7 +3012,7 @@ Branch `feat/studio-timeline-tier3b` from master `d3c89bbb`, PR #125.
 ## 2026-11-09 - Studio Timeline Tier 3a: speed, slip, roll, markers, phones
 
 Branch `feat/studio-timeline-tier3a` from master `1754d852`, PR #124.
-- **Plan:** `docs/superpowers/plans/2026-11-09-studio-timeline-tier3a.md`, from spec section 7.
+- **Plan:** `docs/history/superpowers/plans/2026-11-09-studio-timeline-tier3a.md`, from spec section 7.
 - **Execution:** done natively, with one fresh review of the whole branch at the end.
 
 **Merge record carried here.**
@@ -3136,7 +3144,7 @@ No workflow was running at the time. `make deploy` exited 0, and web answered 20
 ## 2026-11-09 - Studio Timeline Tier 2: comfort (select many, copy and paste, text paste, fades, assets, J/K/L)
 
 Branch `feat/studio-timeline-tier2` from master `ccddab63`, PR #123. Plan
-`docs/superpowers/plans/2026-11-08-studio-timeline-tier2.md`, spec section 6. Executed natively,
+`docs/history/superpowers/plans/2026-11-08-studio-timeline-tier2.md`, spec section 6. Executed natively,
 with one fresh review of the whole branch at the end.
 
 **Merge record carried here.** PR #122 (Studio Timeline Tier 1) was merged as `ccddab63` on
@@ -3276,13 +3284,13 @@ Branch `feat/studio-timeline-track` from master `5b20306e`, not pushed.
 - **Read-only look:** 1440, 1024 and 430 on the narrated draft `edoc_b410cf36…`.
 - **Benchmarks:** Clipchamp, Descript, Remotion Editor Starter, DaVinci Resolve, Premiere and CapCut.
 - **Report:** `docs/research/2026-11-08-studio-timeline-editor-research.md`.
-- **Spec:** `docs/superpowers/specs/2026-11-08-studio-timeline-track-design.md`, in three tiers. Operator decisions:
+- **Spec:** `docs/history/superpowers/specs/2026-11-08-studio-timeline-track-design.md`, in three tiers. Operator decisions:
   - the order is Tier 1, then 2, then 3;
   - right click in Story mode too;
   - re-voice in no menu;
   - clips and media never go through the system clipboard; text may, to a place the person picks (Tier 2);
   - ripple delete and close gap move every track, like Premiere's sync lock.
-- **Plan:** `docs/superpowers/plans/2026-11-08-studio-timeline-tier1.md`, run inline. The ledger is `.superpowers/sdd/2026-11-08-studio-timeline-tier1/progress.md`.
+- **Plan:** `docs/history/superpowers/plans/2026-11-08-studio-timeline-tier1.md`, run inline. The ledger is `.superpowers/sdd/2026-11-08-studio-timeline-tier1/progress.md`.
 
 **Built, test-first (Tier 1).**
 - **One right-click menu** for Story and Timeline (`components/ContextMenu.tsx`):
@@ -3706,7 +3714,7 @@ Branch `feat/tiktok-click-captcha`, Phase B of the executor prompt, on the opera
 (2026-11-06) from one public real sample — no stage1 sample has arrived yet. Basis:
 `D:/thoth-tmp/research/click-captcha/RESEARCH.md` (recorded 2026 modal, real challenge
 image, free local spike). Spec section "Phase B (built)" in
-`docs/superpowers/specs/2026-11-06-tiktok-click-captcha-design.md`. Commercial solving
+`docs/history/superpowers/specs/2026-11-06-tiktok-click-captcha-design.md`. Commercial solving
 services stay banned; the paid vision model is a fallback only and **no real vision call
 was made in this phase** (built and tested with fakes).
 
@@ -3833,7 +3841,7 @@ keyword-table miss (e.g. Indonesian wording like "bentuknya sama" against the ta
 out. The keyword table stays untouched and the samples will settle it.
 
 **Research from primary sources** (spec
-`docs/superpowers/specs/2026-11-06-tiktok-click-captcha-design.md`, every claim sourced):
+`docs/history/superpowers/specs/2026-11-06-tiktok-click-captcha-design.md`, every claim sourced):
 both click subtypes rise in the same modal and are **one flat image clicked at coordinates,
 not a grid** — 3D wants exactly 2 clicks then a "Confirm" `TUXButton--primary` (prompt
 verbatim: "Select 2 objects that are the same shape"), icon wants N clicks **in order** then
@@ -4490,7 +4498,7 @@ Branch `fix/studio-audit-findings`, not pushed. Ledger: `.superpowers/sdd/2026-1
 
 ## 2026-11-01 - Studio shell v2: one-row header, phone panes, human labels, truthful beats, clickable issues
 
-Spec: `docs/superpowers/specs/2026-11-01-studio-shell-v2-design.md`. Plan: `docs/superpowers/plans/2026-11-01-studio-shell-v2.md` (7 tasks, executed natively). Ledger: `.superpowers/sdd/2026-11-01-studio-shell-v2/progress.md`. Branch `feat/studio-shell-v2`.
+Spec: `docs/history/superpowers/specs/2026-11-01-studio-shell-v2-design.md`. Plan: `docs/history/superpowers/plans/2026-11-01-studio-shell-v2.md` (7 tasks, executed natively). Ledger: `.superpowers/sdd/2026-11-01-studio-shell-v2/progress.md`. Branch `feat/studio-shell-v2`.
 
 **What changed**
 
@@ -4555,7 +4563,7 @@ Spec: `docs/superpowers/specs/2026-11-01-studio-shell-v2-design.md`. Plan: `docs
   - the Timeline's tools and inspector fields kept;
   - Assist as an action;
   - cards that follow the voice.
-- Spec: `docs/superpowers/specs/2026-11-01-studio-shell-v2-design.md`. Plan: `docs/superpowers/plans/2026-11-01-studio-shell-v2.md`.
+- Spec: `docs/history/superpowers/specs/2026-11-01-studio-shell-v2-design.md`. Plan: `docs/history/superpowers/plans/2026-11-01-studio-shell-v2.md`.
 - The operator approved:
   - Story or Timeline in panes on phone and tablet;
   - tracking the `.pen` files, with generated exports ignored;
@@ -4615,7 +4623,7 @@ Not fixed here, and carried forward:
 
 ## 2026-10-31 - Auto-draft, first milestone: the narrated draft
 
-**Spec:** `docs/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`, approved by the operator on 2026-10-31 ("ya sesuai"). **Plan:** `docs/superpowers/plans/2026-10-31-auto-draft-narrated-draft.md`, executed natively on `feat/auto-draft-narration`. Operator rulings: a watchable narrated draft first; nothing hard-coded; the script is approved in Studio, with a TTS estimate, before any voice is made; no editing at the approval; ElevenLabs; SFX yes, BGM no; narration starts only from **Create narration**; bundled SFX must be licence-free (uploads are hosted, not provided).
+**Spec:** `docs/history/superpowers/specs/2026-10-31-auto-draft-narrated-draft-design.md`, approved by the operator on 2026-10-31 ("ya sesuai"). **Plan:** `docs/history/superpowers/plans/2026-10-31-auto-draft-narrated-draft.md`, executed natively on `feat/auto-draft-narration`. Operator rulings: a watchable narrated draft first; nothing hard-coded; the script is approved in Studio, with a TTS estimate, before any voice is made; no editing at the approval; ElevenLabs; SFX yes, BGM no; narration starts only from **Create narration**; bundled SFX must be licence-free (uploads are hosted, not provided).
 
 - **Flow:** `NarrationWorkflow` per draft: transcribe (the voice key is checked first, so a missing key spends nothing), write the script on the prompt queue (`narration_script` Prompt Lab stage, Hook -> Tension -> Solution -> Call-To-Value starter, facts only), wait for Approve or Reject-with-note, voice each beat (ElevenLabs with request stitching), write the draft. `NarrationRevoiceWorkflow` re-voices one edited beat.
 - **The draft change** (`assembly/narration_timeline.py`): beats laid end to end in story order, each as long as its voice (the first with the 1.6 s lead-in), its clips mapped into the new window; the main video under Hook-Reactions, holding its last frame when it runs out; word-highlight caption pages (at most 4 words or 1.2 s); ducking keyframes (0.12 under speech, 0.45 in pauses over 0.3 s); SFX on their word; 2-frame fades; imported subtitle blur switched on. Re-narrating a narrated draft replaces its own layer, which is how a beat is re-voiced.
@@ -4694,7 +4702,7 @@ Operator, 2026-10-30: "scout dan crates itu sudah tidak dipakai!!! karena nanti 
 
 ## 2026-10-30 - Scout retired: Python-only acquisition, no CDP sidecar, no `scout/` tree
 
-Operator rulings of 2026-10-30: "scout dan crates itu sudah tidak dipakai!!! karena nanti akan full ke python" and "ya scout harus mati, nanti jika gagal berarti dari sisi python nya perlu di perbaiki lagi". Stage1 had run `python` only since 5d9ee252 (PR #87); this removes the dormant paths. Plan: `docs/superpowers/plans/2026-10-30-scout-retirement.md`.
+Operator rulings of 2026-10-30: "scout dan crates itu sudah tidak dipakai!!! karena nanti akan full ke python" and "ya scout harus mati, nanti jika gagal berarti dari sisi python nya perlu di perbaiki lagi". Stage1 had run `python` only since 5d9ee252 (PR #87); this removes the dormant paths. Plan: `docs/history/superpowers/plans/2026-10-30-scout-retirement.md`.
 
 - **Workflow:** every source run takes the Python activity; a platform Python does not acquire is `unsupported_platform` (now refused at `POST /workflows` too, as Facebook and Reddit were). The legacy branch, the fallback transition event, `LEGACY_FALLBACK_ELIGIBLE_CODES`, the `fallback_from` payload key, and the `legacy_source` skip reason are gone (contract regenerated; one enum value removed).
 - **Replay safety:** a scan of stage1 found 30 histories in the 30-day retention, 27 started with `python_tiktok_with_legacy_fallback`, none scheduled `inspect_legacy_scout`; no stored run summary carries `legacy_source` or `fallback_from` (269 rows). So `SourceInvestigationWorkflowInput.activity_mode` keeps its three values, decode-only and ignored, until 2026-11-29.
@@ -4812,7 +4820,7 @@ From the read-only audit of 2026-10-30; the operator approved these five and def
 
 ## 2026-10-30 - Studio R7: Timeline mode and clean-up (restyle part B)
 
-**Plan:** `docs/superpowers/plans/2026-10-30-studio-r7-timeline.md`, executed natively; the operator approved it and its out-of-scope list.
+**Plan:** `docs/history/superpowers/plans/2026-10-30-studio-r7-timeline.md`, executed natively; the operator approved it and its out-of-scope list.
 
 **Timeline mode (DESIGN §13.1):**
 - Transport: play/pause, `m:ss.t / m:ss.t` timecode (`formatTimecode`), Ripple and Snap switches, a log-scale zoom slider with − and +, and the four clip actions as icon buttons.
@@ -4968,7 +4976,7 @@ From the read-only audit of 2026-10-30; the operator approved these five and def
 
 ## 2026-10-28 - Studio Story mode (restyle part B, R6 in full)
 
-**Spec:** `docs/superpowers/specs/2026-10-27-studio-story-mode-design.md`, approved by the operator on 2026-10-27 ("ya setuju") after choosing the full Story mode with its backend ("jalankan opsi 2"); it revises D3 of the restyle spec. **Plan:** `docs/superpowers/plans/2026-10-27-studio-story-mode.md`, executed by Claude inline ("eksekusi secara native") on `feat/dashboard-restyle-studio`, commits `cb023ea1..407bad10`. Rulings are in the plan's ledger.
+**Spec:** `docs/history/superpowers/specs/2026-10-27-studio-story-mode-design.md`, approved by the operator on 2026-10-27 ("ya setuju") after choosing the full Story mode with its backend ("jalankan opsi 2"); it revises D3 of the restyle spec. **Plan:** `docs/history/superpowers/plans/2026-10-27-studio-story-mode.md`, executed by Claude inline ("eksekusi secara native") on `feat/dashboard-restyle-studio`, commits `cb023ea1..407bad10`. Rulings are in the plan's ledger.
 
 **Document and operations (S1):**
 - Clip fields, all optional with defaults that draw nothing new: `source_role` (every clip), `motion` and `emphasis` (video clips). No migration; documents are JSONB.
@@ -5045,7 +5053,7 @@ The reviewer's ten minors were fixed before push (operator, 2026-10-28), each wi
 
 ## 2026-10-27 - Dashboard restyle, part A (R1-R4): two languages, live runs, inbox and management
 
-**Spec:** `docs/superpowers/specs/2026-10-29-dashboard-restyle-design.md`, decisions D1-D6 approved by the operator; the backend additions B1-B8 in its §6 were approved on 2026-10-26 ("ya boleh dan tolong pastikan semua update backend nya"). Executed by Claude on `feat/run-progress-render-frames`; part A ships with the run-progress stack (D6).
+**Spec:** `docs/history/superpowers/specs/2026-10-29-dashboard-restyle-design.md`, decisions D1-D6 approved by the operator; the backend additions B1-B8 in its §6 were approved on 2026-10-26 ("ya boleh dan tolong pastikan semua update backend nya"). Executed by Claude on `feat/run-progress-render-frames`; part A ships with the run-progress stack (D6).
 
 **Backend:**
 - D1: `users.locale` (migration 0022) and `PATCH /me`.
@@ -5107,7 +5115,7 @@ The reviewer's ten minors were fixed before push (operator, 2026-10-28), each wi
 
 ## 2026-10-26 - The seven editor repositories move to the SQLAlchemy ORM
 
-**Spec:** `docs/superpowers/specs/2026-10-26-editor-repositories-orm-design.md`, approved by the operator. It completes the 2026-09-25 direction: new persistence uses the full SQLAlchemy ORM plus Alembic.
+**Spec:** `docs/history/superpowers/specs/2026-10-26-editor-repositories-orm-design.md`, approved by the operator. It completes the 2026-09-25 direction: new persistence uses the full SQLAlchemy ORM plus Alembic.
 
 **Release:** this ships on its own branch from `master`, with its own PR and deploy, apart from the run-progress stack. The stack rebases onto it afterwards; phase 5's `render_jobs` frame columns then move into `RenderJobRow`.
 
@@ -5215,7 +5223,7 @@ Executed by Claude at the operator's request, on `feat/run-progress-render-frame
 ## 2026-10-26 - Run progress phase 4: estimates and inbox
 
 **Spec/plan:** spec G4 (estimates) and G5 (inbox), operator decision 2, and
-`docs/superpowers/plans/2026-10-26-run-progress-phase4-estimates-inbox.md`
+`docs/history/superpowers/plans/2026-10-26-run-progress-phase4-estimates-inbox.md`
 (roadmap "Dashboard redesign track", step 5). Branch `feat/run-progress-estimates-inbox`,
 stacked on `feat/run-progress-instrumentation` (`8da3c2d`).
 
@@ -5274,7 +5282,7 @@ for the stacked branches stay with the operator.
 ## 2026-10-25 - Run progress phase 3: instrumentation (+F1)
 
 **Spec/plan:** spec §5 (the step catalogue) and G2, and
-`docs/superpowers/plans/2026-10-25-run-progress-phase3-instrumentation.md`
+`docs/history/superpowers/plans/2026-10-25-run-progress-phase3-instrumentation.md`
 (roadmap "Dashboard redesign track", step 4). Branch `feat/run-progress-instrumentation`,
 stacked on `feat/run-progress-steps` (`4f1aeea`).
 
@@ -5352,7 +5360,7 @@ gates for the stacked branches stay with the operator.
 
 ## 2026-10-25 - Run progress phase 2: steps
 
-**Spec/plan:** spec G2, G3 and §3-§5, and `docs/superpowers/plans/2026-10-25-run-progress-phase2-steps.md` (roadmap "Dashboard redesign track", step 3). Branch `feat/run-progress-steps`, stacked on `feat/run-progress-stage-plan`.
+**Spec/plan:** spec G2, G3 and §3-§5, and `docs/history/superpowers/plans/2026-10-25-run-progress-phase2-steps.md` (roadmap "Dashboard redesign track", step 3). Branch `feat/run-progress-steps`, stacked on `feat/run-progress-stage-plan`.
 
 **What changed:**
 - Migration `0019_workflow_steps` (SQL plus Alembic): the `workflow_steps` table — `workflow_id` with no foreign key (the first activity can record a step before the `workflow_runs` row exists), `seq` bigserial, closed `stage` and `kind` CHECKs, `params` limited to 1 kB, index `(workflow_id, seq)`. The `workflow_runs.acknowledged_at` and `render_jobs` frame columns stay out; they are phases 4 and 5.
@@ -5377,7 +5385,7 @@ gates for the stacked branches stay with the operator.
 
 ## 2026-10-25 - Run progress phase 1: the stage plan
 
-**Spec/plan:** spec G1 and `docs/superpowers/plans/2026-10-25-run-progress-phase1-stage-plan.md` (roadmap "Dashboard redesign track", step 2). Branch `feat/run-progress-stage-plan`.
+**Spec/plan:** spec G1 and `docs/history/superpowers/plans/2026-10-25-run-progress-phase1-stage-plan.md` (roadmap "Dashboard redesign track", step 2). Branch `feat/run-progress-stage-plan`.
 
 **What changed:**
 - `WorkflowSummary.stages` now carries the run's whole plan from the first snapshot: `source`, `approval` (produce_video only), `attribution`, `footage` and `assembly`, each with its real status, `started_at`/`finished_at`, and a `skip_reason` code when it will not run (`*_off`, `legacy_source`, `approval_rejected`, `not_in_this_version`, `run_failed`, `run_cancelled`). This replaces the single hard-coded `source` stage that mirrored the run status.
@@ -5398,7 +5406,7 @@ gates for the stacked branches stay with the operator.
 
 ## 2026-10-25 - Plan: run progress phase 1 (the stage plan)
 
-**Plan:** `docs/superpowers/plans/2026-10-25-run-progress-phase1-stage-plan.md`, for spec G1 and roadmap "Dashboard redesign track" step 2.
+**Plan:** `docs/history/superpowers/plans/2026-10-25-run-progress-phase1-stage-plan.md`, for spec G1 and roadmap "Dashboard redesign track" step 2.
 
 **What the phase builds:**
 - the whole stage plan in `WorkflowSummary.stages` from the first snapshot;
@@ -5412,7 +5420,7 @@ gates for the stacked branches stay with the operator.
 
 ## 2026-10-25 - Run progress contract approved; dashboard redesign track in the roadmap
 
-**Spec:** `docs/superpowers/specs/2026-10-25-run-progress-contract-design.md`, approved by the operator with all four decisions. It is the backend for the progress model of `docs/DESIGN.md` §7:
+**Spec:** `docs/history/superpowers/specs/2026-10-25-run-progress-contract-design.md`, approved by the operator with all four decisions. It is the backend for the progress model of `docs/DESIGN.md` §7:
 - **G1:** the stage plan in the summary;
 - **G2, G3:** steps from activities into `workflow_steps`, and a steps endpoint;
 - **G4:** estimates;
@@ -5481,7 +5489,7 @@ The numbered priority items are unchanged.
 - **Render:** readiness adds publish checks; render and download only (publishing is out of scope).
 - **Phone:** watch, comment, approve, monitor and download, plus light edits (hook, captions, swap a card or clip).
 
-**`docs/design/pen-dev-prompts.md`:** Prompts 20-29 build the Studio screens in `design/thoth-dashboard-v2.pen`:
+**`docs/history/pen-dev-prompts.md`:** Prompts 20-29 build the Studio screens in `design/thoth-dashboard-v2.pen`:
 - components;
 - documents list;
 - import;
@@ -5518,7 +5526,7 @@ Studio was untouched, because the first DESIGN.md had scoped it out.
 - **Design-file rules:** new §5.5 (resting states plus a States board, honest sample data, realistic card crops, the missing-thumbnail tile, the Project column only in All projects, no abbreviations).
 - **Figures:** §8.6 defines them as people, organisations or communities, never statistics.
 - **Studio:** §8.8 is now pending its own research (`D:/thoth-tmp/research/studio-design/`), which produces the Studio chapter and Prompt 20 onward.
-- **Prompts:** `docs/design/pen-dev-prompts.md` adds Prompts 13-19 for these fixes.
+- **Prompts:** `docs/history/pen-dev-prompts.md` adds Prompts 13-19 for these fixes.
 
 ## 2026-10-25 - Deployed master d7405ba (PR #63 card fixes, PR #67 produce_video chain)
 
@@ -5552,12 +5560,12 @@ Studio was untouched, because the first DESIGN.md had scoped it out.
   - dark only for now, a light theme later, so semantic tokens only;
   - desktop notifications asked in context after a run starts, never on a first visit;
   - the cost hint only after metering prices are set.
-- `docs/design/pen-dev-prompts.md` holds 13 self-contained pen.dev prompts that build `design/thoth-dashboard-v2.pen`. The old `design/thoth-dashboard.pen` stays the read-only reference; a byte-identical backup is kept outside the repository.
+- `docs/history/pen-dev-prompts.md` holds 13 self-contained pen.dev prompts that build `design/thoth-dashboard-v2.pen`. The old `design/thoth-dashboard.pen` stays the read-only reference; a byte-identical backup is kept outside the repository.
 - **Next step:** the operator runs the prompts in pen.dev. After the screens are approved, the backend progress contract gets its own spec.
 
 ## 2026-10-24 - `produce_video` runs attribution, footage and assembly after its approval
 
-Spec and plan: `docs/superpowers/specs/2026-10-24-produce-video-chain-design.md`. Research: `D:/thoth-tmp/research/produce-video-chain/report.md`, option a2.
+Spec and plan: `docs/history/superpowers/specs/2026-10-24-produce-video-chain-design.md`. Research: `D:/thoth-tmp/research/produce-video-chain/report.md`, option a2.
 
 **Why:** the dashboard wizard and the CLI start every run as `produce_video`, and that intent stopped at its approval. Dashboard runs therefore never got attribution, footage (the carousel, a TikTok main's profile page), a Content Set, or the comment filter. The last Content Set was built on 2026-10-17.
 
@@ -5646,7 +5654,7 @@ Spec and plan: `docs/superpowers/specs/2026-10-24-produce-video-chain-design.md`
 
 ## 2026-10-24 - Meaningful comments (noise filter and Jev) and X embed reply cards
 
-Spec: `docs/superpowers/specs/2026-10-24-meaningful-comments-and-x-embed-cards-design.md`.
+Spec: `docs/history/superpowers/specs/2026-10-24-meaningful-comments-and-x-embed-cards-design.md`.
 
 **Why:** a signed-out X post page shows a few top replies, then a "See all the replies" gate. The operator's X run carded 3 of 14 replies. The operator also ruled that every comment used must be relevant and meaningful.
 
@@ -6187,8 +6195,8 @@ tweet JSON. Several things were lost without any error:
 - X creator footage and photos;
 - X attribution discovery.
 
-Spec: `docs/superpowers/specs/2026-10-23-x-fxembed-design.md`. Plan:
-`docs/superpowers/plans/2026-10-23-x-fxembed.md`. The operator chose the permanent fix and
+Spec: `docs/history/superpowers/specs/2026-10-23-x-fxembed-design.md`. Plan:
+`docs/history/superpowers/plans/2026-10-23-x-fxembed.md`. The operator chose the permanent fix and
 authorised both live gates.
 
 **What changed:**
@@ -6454,8 +6462,8 @@ signed-in captcha cooled the account (Task 12 side effect).
 
 ## 2026-10-22 - Stage 5c-2: style A materials, built on `feat/stage5c2-style-a-materials`
 
-**Spec:** `docs/superpowers/specs/2026-10-22-stage5c2-style-a-materials-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-22-stage5c2-style-a-materials.md` (Native execution).
+**Spec:** `docs/history/superpowers/specs/2026-10-22-stage5c2-style-a-materials-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-22-stage5c2-style-a-materials.md` (Native execution).
 
 Editing styles become templates; the operator chose style A (IsseiNugroho's story explainer)
 first, after a study of 12 reference Shorts. 5c-2 gathers style A's materials from the platforms
@@ -6599,8 +6607,8 @@ instead of cancelling the render, and `workflow_opens_in_studio=true` with the 5
 
 ## 2026-10-21 - Stage 5c-1: cards, carousel slides and subtitle blur in Studio, built on `feat/stage5c1-studio-cards`
 
-**Spec:** `docs/superpowers/specs/2026-10-21-stage5c1-studio-cards-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-21-stage5c1-studio-cards.md` (Native execution).
+**Spec:** `docs/history/superpowers/specs/2026-10-21-stage5c1-studio-cards-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-21-stage5c1-studio-cards.md` (Native execution).
 
 ### What a draft gets
 
@@ -6826,8 +6834,8 @@ printed `render_output_is_h264_mp4=true`, `workspaces_are_isolated=true`,
 
 ## 2026-10-20 - Billing: plans, payment and limits (SaaS sub-project 4)
 
-**Spec:** `docs/superpowers/specs/2026-10-20-billing-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-20-billing.md` (executed natively, branch `feat/billing`).
+**Spec:** `docs/history/superpowers/specs/2026-10-20-billing-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-20-billing.md` (executed natively, branch `feat/billing`).
 
 **What shipped:**
 
@@ -6960,8 +6968,8 @@ repository).
 
 ## 2026-10-20 - Metering, cost model and pool quota (SaaS sub-project 3)
 
-**Spec:** `docs/superpowers/specs/2026-10-20-metering-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-20-metering.md` (executed natively, branch
+**Spec:** `docs/history/superpowers/specs/2026-10-20-metering-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-20-metering.md` (executed natively, branch
 `feat/metering`).
 
 **What shipped:**
@@ -7082,8 +7090,8 @@ fixed before the merge (`d26a85c`, see the entry below).
 
 ## 2026-10-19 - Workspace isolation (SaaS sub-project 2)
 
-**Spec:** `docs/superpowers/specs/2026-10-19-workspace-isolation-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-19-workspace-isolation.md`.
+**Spec:** `docs/history/superpowers/specs/2026-10-19-workspace-isolation-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-19-workspace-isolation.md`.
 **Branch:** `feat/workspace-isolation`. Executed natively.
 
 Every signed-in user now sees and changes only their own workspace's data. The operator owns the
@@ -7267,8 +7275,8 @@ because no service serves the dashboard.
 
 ## 2026-10-19 - Accounts, sign-in and developer access (SaaS sub-project 1)
 
-**Spec:** `docs/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-19-accounts-and-sign-in.md`.
+**Spec:** `docs/history/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-19-accounts-and-sign-in.md`.
 **Branch:** `feat/accounts-sign-in`. Executed natively.
 
 The operator wants Thoth to become a usage-priced SaaS. The work splits into four sub-projects,
@@ -7450,8 +7458,8 @@ session open, for example `wsl -e sleep 1800`, during a local UI walk.
 
 ## 2026-10-18 - UI foundation and voice adapter (roadmap priority 1)
 
-**Spec:** `docs/superpowers/specs/2026-10-18-ui-foundation-design.md`.
-**Plan:** `docs/superpowers/plans/2026-10-18-ui-foundation.md`.
+**Spec:** `docs/history/superpowers/specs/2026-10-18-ui-foundation-design.md`.
+**Plan:** `docs/history/superpowers/plans/2026-10-18-ui-foundation.md`.
 **Branch:** `feat/ui-foundation`. Executed natively, then reviewed by a fresh reviewer.
 
 **Shipped:**
@@ -7605,7 +7613,7 @@ failed first.
 
 ## 2026-10-17 - Render and editor media in object storage (sub-project 2)
 
-Branch `feat/render-object-storage`. Spec `docs/superpowers/specs/2026-10-17-render-object-storage-design.md`, plan `docs/superpowers/plans/2026-10-17-render-object-storage.md`.
+Branch `feat/render-object-storage`. Spec `docs/history/superpowers/specs/2026-10-17-render-object-storage-design.md`, plan `docs/history/superpowers/plans/2026-10-17-render-object-storage.md`.
 
 **What changed:**
 - The store accepts the `uploads`, `renders`, `work`, and `archive` prefixes, and gains `open_range` and `copy`.
@@ -7682,7 +7690,7 @@ Branch `feat/render-object-storage`. Spec `docs/superpowers/specs/2026-10-17-ren
 
 ## 2026-10-17 - Workflow media in object storage (sub-project 1)
 
-Branch `feat/media-object-storage`. Spec `docs/superpowers/specs/2026-10-17-media-object-storage-design.md`, plan `docs/superpowers/plans/2026-10-17-media-object-storage.md`.
+Branch `feat/media-object-storage`. Spec `docs/history/superpowers/specs/2026-10-17-media-object-storage-design.md`, plan `docs/history/superpowers/plans/2026-10-17-media-object-storage.md`.
 
 **What changed:**
 - `infrastructure/media_store.py` holds the `MediaStore` port with `LocalMediaStore` and `build_media_store`; `infrastructure/s3_media_store.py` holds `S3MediaStore` on `minio` 7.2.x, which records each object's sha256 as metadata.
@@ -8254,8 +8262,8 @@ signed-in browser with XHR capture.
 ## 2026-10-14 - Source account safety
 
 Branch `feat/source-account-safety`, on top of the Stage 4 reaction work on master. Spec
-`docs/superpowers/specs/2026-10-13-source-account-safety-design.md` (amended 2026-10-14), plan
-`docs/superpowers/plans/2026-10-13-source-account-safety.md`, research
+`docs/history/superpowers/specs/2026-10-13-source-account-safety-design.md` (amended 2026-10-14), plan
+`docs/history/superpowers/plans/2026-10-13-source-account-safety.md`, research
 `docs/research/2026-10-13-account-safety-research.md`. Executed natively, with one review of the
 whole branch by a fresh reviewer at the end.
 
@@ -8335,8 +8343,8 @@ whole branch by a fresh reviewer at the end.
 ## 2026-10-13 - Stage 4: reactions that count as originals
 
 Branch `feat/stage4-reaction-attribution` (not pushed), from the Stage 5a tip. Spec
-`docs/superpowers/specs/2026-10-13-stage4-reaction-attribution-design.md`, plan
-`docs/superpowers/plans/2026-10-13-stage4-reaction-attribution.md`, research
+`docs/history/superpowers/specs/2026-10-13-stage4-reaction-attribution-design.md`, plan
+`docs/history/superpowers/plans/2026-10-13-stage4-reaction-attribution.md`, research
 `docs/research/2026-10-13-reaction-as-original-research.md`.
 
 - A reaction is an original when it adds a new viewpoint or issue, its comments discuss the
@@ -8504,8 +8512,8 @@ Next steps:
 ## 2026-10-12 - Stage 5a: content assembly in Python
 
 Branch `feat/stage5a-content-assembly` (not pushed). Spec
-`docs/superpowers/specs/2026-10-11-stage5a-content-assembly-design.md`, plan
-`docs/superpowers/plans/2026-10-11-stage5a-content-assembly.md`.
+`docs/history/superpowers/specs/2026-10-11-stage5a-content-assembly-design.md`, plan
+`docs/history/superpowers/plans/2026-10-11-stage5a-content-assembly.md`.
 
 - New package `thoth_control_plane.assembly` builds a typed `ContentSet` v1 for a workflow:
   the main (the original when attribution replaced the post) with its final renderer OCR
@@ -8600,8 +8608,8 @@ Next steps:
 
 ## 2026-10-10 - Stage 4: source attribution in Python
 
-- Implements `docs/superpowers/specs/2026-10-08-stage4-source-attribution-design.md` through
-  the plan `docs/superpowers/plans/2026-10-08-stage4-source-attribution.md` on
+- Implements `docs/history/superpowers/specs/2026-10-08-stage4-source-attribution-design.md` through
+  the plan `docs/history/superpowers/plans/2026-10-08-stage4-source-attribution.md` on
   `feat/stage4-source-attribution`. The operator chose native execution.
 - `6ae43b7`: attribution settings (`THOTH_SOURCE_ATTRIBUTION_ENABLED`, default `true`;
   `THOTH_SOURCE_VISION_MODEL`) and the worker-only dependencies.
@@ -8717,8 +8725,8 @@ Next steps:
 
 ## 2026-10-08 - Source accounts: rotating logged-in sessions with a proxy pool
 
-- Implements `docs/superpowers/specs/2026-10-07-source-accounts-design.md` through the plan
-  `docs/superpowers/plans/2026-10-08-source-accounts.md` on `feat/source-accounts`. The
+- Implements `docs/history/superpowers/specs/2026-10-07-source-accounts-design.md` through the plan
+  `docs/history/superpowers/plans/2026-10-08-source-accounts.md` on `feat/source-accounts`. The
   operator chose native execution.
 - `3f6c39d`, `24c5a36`, `9394a6d`: the Fernet vault keyed by `THOTH_ACCOUNT_VAULT_KEY`, the
   cookie-export parser (Netscape and Cookie-Editor JSON, platform-scoped, login cookies
@@ -8790,8 +8798,8 @@ Next steps:
 
 ## 2026-10-05 - Stage 3d: YouTube acquisition, channel discovery, and yt-dlp freshness
 
-- Implements `docs/superpowers/specs/2026-10-04-stage3d-youtube-design.md` through the plan
-  `docs/superpowers/plans/2026-10-04-stage3d-youtube.md` (`92720bd`, `2652610`). The operator
+- Implements `docs/history/superpowers/specs/2026-10-04-stage3d-youtube-design.md` through the plan
+  `docs/history/superpowers/plans/2026-10-04-stage3d-youtube.md` (`92720bd`, `2652610`). The operator
   chose native execution. The plan's code was validated in a scratch worktree before it was
   committed.
 - `fd83b10`: YouTube URLs route to the Python kernel (`youtube.com`, `youtu.be`;
@@ -8875,8 +8883,8 @@ Next steps:
 
 ## 2026-10-04 - Stage 3c: X acquisition and profile discovery
 
-- Implements `docs/superpowers/specs/2026-10-04-stage3c-x-design.md` through the plan
-  `docs/superpowers/plans/2026-10-04-stage3c-x.md` (`dcf9212`, `2e56165`). The operator
+- Implements `docs/history/superpowers/specs/2026-10-04-stage3c-x-design.md` through the plan
+  `docs/history/superpowers/plans/2026-10-04-stage3c-x.md` (`dcf9212`, `2e56165`). The operator
   chose native execution. The plan's code was validated in a scratch worktree before it was
   committed.
 - `7307753`: X URLs route to the Python kernel, and `ReportSource.platform` accepts `x`. The
@@ -8979,8 +8987,8 @@ Next steps:
 
 ## 2026-10-04 - Stage 3b: Instagram acquisition and profile discovery
 
-- Implements `docs/superpowers/specs/2026-09-28-stage3b-instagram-design.md` (amended
-  2026-10-04) through the plan `docs/superpowers/plans/2026-09-28-stage3b-instagram.md`
+- Implements `docs/history/superpowers/specs/2026-09-28-stage3b-instagram-design.md` (amended
+  2026-10-04) through the plan `docs/history/superpowers/plans/2026-09-28-stage3b-instagram.md`
   (`87ebd19`, amendment `1fc39cc`).
 - `aafe63b`, `2fde9ac`: Instagram URLs route to the Python kernel; `ReportSource.platform`
   accepts `instagram`.
@@ -9122,8 +9130,8 @@ Next steps:
 
 ## 2026-09-28 - Stage 3a: platform-neutral kernel and Threads
 
-- Implements `docs/superpowers/specs/2026-09-28-stage3a-platform-kernel-threads-design.md`
-  through the plan `docs/superpowers/plans/2026-09-28-stage3a-platform-kernel-threads.md`
+- Implements `docs/history/superpowers/specs/2026-09-28-stage3a-platform-kernel-threads-design.md`
+  through the plan `docs/history/superpowers/plans/2026-09-28-stage3a-platform-kernel-threads.md`
   (`63eeb4e`).
 - `0a3ca67`: pure platform routing (`platform_support`).
 - `8d30f58`: the platform-neutral source report v3.
@@ -9196,8 +9204,8 @@ Next steps:
 
 ## 2026-09-27 - Stage 2: TikTok discovery primitives and engagement normalization
 
-- Spec `docs/superpowers/specs/2026-09-27-tiktok-discovery-primitives-design.md`, plan
-  `docs/superpowers/plans/2026-09-27-tiktok-discovery-primitives.md`.
+- Spec `docs/history/superpowers/specs/2026-09-27-tiktok-discovery-primitives-design.md`, plan
+  `docs/history/superpowers/plans/2026-09-27-tiktok-discovery-primitives.md`.
 - `952dc5a`: discovery contracts: profile, keyword, and trending requests, `DiscoveredVideo`, and a
   `DiscoveryResult` with a typed reason (`captcha`, `blocked`, `no_data`, `timeout`,
   `browser_unavailable`).
@@ -9232,8 +9240,8 @@ Next steps:
 
 ## 2026-09-27 - Stage 2: TikTok comments and real card artifacts (report v2)
 
-- Spec `docs/superpowers/specs/2026-09-27-tiktok-stage2-comments-cards-design.md`, plan
-  `docs/superpowers/plans/2026-09-27-tiktok-stage2-comments-cards.md`.
+- Spec `docs/history/superpowers/specs/2026-09-27-tiktok-stage2-comments-cards-design.md`, plan
+  `docs/history/superpowers/plans/2026-09-27-tiktok-stage2-comments-cards.md`.
 - `75db10b`: `TikTokSourceReport` schema v2 adds `comments[]` (`ReportComment`) and `profile_card`.
   Cards are path-only `CardArtifact` records. Version 1 reports, including the Stage 1 evidence,
   still validate.
@@ -9914,7 +9922,7 @@ log; `git diff --check` clean.
 
 ## 2026-09-24 - Creator Studio editorial review bound to the saved revision (F2 review)
 
-Plan `docs/superpowers/plans/2026-09-24-creator-studio-f2-editorial-review.md`,
+Plan `docs/history/superpowers/plans/2026-09-24-creator-studio-f2-editorial-review.md`,
 continuing from the F2 responsive workspace on `codex/stage1-container-ci`,
 offline and test-first. No push, deployment, live provider request, or
 evidence mutation.
@@ -9957,7 +9965,7 @@ Remaining: the Codex end-of-feature review gate.
 
 ## 2026-09-24 - Creator Studio works on phones and tablets (F2 responsive workspace)
 
-Plan `docs/superpowers/plans/2026-09-24-creator-studio-f2-responsive-workspace.md`,
+Plan `docs/history/superpowers/plans/2026-09-24-creator-studio-f2-responsive-workspace.md`,
 from baseline `c50f85994e11a98e3160deba1a263f7c3bd02a81` on
 `codex/stage1-container-ci`, offline and test-first. No push, deployment, live
 provider request, or evidence mutation.
@@ -10966,7 +10974,7 @@ gitignored, so `renderer/bun.lock` is the lockfile this task stages.
 ## 2026-09-20 — Creator Studio D1 advanced timeline third review corrections
 
 Closed the third independent Codex NO-GO review of D1 by executing
-`docs/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-third-review-corrections.md`
+`docs/history/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-third-review-corrections.md`
 from product baseline `df25cfa` on `codex/stage1-container-ci`, offline and
 test-first, as two product commits plus this documentation commit. History was
 not rewritten and no operator-owned file was touched.
@@ -11025,7 +11033,7 @@ re-review of these local commits.
 ## 2026-09-20 — Creator Studio D1 advanced timeline second review corrections
 
 Closed the second independent Codex NO-GO review of D1 by executing
-`docs/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-second-review-corrections.md`
+`docs/history/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-second-review-corrections.md`
 from product baseline `c105074` on `codex/stage1-container-ci`, offline and
 test-first, as five product commits plus this documentation commit. History was
 not rewritten and no operator-owned file was touched.
@@ -11113,7 +11121,7 @@ re-review of these local commits.
 ## 2026-09-20 — Creator Studio D1 advanced timeline review corrections
 
 Closed the independent Codex NO-GO review of D1 by executing
-`docs/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-review-corrections.md`
+`docs/history/superpowers/plans/2026-09-20-creator-studio-advanced-timeline-review-corrections.md`
 from baseline `a2cafa6` on `codex/stage1-container-ci`, offline and test-first,
 as four product commits plus this documentation commit. History was not
 rewritten; `9ed8fa9` inside the same range is an operator documentation commit
@@ -11189,7 +11197,7 @@ re-review of these local commits.
 ## 2026-09-20 — Creator Studio D1 advanced timeline foundation
 
 Implemented Tasks 1-13 of
-`docs/superpowers/plans/2026-09-19-creator-studio-advanced-timeline-foundation.md`
+`docs/history/superpowers/plans/2026-09-19-creator-studio-advanced-timeline-foundation.md`
 as twelve commits on `codex/stage1-container-ci`, offline and test-first:
 
 - `56cd563` version 2 timeline document model; version 1 documents stay valid.

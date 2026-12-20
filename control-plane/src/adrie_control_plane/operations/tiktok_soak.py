@@ -83,7 +83,7 @@ class TikTokSoakPolicy(StrictModel):
 
     The window and run-count defaults are the accelerated acceptance values
     (24 hours, 12 valid completed runs) from
-    `docs/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`.
+    `docs/history/superpowers/specs/2026-09-07-stage1-accelerated-acceptance-design.md`.
     Parity samples compared Python with Scout; Scout is retired (operator,
     2026-10-30), so the soak is Python-only and needs none by default. Every
     report embeds the policy it was evaluated with, so an archived report keeps

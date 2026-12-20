@@ -8,10 +8,11 @@ ROOT = Path(__file__).resolve().parents[3]
 HISTORY = (
     "CHANGELOG.md",
     "docs/superpowers/",
+    "docs/history/",
     "docs/adr/",
     "docs/research/",
     "docs/ROADMAP.md",
-    "docs/python-scout-migration-roadmap.md",
+    "docs/history/python-scout-migration-roadmap.md",
 )
 OLD = re.compile(
     r"(?<![\w/-])(?:\.\./)*python/(src|tests|migrations|pyproject\.toml|uv\.lock|openapi\.json|README\.md)"

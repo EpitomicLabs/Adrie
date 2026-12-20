@@ -24,7 +24,7 @@ TikTok's [Developer Terms](https://www.tiktok.com/legal/page/global/tik-tok-deve
 
 ## Repository checkpoint and actual flow
 
-The 2026-09-27 migration checkpoint records the operator's decision to close Stage 1 and continue with direct Python migration. Stage 2 has single-post enrichment and profile, keyword, and trending **discovery primitives**, but those primitives have no production workflow caller. The [migration roadmap](../python-scout-migration-roadmap.md#stage-2-complete-tiktok-vertical-slice) assigns discovery orchestration to Stage 8, after the single-URL pipeline. Stage 2 closure remains an operator decision. See local `.superpowers/sdd/2026-09-23-python-scout-migration-program/progress.md` and `.superpowers/sdd/2026-09-27-tiktok-discovery-primitives/progress.md`, plus [CHANGELOG.md](../../CHANGELOG.md).
+The 2026-09-27 migration checkpoint records the operator's decision to close Stage 1 and continue with direct Python migration. Stage 2 has single-post enrichment and profile, keyword, and trending **discovery primitives**, but those primitives have no production workflow caller. The [migration roadmap](../history/python-scout-migration-roadmap.md#stage-2-complete-tiktok-vertical-slice) assigns discovery orchestration to Stage 8, after the single-URL pipeline. Stage 2 closure remains an operator decision. See local `.superpowers/sdd/2026-09-23-python-scout-migration-program/progress.md` and `.superpowers/sdd/2026-09-27-tiktok-discovery-primitives/progress.md`, plus [CHANGELOG.md](../../CHANGELOG.md).
 
 | Path | Current behavior | Search implication |
 | --- | --- | --- |

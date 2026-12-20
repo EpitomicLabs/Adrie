@@ -28,11 +28,11 @@ style modules with the running stack, follow the [two-origin preview setup](../e
 | Path | Responsibility |
 | --- | --- |
 | [src/App.tsx](src/App.tsx) | Routes, session boundary, and active project |
-| [src/components/](src/components/) | Shell, shared controls, and the Bloom symbol |
-| [src/features/](src/features/) | Page and editor behavior |
+| [src/components/](src/components) | Shell, shared controls, and the Bloom symbol |
+| [src/features/](src/features) | Page and editor behavior |
 | [src/lib/i18n.ts](src/lib/i18n.ts) | English and Indonesian messages |
 | [src/index.css](src/index.css) | Theme tokens and motion preferences |
-| [src/api/](src/api/) | API clients and generated contract types |
+| [src/api/](src/api) | API clients and generated contract types |
 | [vite.auth.ts](vite.auth.ts) | Local proxy and build-time credential guard |
 
 After changing the [OpenAPI contract](../control-plane/openapi.json), run

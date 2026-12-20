@@ -124,3 +124,6 @@ stage1-local-reports/
 
 # Old curated IG list: local only, read by no code (operator, 2026-10-31)
 control-plane/src/adrie_control_plane/attribution/curated_accounts.json
+
+# Local agent-skill lockfile (written by the skills installer for .agents/skills)
+skills-lock.json
