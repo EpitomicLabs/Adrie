@@ -96,7 +96,7 @@ jobs:
 
       # Rendering is opt-in, so both shapes are gated: the base stack has to parse
       # with no renderer input at all, and the overlay has to parse with the pair.
-      - name: Validate local Stage 1 Compose
+      - name: Validate the local stack Compose files
         run: |
           set -euo pipefail
           THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= docker compose --env-file .env.local.example -f compose.local.yml config --quiet

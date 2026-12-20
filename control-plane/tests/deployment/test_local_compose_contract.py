@@ -139,7 +139,7 @@ def test_local_stage1_compose_is_validated_by_offline_ci() -> None:
         "docker compose --env-file .env.local.example "
         f"-f compose.local.yml -f {RENDERER_OVERLAY} config --quiet"
     )
-    assert "Validate local Stage 1 Compose" in workflow
+    assert "Validate the local stack Compose files" in workflow
     assert disabled in workflow
     assert enabled in workflow
 

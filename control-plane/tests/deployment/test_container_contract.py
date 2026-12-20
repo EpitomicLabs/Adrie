@@ -189,7 +189,7 @@ def test_container_workflow_pins_gates_tags_platform_and_digest_summary() -> Non
     # Fail fast on lint and Compose config before installing browsers or running pytest.
     quality = workflow.split("  quality:", 1)[1].split("  validate-image:", 1)[0]
     assert quality.index("Run Ruff checks") < quality.index("Run Python non-live tests")
-    assert quality.index("Validate local Stage 1 Compose") < quality.index(
+    assert quality.index("Validate the local stack Compose files") < quality.index(
         "Run Python non-live tests"
     )
 
