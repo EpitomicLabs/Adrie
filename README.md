@@ -28,7 +28,7 @@ The project is under active development.
 
 ## Preview the dashboard
 
-If the local Stage 1 stack is running, open [the dashboard](http://localhost:8088).
+If the local stack is running, open [the dashboard](http://localhost:8088).
 For live frontend changes, use the same API on port `8000` and start Vite from
 the repository root.
 

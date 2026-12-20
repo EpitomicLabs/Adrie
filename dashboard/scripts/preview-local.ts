@@ -2,7 +2,7 @@ import { resolve, sep } from "node:path";
 
 const dashboard = new URL("http://localhost:5187");
 const frame = new URL("http://127.0.0.1:5188");
-const stage1 = new URL("http://localhost:8088");
+const stack = new URL("http://localhost:8088");
 const dashboardBuild = resolve(import.meta.dir, "../dist");
 const frameBuild = resolve(import.meta.dir, "../dist-frame");
 const readMethods = new Set(["GET", "HEAD"]);
@@ -60,7 +60,7 @@ async function backend(request: Request, url: URL) {
   if ((origin && origin !== dashboard.origin) || (!readMethods.has(request.method) && !origin)) {
     return new Response(null, { status: 403, headers: dashboardHeaders });
   }
-  const target = new URL(stage1);
+  const target = new URL(stack);
   target.pathname = url.pathname;
   target.search = url.search;
   const headers = new Headers(request.headers);
@@ -68,7 +68,7 @@ async function backend(request: Request, url: URL) {
     headers.delete(name);
   }
   headers.set("accept-encoding", "identity");
-  if (origin === dashboard.origin) headers.set("origin", stage1.origin);
+  if (origin === dashboard.origin) headers.set("origin", stack.origin);
   try {
     const response = await fetch(target, {
       method: request.method,
@@ -120,4 +120,4 @@ Bun.serve({
   },
 });
 
-console.log(`Dashboard preview at ${dashboard.origin} using Adrie at ${stage1.origin}`);
+console.log(`Dashboard preview at ${dashboard.origin} using Adrie at ${stack.origin}`);

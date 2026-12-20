@@ -147,8 +147,8 @@ def test_local_stage1_compose_is_validated_by_offline_ci() -> None:
 def test_local_stage1_runbook_keeps_live_and_evidence_actions_operator_gated() -> None:
     runbook = _repo_text("docs/operations/local-docker.md")
     required = {
-        "docker compose --env-file .env.stage1.local -f compose.local.yml config",
-        "docker compose --env-file .env.stage1.local -f compose.local.yml pull",
+        "docker compose --env-file .env.local -f compose.local.yml config",
+        "docker compose --env-file .env.local -f compose.local.yml pull",
         "127.0.0.1:8000/healthz",
         "127.0.0.1:8000/readyz",
         "temporal operator namespace describe --namespace thoth-stage1",

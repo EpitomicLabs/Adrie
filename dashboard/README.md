@@ -21,7 +21,7 @@ bun run build
 
 The build runs `tsc -b` and produces both `dist/` and `dist-frame/`. The second
 bundle hosts Studio style previews on a separate origin. To check approved
-style modules with the running stack, follow the [two-origin preview setup](../e2e/README.md#branch-preview-with-the-running-stage-1-backend).
+style modules with the running stack, follow the [two-origin preview setup](../e2e/README.md#branch-preview-with-the-running-local-stack).
 
 ## Where to edit
 

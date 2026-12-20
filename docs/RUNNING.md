@@ -6,10 +6,10 @@
 
 | Goal | What to start | Where to open it |
 | --- | --- | --- |
-| Use an existing Stage 1 stack | No extra process | [Caddy dashboard](http://localhost:8088) |
+| Use the running local stack | No extra process | [Caddy dashboard](http://localhost:8088) |
 | Edit the UI with hot reload | Vite and an existing API | [Development dashboard](http://127.0.0.1:5173/login) |
 | Test layouts with synthetic projects | [Offline dashboard server](../e2e/README.md#offline-redesign-preview) | [Fixture dashboard](http://127.0.0.1:5187) |
-| Preview isolated Studio styles against Stage 1 | [Branch preview and frame](../e2e/README.md#branch-preview-with-the-running-stage-1-backend) | [Branch dashboard](http://localhost:5187) and frame on port `5188` |
+| Preview isolated Studio styles against the local stack | [Branch preview and frame](../e2e/README.md#branch-preview-with-the-running-local-stack) | [Branch dashboard](http://localhost:5187) and frame on port `5188` |
 | Work on backend services | [Local process setup](#local-development) | FastAPI on port `8000` and Temporal UI on port `8233` |
 
 Stop one preview before starting the other on port `5187`. Only the fixture
@@ -18,7 +18,7 @@ dashboard uses synthetic data. A real backend can save edits and start paid jobs
 ## Dashboard with hot reload
 
 Use this setup when the API is already listening at `127.0.0.1:8000`. For a first
-Docker deployment, follow the [Stage 1 runbook](operations/local-docker.md).
+Docker deployment, follow the [local stack runbook](operations/local-docker.md).
 For a frontend review without an account, choose the offline setup above.
 
 From the repository root, use Bun for the locked install and npm to launch Vite.
@@ -37,17 +37,17 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 ### Sign-in and troubleshooting
 
 - **Password form.** Use the development account configured on the API.
-  Local Stage 1 deployments usually read `THOTH_AUTH_DEV_USERNAME` and
-  `THOTH_AUTH_DEV_PASSWORD` from the untracked `.env.stage1.local`. The example
+  The local stack usually reads `THOTH_AUTH_DEV_USERNAME` and
+  `THOTH_AUTH_DEV_PASSWORD` from the untracked `.env.local` (or an older `.env.stage1.local`). The example
   file contains placeholders. Keep the values out of documentation and logs.
 - **Provider sign-in.** Use the configured site at [localhost:8088](http://localhost:8088)
   for Google or GitHub callbacks and the email verification step.
 - **Missing sign-in method.** Check [the provider list](http://127.0.0.1:5173/auth/providers)
   and the [API settings](control-plane.md#who-may-sign-in).
 - **Origin rejected.** Use the exact loopback URL printed by Vite. Keep the API
-  setting `THOTH_SITE_ORIGIN=http://localhost:8088` for local Stage 1. The proxy
+  setting `THOTH_SITE_ORIGIN=http://localhost:8088` for the local stack. The proxy
   checks the browser origin against its own host and port before forwarding it
-  as the Stage 1 default.
+  as the local stack's default.
 - **Unexpected account.** Start Vite without `THOTH_DEV_TOKEN` when testing browser
   sign-in. A token set in the server environment adds a bearer header to requests.
 

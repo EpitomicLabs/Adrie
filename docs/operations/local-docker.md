@@ -1,9 +1,9 @@
-# Adrie Stage 1 local Docker operations
+# Adrie local Docker operations
 
 If the stack is already running and you only need dashboard hot reload, follow
 [Running Adrie](../RUNNING.md#dashboard-with-hot-reload). No deployment is needed.
 
-This runbook covers the local Docker deployment of the Stage 1 control plane defined by
+This runbook covers the local Docker deployment of the control plane defined by
 `compose.local.yml`. Every live action below is an explicit operator decision. Nothing in
 this document is executed automatically by CI or by repository tests.
 
@@ -18,7 +18,7 @@ checks below unreliable.
 ## Release identity
 
 Record the final implementation commit and the OCI index digest from the successful GitHub Actions
-summary. Set `THOTH_IMAGE` in the untracked `.env.stage1.local` to the digest-qualified reference.
+summary. Set `THOTH_IMAGE` in the untracked `.env.local` to the digest-qualified reference.
 Never deploy a branch, `latest`, or `sha-*` tag.
 
 The digest must be built from the exact implementation commit that will be evaluated. Replacing
@@ -54,7 +54,8 @@ expected by the pinned image; do not change its ownership manually.
 
 ## Configure the local environment
 
-Copy `.env.local.example` to `.env.stage1.local` and fill the values locally. The file is
+Copy `.env.local.example` to `.env.local` (an existing `.env.stage1.local` is still read while no
+`.env.local` exists) and fill the values locally. The file is
 ignored by Git and must never be committed, pasted into a shared terminal, or attached to a change
 record. The variables Compose requires are `THOTH_IMAGE`, `THOTH_STAGE1_DATA_ROOT`,
 `THOTH_CONTROL_PLANE_API_KEY`, `THOTH_POSTGRES_PASSWORD`, and `THOTH_EDITOR_POSTGRES_PASSWORD`. Missing required variables make
@@ -78,9 +79,9 @@ the repository and give Compose only its absolute path.
 file on restricted storage, then export its path:
 
 ```bash
-install -m 600 /dev/null "$HOME/secrets/stage1.providers.env"
-$EDITOR "$HOME/secrets/stage1.providers.env"
-export THOTH_STAGE1_PROVIDER_ENV_FILE="$HOME/secrets/stage1.providers.env"
+install -m 600 /dev/null "$HOME/secrets/local.providers.env"
+$EDITOR "$HOME/secrets/local.providers.env"
+export THOTH_STAGE1_PROVIDER_ENV_FILE="$HOME/secrets/local.providers.env"
 ```
 
 The file holds exactly `THOTH_NOVITA_API_KEY` and `THOTH_SUBTITLE_OCR_MODEL`, plus the
@@ -119,10 +120,10 @@ topology with every `${VAR:?...}` left unresolved, which is the safe way to chec
 and mount targets.
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml config --quiet
-docker compose --env-file .env.stage1.local -f compose.local.yml config --images
-docker compose --env-file .env.stage1.local -f compose.local.yml config --no-interpolate
-docker compose --env-file .env.stage1.local -f compose.local.yml pull
+docker compose --env-file .env.local -f compose.local.yml config --quiet
+docker compose --env-file .env.local -f compose.local.yml config --images
+docker compose --env-file .env.local -f compose.local.yml config --no-interpolate
+docker compose --env-file .env.local -f compose.local.yml pull
 ```
 
 With the provider overlay, validate the merged pair as well. `--no-interpolate` alone stops
@@ -133,8 +134,8 @@ on another host, verify `docker compose config --help` includes `--no-env-resolu
 If unsupported, use `--quiet` or `--images`; do not remove just the no-env-resolution flag.
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml config --quiet
-docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml config --no-interpolate --no-env-resolution
+docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml config --quiet
+docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml config --no-interpolate --no-env-resolution
 ```
 
 `config --quiet` exits `0` and prints nothing when the merge is valid; a missing or unset
@@ -158,9 +159,9 @@ from its existing tables; a schema that is not a prefix of the chain is refused 
 Do not run `docker compose up` for `worker` without explicit live approval.
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml up -d --wait postgresql editor-postgresql temporal temporal-ui
-docker compose --env-file .env.stage1.local -f compose.local.yml run --rm --no-deps api adrie-control editor migrate
-docker compose --env-file .env.stage1.local -f compose.local.yml up -d --wait api
+docker compose --env-file .env.local -f compose.local.yml up -d --wait postgresql editor-postgresql temporal temporal-ui
+docker compose --env-file .env.local -f compose.local.yml run --rm --no-deps api adrie-control editor migrate
+docker compose --env-file .env.local -f compose.local.yml up -d --wait api
 ```
 
 Verify `http://127.0.0.1:8000/healthz`, `http://127.0.0.1:8000/readyz`, and namespace state with:
@@ -168,16 +169,16 @@ Verify `http://127.0.0.1:8000/healthz`, `http://127.0.0.1:8000/readyz`, and name
 ```bash
 curl -fsS http://127.0.0.1:8000/healthz
 curl -fsS http://127.0.0.1:8000/readyz
-docker compose --env-file .env.stage1.local -f compose.local.yml exec temporal temporal operator namespace describe --namespace thoth-stage1 --address temporal:7233
+docker compose --env-file .env.local -f compose.local.yml exec temporal temporal operator namespace describe --namespace thoth-stage1 --address temporal:7233
 ```
 
 Then run the deterministic runtime checks. Each command states the result that passes:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml exec api id -u
-docker compose --env-file .env.stage1.local -f compose.local.yml exec api id -g
-docker compose --env-file .env.stage1.local -f compose.local.yml exec api test -w /var/lib/thoth/artifacts
-docker compose --env-file .env.stage1.local -f compose.local.yml ps --format '{{.Service}} {{.Ports}}'
+docker compose --env-file .env.local -f compose.local.yml exec api id -u
+docker compose --env-file .env.local -f compose.local.yml exec api id -g
+docker compose --env-file .env.local -f compose.local.yml exec api test -w /var/lib/thoth/artifacts
+docker compose --env-file .env.local -f compose.local.yml ps --format '{{.Service}} {{.Ports}}'
 ```
 
 - `id -u` and `id -g` must both print `10001`.
@@ -189,8 +190,8 @@ Confirm PostgreSQL-backed Temporal history survives a restart before continuing.
 still be described after the restart:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml restart postgresql temporal
-docker compose --env-file .env.stage1.local -f compose.local.yml exec temporal temporal operator namespace describe --namespace thoth-stage1 --address temporal:7233
+docker compose --env-file .env.local -f compose.local.yml restart postgresql temporal
+docker compose --env-file .env.local -f compose.local.yml exec temporal temporal operator namespace describe --namespace thoth-stage1 --address temporal:7233
 ```
 
 Then run the non-live control-plane smoke before any live gate is considered.
@@ -204,8 +205,8 @@ redaction failure, or cleanup failure.
 Once the worker is approved and running, verify its identity and isolation:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml exec worker id -u
-docker inspect -f '{{json .NetworkSettings.Ports}}' "$(docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml ps -q worker)"
+docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml exec worker id -u
+docker inspect -f '{{json .NetworkSettings.Ports}}' "$(docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml ps -q worker)"
 ```
 
 - The identity command must print `10001`.
@@ -327,7 +328,7 @@ A draft opened from a `produce_video` run gains a narration only when someone pr
 - the bundled sound effects seeded once after the deploy that brings migration 0027:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml   -f compose.local.renderer.yml -f compose.local.web.yml run --rm --no-deps api adrie-control sfx seed
+docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml   -f compose.local.renderer.yml -f compose.local.web.yml run --rm --no-deps api adrie-control sfx seed
 ```
 
 Only files listed with a licence-free licence in `assets/sfx/LICENSES.json` are seeded
@@ -339,7 +340,7 @@ An empty licence file seeds nothing, and narration then places no sound effect.
 An ordinary restart keeps the same digest and the same environment:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml restart worker
+docker compose --env-file .env.local -f compose.local.yml -f compose.local.providers.yml restart worker
 ```
 
 Scout is retired, so there is no rollback mode; deployment rollback is the recovery mechanism.
