@@ -34,7 +34,7 @@ RUNTIME_PROVIDER = {
 
 
 def settings(**overrides: object) -> Settings:
-    values: dict[str, object] = {"THOTH_CONTROL_PLANE_API_KEY": "test-key"}
+    values: dict[str, object] = {"ADRIE_CONTROL_PLANE_API_KEY": "test-key"}
     values.update(overrides)
     return Settings(**values)
 
@@ -58,19 +58,19 @@ def provider_request(
 def test_prompt_provider_catalog_and_secrets_default_empty() -> None:
     config = settings()
 
-    assert config.THOTH_PROMPT_PROVIDER_CATALOG == ()
+    assert config.ADRIE_PROMPT_PROVIDER_CATALOG == ()
     assert config.prompt_provider_secrets == {}
 
 
 def test_prompt_provider_catalog_parses_runtime_definitions() -> None:
-    config = settings(THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER])
+    config = settings(ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER])
 
-    assert config.THOTH_PROMPT_PROVIDER_CATALOG[0].provider_id == "novita"
-    assert config.THOTH_PROMPT_PROVIDER_CATALOG[0].models[0].model_id == "deepseek/deepseek-v3.1"
+    assert config.ADRIE_PROMPT_PROVIDER_CATALOG[0].provider_id == "novita"
+    assert config.ADRIE_PROMPT_PROVIDER_CATALOG[0].models[0].model_id == "deepseek/deepseek-v3.1"
 
 
 def test_prompt_provider_secrets_values_are_secret_strings() -> None:
-    config = settings(THOTH_PROMPT_PROVIDER_SECRETS={"novita-main": "secret-value"})
+    config = settings(ADRIE_PROMPT_PROVIDER_SECRETS={"novita-main": "secret-value"})
 
     secrets = config.prompt_provider_secrets
     assert secrets["novita-main"].get_secret_value() == "secret-value"
@@ -80,7 +80,7 @@ def test_prompt_provider_secrets_values_are_secret_strings() -> None:
 def test_duplicate_provider_ids_are_rejected_safely() -> None:
     with pytest.raises(SettingsValidationError) as error:
         settings(
-            THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER, RUNTIME_PROVIDER],
+            ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER, RUNTIME_PROVIDER],
         )
     assert "novita" not in str(error.value)
 
@@ -91,11 +91,11 @@ def test_duplicate_model_ids_within_a_provider_are_rejected() -> None:
         "models": [RUNTIME_PROVIDER["models"][0], RUNTIME_PROVIDER["models"][0]],
     }
     with pytest.raises(SettingsValidationError):
-        settings(THOTH_PROMPT_PROVIDER_CATALOG=[duplicated])
+        settings(ADRIE_PROMPT_PROVIDER_CATALOG=[duplicated])
 
 
 def test_catalog_public_projection_omits_endpoint_and_credential_reference() -> None:
-    config = settings(THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER])
+    config = settings(ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER])
 
     public = public_prompt_provider_catalog(config)
 
@@ -109,7 +109,7 @@ def test_catalog_public_projection_omits_endpoint_and_credential_reference() -> 
 
 def test_public_projection_filters_disabled_providers() -> None:
     disabled = {**RUNTIME_PROVIDER, "provider_id": "off", "enabled": False}
-    config = settings(THOTH_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER, disabled])
+    config = settings(ADRIE_PROMPT_PROVIDER_CATALOG=[RUNTIME_PROVIDER, disabled])
 
     public = public_prompt_provider_catalog(config)
 

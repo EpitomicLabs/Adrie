@@ -25,11 +25,11 @@ from adrie_control_plane.metering import MeterScope
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "editor"
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
 NOW = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
 
 pytestmark = pytest.mark.skipif(
-    not DATABASE_URL, reason="THOTH_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
+    not DATABASE_URL, reason="ADRIE_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
 )
 
 

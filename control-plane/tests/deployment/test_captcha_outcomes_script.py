@@ -14,7 +14,7 @@ SCRIPT = ROOT / "scripts" / "ops" / "captcha-outcomes.sh"
 LINE = "INFO adrie_control_plane.acquisition.captcha tiktok captcha outcome"
 
 
-def _run(tmp_path: Path, worker_log: str) -> str:
+def _run(tmp_path: Path, worker_log: str, data_root_name: str = "ADRIE_LOCAL_DATA_ROOT") -> str:
     """Run the script against a fake `docker` that prints `worker_log` as the worker's log."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -23,7 +23,7 @@ def _run(tmp_path: Path, worker_log: str) -> str:
     fake.write_text(f'#!/usr/bin/env bash\ncat "{tmp_path / "worker.log"}"\n', encoding="utf-8")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     env_file = tmp_path / "stage1.env"
-    env_file.write_text(f"THOTH_STAGE1_DATA_ROOT={tmp_path / 'data'}\n", encoding="utf-8")
+    env_file.write_text(f"{data_root_name}={tmp_path / 'data'}\n", encoding="utf-8")
     result = subprocess.run(
         ["bash", str(SCRIPT), str(env_file)],
         capture_output=True,
@@ -63,3 +63,9 @@ def test_the_deploy_saves_the_outcomes_before_the_worker_stops() -> None:
     deploy = _repo_text("scripts/ops/deploy-local.sh")
     assert deploy.index("captcha-outcomes.sh") < deploy.index("step stop-worker")
     assert "captcha-stats:" in _repo_text("Makefile")
+
+
+def test_outcomes_script_reads_the_old_data_root_name(tmp_path: Path) -> None:
+    line = f"2026-10-23T10:00:01Z {LINE} subtype=whirl solved=true attempts=1 reason=none\n"
+    _run(tmp_path, line, data_root_name="THOTH_STAGE1_DATA_ROOT")
+    assert len(_saved(tmp_path)) == 1

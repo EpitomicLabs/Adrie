@@ -10,16 +10,16 @@ import pytest
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "editor"
-DATABASE_URL = os.environ.get("THOTH_TEST_EDITOR_DATABASE_URL", "")
+DATABASE_URL = os.environ.get("ADRIE_TEST_EDITOR_DATABASE_URL", "")
 
 #: CI and `make test-postgres` set this: there a skipped Postgres test is a failure.
-REQUIRED = os.environ.get("THOTH_REQUIRE_POSTGRES_TESTS") == "1"
+REQUIRED = os.environ.get("ADRIE_REQUIRE_POSTGRES_TESTS") == "1"
 
 if REQUIRED and not DATABASE_URL:
-    raise RuntimeError("THOTH_REQUIRE_POSTGRES_TESTS=1 but THOTH_TEST_EDITOR_DATABASE_URL is unset")
+    raise RuntimeError("ADRIE_REQUIRE_POSTGRES_TESTS=1 but ADRIE_TEST_EDITOR_DATABASE_URL is unset")
 
 pytestmark = pytest.mark.skipif(
-    not DATABASE_URL, reason="THOTH_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
+    not DATABASE_URL, reason="ADRIE_TEST_EDITOR_DATABASE_URL points at a disposable Postgres"
 )
 
 

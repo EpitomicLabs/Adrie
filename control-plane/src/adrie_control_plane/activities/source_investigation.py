@@ -95,15 +95,15 @@ def _coerce_capability(
 
 def _account_store(settings: Settings) -> SourceAccountStore | None:
     vault = Vault.from_key(settings.account_vault_key)
-    if vault is None or settings.THOTH_EDITOR_DATABASE_URL is None:
+    if vault is None or settings.ADRIE_EDITOR_DATABASE_URL is None:
         logger.warning("source accounts unavailable; acquisition runs anonymously")
         return None
-    return SourceAccountStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value(), vault)
+    return SourceAccountStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value(), vault)
 
 
 def _account_profiles(settings: Settings) -> AccountProfiles | None:
     vault = Vault.from_key(settings.account_vault_key)
-    return None if vault is None else AccountProfiles(vault, settings.THOTH_ACCOUNT_PROFILE_DIR)
+    return None if vault is None else AccountProfiles(vault, settings.ADRIE_ACCOUNT_PROFILE_DIR)
 
 
 def build_production_acquisition_runner(settings: Settings) -> AcquisitionRunner:
@@ -400,12 +400,12 @@ def build_source_investigation_activity(
 ]:
     """Bind the production activity to the same configured root used by FastAPI."""
 
-    artifact_root = settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
+    artifact_root = settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
     selected_runner = runner or build_production_acquisition_runner(settings)
     selected_capability = _coerce_capability(capability)
     selected_reports = reports or connect_reports(settings)
     selected_media = media or build_media_store(settings)
-    scratch_dir = settings.THOTH_MEDIA_SCRATCH_DIR
+    scratch_dir = settings.ADRIE_MEDIA_SCRATCH_DIR
 
     @activity.defn(name="inspect_source_candidates")
     async def configured_source_investigation_activity(

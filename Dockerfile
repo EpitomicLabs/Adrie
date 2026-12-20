@@ -16,9 +16,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     UV_PYTHON=/usr/local/bin/python3.12 \
     UV_PYTHON_DOWNLOADS=never \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
-    THOTH_FFMPEG=/usr/bin/ffmpeg \
-    THOTH_FFPROBE=/usr/bin/ffprobe \
+    ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
+    ADRIE_FFMPEG=/usr/bin/ffmpeg \
+    ADRIE_FFPROBE=/usr/bin/ffprobe \
     YTDLP=/opt/thoth/python/.venv/bin/yt-dlp \
     PATH=/opt/thoth/python/.venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 

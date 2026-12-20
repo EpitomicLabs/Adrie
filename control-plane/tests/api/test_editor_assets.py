@@ -75,7 +75,7 @@ class BrokenEditorAssetRepository(MemoryEditorAssetRepository):
 
 def assets_app(gateway, repository: MemoryEditorAssetRepository | None = None):
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         None,
         editor_asset_repository=repository or MemoryEditorAssetRepository(),
@@ -174,7 +174,7 @@ async def test_asset_route_reports_a_failing_store_as_unavailable(gateway) -> No
 @pytest.mark.asyncio
 async def test_asset_route_reports_unconfigured_persistence(gateway) -> None:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway, project_store=OPEN_PROJECTS
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -214,9 +214,9 @@ def preview_app(gateway, tmp_path: Path, records=None, **overrides):
     )
     return create_app(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=seeded_root(tmp_path),
-            THOTH_EDITOR_PREVIEW_SIGNING_KEY=PREVIEW_KEY,
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=seeded_root(tmp_path),
+            ADRIE_EDITOR_PREVIEW_SIGNING_KEY=PREVIEW_KEY,
             **overrides,
         ),
         gateway,
@@ -280,7 +280,7 @@ async def test_capability_cookie_is_secure_on_an_https_site_behind_a_plain_http_
 ) -> None:
     # Caddy terminates TLS and talks plain HTTP to the API, so the request scheme says nothing
     # about the browser's; the site origin decides, as for the session cookie (audit A3).
-    app = preview_app(gateway, tmp_path, THOTH_SITE_ORIGIN="https://thoth.example")
+    app = preview_app(gateway, tmp_path, ADRIE_SITE_ORIGIN="https://thoth.example")
     async with client_for(app, "http://test") as client:
         issued = await client.post(CAPABILITY_URL, headers=AUTH_HEADERS)
 
@@ -417,8 +417,8 @@ async def test_preview_never_serves_an_unsafe_locator(
 async def test_preview_routes_report_an_unconfigured_signing_key(gateway, tmp_path: Path) -> None:
     app = create_app(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=seeded_root(tmp_path),
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=seeded_root(tmp_path),
         ),
         gateway,
         None,
@@ -446,7 +446,7 @@ async def test_preview_contract_never_publishes_the_capability_or_the_signing_ke
     schema = json.dumps(document)
 
     assert PREVIEW_KEY not in schema
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in schema
+    assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY" not in schema
     # The capability is declared as a cookie and nowhere else: no path segment,
     # no query parameter, and no published example carrying a signed value.
     locations = {
@@ -525,7 +525,7 @@ async def test_a_glance_of_an_unknown_asset_is_not_found(gateway, tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_a_missing_ffmpeg_answers_503_with_its_code(gateway, tmp_path: Path) -> None:
-    app = preview_app(gateway, tmp_path, THOTH_FFMPEG="/nonexistent/ffmpeg")
+    app = preview_app(gateway, tmp_path, ADRIE_FFMPEG="/nonexistent/ffmpeg")
     async with client_for(app) as client:
         response = await client.get(GLANCE_URL, headers=AUTH_HEADERS)
 

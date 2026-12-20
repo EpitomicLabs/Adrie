@@ -37,18 +37,18 @@ Press `Ctrl+C` in the Vite terminal to stop the frontend. The containers keep ru
 ### Sign-in and troubleshooting
 
 - **Password form.** Use the development account configured on the API.
-  The local stack usually reads `THOTH_AUTH_DEV_USERNAME` and
-  `THOTH_AUTH_DEV_PASSWORD` from the untracked `.env.local` (or an older `.env.stage1.local`). The example
+  The local stack usually reads `ADRIE_AUTH_DEV_USERNAME` and
+  `ADRIE_AUTH_DEV_PASSWORD` from the untracked `.env.local` (or an older `.env.stage1.local`). The example
   file contains placeholders. Keep the values out of documentation and logs.
 - **Provider sign-in.** Use the configured site at [localhost:8088](http://localhost:8088)
   for Google or GitHub callbacks and the email verification step.
 - **Missing sign-in method.** Check [the provider list](http://127.0.0.1:5173/auth/providers)
   and the [API settings](control-plane.md#who-may-sign-in).
 - **Origin rejected.** Use the exact loopback URL printed by Vite. Keep the API
-  setting `THOTH_SITE_ORIGIN=http://localhost:8088` for the local stack. The proxy
+  setting `ADRIE_SITE_ORIGIN=http://localhost:8088` for the local stack. The proxy
   checks the browser origin against its own host and port before forwarding it
   as the local stack's default.
-- **Unexpected account.** Start Vite without `THOTH_DEV_TOKEN` when testing browser
+- **Unexpected account.** Start Vite without `ADRIE_DEV_TOKEN` when testing browser
   sign-in. A token set in the server environment adds a bearer header to requests.
 
 ## Local development
@@ -66,8 +66,8 @@ Temporal server on ports already held by Docker.
 ### The `adrie-control` client
 
 Run `adrie-control` from `control-plane/` after [installing dependencies](../control-plane/README.md).
-Set `THOTH_CONTROL_PLANE_URL` (default `http://localhost:8000`) and supply
-`THOTH_CONTROL_PLANE_API_KEY` through the environment. Keep secrets out of shell history.
+Set `ADRIE_CONTROL_PLANE_URL` (default `http://localhost:8000`) and supply
+`ADRIE_CONTROL_PLANE_API_KEY` through the environment. Keep secrets out of shell history.
 
 Use `uv run adrie-control workflow --help` to inspect commands without starting a run.
 The following are separate examples for a real workspace. Replace the placeholders

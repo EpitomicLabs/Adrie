@@ -25,8 +25,8 @@ QUEUED_SUMMARY = {
 
 
 def _configure(monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_URL", "http://control-plane.test")
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "test-key")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_URL", "http://control-plane.test")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "test-key")
 
 
 def test_cli_posts_the_same_v1_request(respx_mock: respx.MockRouter, monkeypatch) -> None:
@@ -155,7 +155,7 @@ def test_editor_migrate_uses_the_runtime_python_migrations_directory(monkeypatch
         cli,
         "Settings",
         lambda: type(
-            "SettingsStub", (), {"THOTH_EDITOR_DATABASE_URL": SecretStr("postgresql://test")}
+            "SettingsStub", (), {"ADRIE_EDITOR_DATABASE_URL": SecretStr("postgresql://test")}
         )(),
     )
     called_with: list[object] = []
@@ -189,8 +189,8 @@ def test_projects_import_reads_the_rust_json_from_stdin(monkeypatch) -> None:
     engine = sqlite_engine()
     Base.metadata.create_all(engine)
     store = ProjectStore(engine)
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://unused/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://unused/db")
     monkeypatch.setattr(cli.ProjectStore, "connect", classmethod(lambda cls, url: store))
     runner = CliRunner()
     first = runner.invoke(
@@ -225,8 +225,8 @@ def test_tokens_create_prints_one_working_token_and_creates_the_user(monkeypatch
             )
         )
     store = AccountStore(engine)
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://unused/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://unused/db")
     monkeypatch.setattr(cli.AccountStore, "connect", classmethod(lambda cls, url: store))
     result = CliRunner().invoke(
         cli.app, ["tokens", "create", "--email", "Dev@Acme.test", "--name", "vite"]
@@ -259,8 +259,8 @@ def test_quotas_and_prices_from_the_cli(monkeypatch) -> None:
             )
         )
     store = UsageStore(engine)
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://unused/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://unused/db")
     monkeypatch.setattr(cli.UsageStore, "connect", classmethod(lambda cls, url: store))
     assert runner.invoke(app, ["quotas", "set", "ws_a", "instagram", "1"]).exit_code == 0
     shown = runner.invoke(app, ["quotas", "show", "ws_a"]).output
@@ -303,8 +303,8 @@ def test_plans_rates_and_grants_from_the_cli(monkeypatch) -> None:
             )
         )
     store = BillingStore(engine)
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://unused/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://unused/db")
     monkeypatch.setattr(cli.BillingStore, "connect", classmethod(lambda cls, url: store))
     made = runner.invoke(
         app,
@@ -395,7 +395,7 @@ def test_both_cli_names_run_the_same_app() -> None:
 
 def test_both_preflight_names_run_the_same_check(tmp_path) -> None:
     env_file = tmp_path / "local.env"
-    env_file.write_text("THOTH_IMAGE=not-a-digest\n", encoding="utf-8")
+    env_file.write_text("ADRIE_IMAGE=not-a-digest\n", encoding="utf-8")
     runner = CliRunner()
     new = runner.invoke(app, ["operations", "local-preflight", "--env-file", str(env_file)])
     old = runner.invoke(app, ["operations", "stage1-local-preflight", "--env-file", str(env_file)])

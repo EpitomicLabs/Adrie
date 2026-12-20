@@ -126,18 +126,18 @@ async def capture(case: str, url: str, out: Path, *, original: bool) -> None:
             raise SystemExit(f"acquisition failed: {code}")
         video = next(m for m in result.report.media if m.kind == "video")
         path = root / video.location
-        probe = FfprobeDuration(settings.THOTH_FFPROBE)
+        probe = FfprobeDuration(settings.ADRIE_FFPROBE)
         duration = video.duration_seconds or await probe.duration(path)
         recorded = await record_ocr(
             path,
             duration,
-            frames=FfmpegFrameSource(settings.THOTH_FFMPEG),
+            frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
             probe=probe,
             text=RapidOcrReader(angle=False),
-            max_frames=settings.THOTH_SUBTITLE_OCR_MAX_FRAMES,
+            max_frames=settings.ADRIE_SUBTITLE_OCR_MAX_FRAMES,
             trim_allowed=not original,
-            tracker=FfmpegRegionTracker(settings.THOTH_FFMPEG),
-            judge=AgnoCaptionJudge(key, settings.THOTH_SOURCE_VISION_MODEL)
+            tracker=FfmpegRegionTracker(settings.ADRIE_FFMPEG),
+            judge=AgnoCaptionJudge(key, settings.ADRIE_SOURCE_VISION_MODEL)
             if (key := settings.openrouter_api_key)
             else None,
         )

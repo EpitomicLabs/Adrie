@@ -103,11 +103,11 @@ def build_style_sandbox_gateway(
 ) -> HttpStyleSandboxGateway | UnavailableStyleSandboxGateway:
     """The probe transport when both its URL and credential are set; else always unavailable."""
     if (
-        settings.THOTH_RENDERER_SANDBOX_URL is None
-        or settings.THOTH_RENDERER_SANDBOX_CREDENTIAL is None
+        settings.ADRIE_RENDERER_SANDBOX_URL is None
+        or settings.ADRIE_RENDERER_SANDBOX_CREDENTIAL is None
     ):
         return UnavailableStyleSandboxGateway()
     return HttpStyleSandboxGateway(
-        base_url=str(settings.THOTH_RENDERER_SANDBOX_URL),
-        credential=settings.THOTH_RENDERER_SANDBOX_CREDENTIAL,
+        base_url=str(settings.ADRIE_RENDERER_SANDBOX_URL),
+        credential=settings.ADRIE_RENDERER_SANDBOX_CREDENTIAL,
     )

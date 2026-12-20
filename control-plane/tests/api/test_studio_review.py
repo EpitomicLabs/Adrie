@@ -91,7 +91,7 @@ class StubReviewRepository:
 
 def client(gateway, repository: StubReviewRepository | None) -> httpx.AsyncClient:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         studio_review_repository=repository,
         project_store=OPEN_PROJECTS,

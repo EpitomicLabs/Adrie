@@ -69,7 +69,7 @@ def made(gateway, monkeypatch):
         )
 
     monkeypatch.setattr(dependencies, "resolve_principal", principal)
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
     harness = Gateway()
     app.state.style_harness_gateway = harness
     app.state.style_harness_runs = InMemoryStyleHarnessRunRepository()

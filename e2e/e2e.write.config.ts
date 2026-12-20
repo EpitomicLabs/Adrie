@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 // project's id sits beside it. No model is configured here, so an agent step cannot run.
 const beside = (name: string, env?: string) =>
   readFileSync(env ?? new URL(`../../${name}`, import.meta.url), 'utf8').trim();
-const TOKEN = beside('e2e-write-token', process.env.THOTH_E2E_WRITE_TOKEN_FILE);
-const PROJECT = beside('e2e-write-project', process.env.THOTH_E2E_WRITE_PROJECT_FILE);
+const TOKEN = beside('e2e-write-token', process.env.ADRIE_E2E_WRITE_TOKEN_FILE);
+const PROJECT = beside('e2e-write-project', process.env.ADRIE_E2E_WRITE_PROJECT_FILE);
 
 // The browser refuses every write except a preview capability and the throwaway project's own
 // routes, and never lets a voice, a model or a run start, whatever a test or a stray click does.

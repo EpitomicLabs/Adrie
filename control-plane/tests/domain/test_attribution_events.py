@@ -47,6 +47,6 @@ def test_an_unknown_code_is_rejected() -> None:
 def test_model_directories_default_to_the_image_paths() -> None:
     from adrie_control_plane.config import Settings
 
-    settings = Settings(THOTH_CONTROL_PLANE_API_KEY="test-only")  # type: ignore[call-arg]
-    assert Path("/opt/thoth/models/whisper-large-v3-turbo") == settings.THOTH_WHISPER_MODEL_DIR
-    assert Path("/opt/thoth/models/diarization") == settings.THOTH_DIARIZATION_MODEL_DIR
+    settings = Settings(ADRIE_CONTROL_PLANE_API_KEY="test-only")  # type: ignore[call-arg]
+    assert Path("/opt/thoth/models/whisper-large-v3-turbo") == settings.ADRIE_WHISPER_MODEL_DIR
+    assert Path("/opt/thoth/models/diarization") == settings.ADRIE_DIARIZATION_MODEL_DIR

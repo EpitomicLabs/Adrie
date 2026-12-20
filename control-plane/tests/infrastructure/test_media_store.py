@@ -18,10 +18,10 @@ from adrie_control_plane.infrastructure.media_store import (
 )
 
 LOCATION = "reports/wf_a/media/tiktok-1.mp4"
-S3_ENDPOINT = os.environ.get("THOTH_TEST_MEDIA_S3_ENDPOINT", "")
-REQUIRED = os.environ.get("THOTH_REQUIRE_MINIO_TESTS") == "1"
+S3_ENDPOINT = os.environ.get("ADRIE_TEST_MEDIA_S3_ENDPOINT", "")
+REQUIRED = os.environ.get("ADRIE_REQUIRE_MINIO_TESTS") == "1"
 if REQUIRED and not S3_ENDPOINT:
-    raise RuntimeError("THOTH_REQUIRE_MINIO_TESTS=1 but THOTH_TEST_MEDIA_S3_ENDPOINT is unset")
+    raise RuntimeError("ADRIE_REQUIRE_MINIO_TESTS=1 but ADRIE_TEST_MEDIA_S3_ENDPOINT is unset")
 
 STORES = [
     "local",
@@ -34,8 +34,8 @@ def _s3_client():
 
     return Minio(
         S3_ENDPOINT,
-        access_key=os.environ["THOTH_TEST_MEDIA_S3_ACCESS_KEY"],
-        secret_key=os.environ["THOTH_TEST_MEDIA_S3_SECRET_KEY"],
+        access_key=os.environ["ADRIE_TEST_MEDIA_S3_ACCESS_KEY"],
+        secret_key=os.environ["ADRIE_TEST_MEDIA_S3_SECRET_KEY"],
         secure=False,
     )
 
@@ -188,7 +188,7 @@ def test_the_local_store_check_needs_its_root(tmp_path: Path) -> None:
 
 def test_without_an_endpoint_the_store_is_local_on_the_artifact_root(tmp_path: Path) -> None:
     store = build_media_store(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="k", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path)
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path)
     )
     assert isinstance(store, LocalMediaStore)
     assert store.root == tmp_path.resolve()
@@ -234,7 +234,7 @@ def test_an_endpoint_without_both_keys_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(SettingsValidationError, match="media_s3_credentials_missing"):
         build_media_store(
-            Settings(THOTH_CONTROL_PLANE_API_KEY="k", THOTH_MEDIA_S3_ENDPOINT="127.0.0.1:9")
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_MEDIA_S3_ENDPOINT="127.0.0.1:9")
         )
 
 
@@ -243,10 +243,10 @@ def test_an_endpoint_selects_the_s3_store(tmp_path: Path) -> None:
 
     store = build_media_store(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="k",
-            THOTH_MEDIA_S3_ENDPOINT="127.0.0.1:9",
-            THOTH_MEDIA_S3_ACCESS_KEY="a",
-            THOTH_MEDIA_S3_SECRET_KEY="b",
+            ADRIE_CONTROL_PLANE_API_KEY="k",
+            ADRIE_MEDIA_S3_ENDPOINT="127.0.0.1:9",
+            ADRIE_MEDIA_S3_ACCESS_KEY="a",
+            ADRIE_MEDIA_S3_SECRET_KEY="b",
         )
     )
     assert isinstance(store, S3MediaStore)
@@ -271,11 +271,11 @@ def test_the_production_client_verifies_tls_with_the_certifi_bundle() -> None:
 
     store = S3MediaStore.from_settings(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="k",
-            THOTH_MEDIA_S3_ENDPOINT="s3.example.test",
-            THOTH_MEDIA_S3_ACCESS_KEY="a",
-            THOTH_MEDIA_S3_SECRET_KEY="b",
-            THOTH_MEDIA_S3_SECURE=True,
+            ADRIE_CONTROL_PLANE_API_KEY="k",
+            ADRIE_MEDIA_S3_ENDPOINT="s3.example.test",
+            ADRIE_MEDIA_S3_ACCESS_KEY="a",
+            ADRIE_MEDIA_S3_SECRET_KEY="b",
+            ADRIE_MEDIA_S3_SECURE=True,
         )
     )
     pool = store._client._http.connection_pool_kw
@@ -395,11 +395,11 @@ def test_the_local_probe_source_of_an_absent_object_is_unavailable(tmp_path: Pat
 def test_signing_a_probe_url_makes_no_network_call(tmp_path: Path) -> None:
     # Port 9 is closed: without an explicit region minio would ask the bucket for its location.
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
-        THOTH_MEDIA_S3_ENDPOINT="127.0.0.1:9",
-        THOTH_MEDIA_S3_ACCESS_KEY="access",
-        THOTH_MEDIA_S3_SECRET_KEY="secret-key",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+        ADRIE_MEDIA_S3_ENDPOINT="127.0.0.1:9",
+        ADRIE_MEDIA_S3_ACCESS_KEY="access",
+        ADRIE_MEDIA_S3_SECRET_KEY="secret-key",
     )
     url = build_media_store(settings).probe_source(LOCATION)
     assert url.startswith(f"http://127.0.0.1:9/thoth-media/{LOCATION}?")

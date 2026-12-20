@@ -48,7 +48,7 @@ def client(
     monkeypatch.setattr("adrie_control_plane.api.app.probe_media", probe_media)
     (tmp_path / "root").mkdir(exist_ok=True)
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path / "root"
+        ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path / "root"
     )
     seed_media(build_media_store(settings), tmp_path)
     app = create_app(

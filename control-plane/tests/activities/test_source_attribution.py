@@ -31,7 +31,7 @@ ORIGINAL = "https://www.tiktok.com/@vincentius.christ76/video/767713723543468775
 
 def _settings(tmp_path: Path) -> Settings:
     return Settings(  # type: ignore[arg-type]
-        THOTH_CONTROL_PLANE_API_KEY="k", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
+        ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
     )
 
 
@@ -224,8 +224,8 @@ async def test_discard_removes_only_a_candidate_directory_inside_the_root(tmp_pa
 
 def test_production_ports_follow_the_configured_keys(tmp_path: Path) -> None:
     common: dict[str, Any] = {
-        "THOTH_CONTROL_PLANE_API_KEY": "k",
-        "THOTH_CONTROL_PLANE_ARTIFACT_ROOT": tmp_path,
+        "ADRIE_CONTROL_PLANE_API_KEY": "k",
+        "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT": tmp_path,
     }
     from adrie_control_plane.attribution.adapters.frames import FfmpegSceneDetector
     from adrie_control_plane.attribution.adapters.jev import JevDecisionModel
@@ -235,9 +235,9 @@ def test_production_ports_follow_the_configured_keys(tmp_path: Path) -> None:
 
     # Operator, 2026-10-13: vision and Jev are required; no key is an error, not a rules path.
     with pytest.raises(SettingsValidationError, match="openrouter_key_missing"):
-        build_production_ports(Settings(**common, THOTH_OPENROUTER_API_KEY=None), tmp_path)
+        build_production_ports(Settings(**common, ADRIE_OPENROUTER_API_KEY=None), tmp_path)
     ports = build_production_ports(
-        Settings(**common, THOTH_OPENROUTER_API_KEY="or-synthetic-key"), tmp_path
+        Settings(**common, ADRIE_OPENROUTER_API_KEY="or-synthetic-key"), tmp_path
     )
 
     assert isinstance(ports.vision, AgnoVisionReader)
@@ -252,9 +252,9 @@ def test_provider_keys_never_reach_an_adapter_repr_or_the_ports(tmp_path: Path) 
     # returns is built from an adapter, so a key that is absent from their repr cannot leak.
     ports = build_production_ports(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="k",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
-            THOTH_OPENROUTER_API_KEY="or-canary-0123456789",
+            ADRIE_CONTROL_PLANE_API_KEY="k",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+            ADRIE_OPENROUTER_API_KEY="or-canary-0123456789",
         ),
         tmp_path,
     )
@@ -282,16 +282,16 @@ def test_production_discovery_leases_from_the_account_store_when_configured(
     from adrie_control_plane.attribution.adapters.discovery import StoreLeases
 
     common: dict[str, Any] = {
-        "THOTH_CONTROL_PLANE_API_KEY": "k",
-        "THOTH_CONTROL_PLANE_ARTIFACT_ROOT": tmp_path,
-        "THOTH_OPENROUTER_API_KEY": "or-synthetic-key",
+        "ADRIE_CONTROL_PLANE_API_KEY": "k",
+        "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT": tmp_path,
+        "ADRIE_OPENROUTER_API_KEY": "or-synthetic-key",
     }
     anonymous = build_production_ports(Settings(**common), tmp_path)
     signed_in = build_production_ports(
         Settings(
             **common,
-            THOTH_ACCOUNT_VAULT_KEY=Fernet.generate_key().decode(),
-            THOTH_EDITOR_DATABASE_URL="postgresql://u:p@127.0.0.1:1/editor",
+            ADRIE_ACCOUNT_VAULT_KEY=Fernet.generate_key().decode(),
+            ADRIE_EDITOR_DATABASE_URL="postgresql://u:p@127.0.0.1:1/editor",
         ),
         tmp_path,
     )
@@ -310,10 +310,10 @@ async def test_the_activity_builds_without_a_key_and_fails_typed_when_called(
     )
 
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
-        THOTH_OPENROUTER_API_KEY=None,
-        THOTH_SOURCE_ATTRIBUTION_ENABLED=False,
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+        ADRIE_OPENROUTER_API_KEY=None,
+        ADRIE_SOURCE_ATTRIBUTION_ENABLED=False,
     )
     configured = build_source_attribution_activity(settings, reports=report_store)
     _persist(tmp_path, report_store, _report())

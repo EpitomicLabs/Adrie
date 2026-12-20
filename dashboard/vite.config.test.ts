@@ -14,8 +14,14 @@ test("a local developer token is added on the dev server only when set", () => {
   const request = { setHeader: (name: string, value: string) => headers.set(name, value) };
   injectDevToken(request, {});
   expect(headers.size).toBe(0);
-  injectDevToken(request, { THOTH_DEV_TOKEN: "thoth_pat_local" });
+  injectDevToken(request, { ADRIE_DEV_TOKEN: "thoth_pat_local" });
   expect(headers.get("Authorization")).toBe("Bearer thoth_pat_local");
+});
+
+test("the dev token still reads its old name", () => {
+  const headers = new Map<string, string>();
+  injectDevToken({ setHeader: (name, value) => headers.set(name, value) }, { THOTH_DEV_TOKEN: "thoth_pat_old" });
+  expect(headers.get("Authorization")).toBe("Bearer thoth_pat_old");
 });
 
 test("a build refuses a control-plane key in the bundle environment", () => {

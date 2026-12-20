@@ -1,6 +1,6 @@
 """Chromium for the browser-backed card tests: skipped locally without it, required in CI.
 
-CI sets THOTH_REQUIRE_BROWSER_TESTS=1 and installs Chromium, so a missing browser fails the run
+CI sets ADRIE_REQUIRE_BROWSER_TESTS=1 and installs Chromium, so a missing browser fails the run
 instead of letting a broken selector pass unseen (spec 5c-2), like the PostgreSQL and MinIO
 suites.
 """
@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-REQUIRED = os.environ.get("THOTH_REQUIRE_BROWSER_TESTS") == "1"
+REQUIRED = os.environ.get("ADRIE_REQUIRE_BROWSER_TESTS") == "1"
 
 try:
     from playwright import async_api

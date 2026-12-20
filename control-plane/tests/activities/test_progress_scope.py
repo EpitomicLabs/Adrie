@@ -113,7 +113,7 @@ def test_the_source_worker_carries_both_scope_interceptors(
         "build_footage_activity",
     ):
         monkeypatch.setattr(worker, name, lambda *args, **kwargs: object())
-    settings = Settings(THOTH_CONTROL_PLANE_API_KEY="k")
+    settings = Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     worker.build_source_investigation_worker(object(), settings, reports=object(), media=object())
     names = [type(interceptor).__name__ for interceptor in recorded["interceptors"]]
     assert names == ["MeterScopeInterceptor", "ProgressScopeInterceptor"]

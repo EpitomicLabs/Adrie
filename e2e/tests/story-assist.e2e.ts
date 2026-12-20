@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Read-only: these tests open screens and never press Assist's propose, apply or save, so no
 // provider is called and no draft changes. Labels match both UI languages (en, id).
-const DRAFT = process.env.THOTH_E2E_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_DRAFT ?? '';
 
 test('a finished run opens its draft in Studio', async ({ app, agent, screen }) => {
   await app.open('/workflows');

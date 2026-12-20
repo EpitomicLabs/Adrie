@@ -52,7 +52,7 @@ def api(gateway, tmp_path: Path, monkeypatch):
     root.mkdir()
     media = LocalMediaStore(root)
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=root),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=root),
         gateway,
         None,
         project_store=Projects(),

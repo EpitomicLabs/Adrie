@@ -20,7 +20,7 @@ async def xendit_webhook(
 ) -> dict[str, str]:
     settings = request.app.state.settings
     store = request.app.state.billing_store
-    expected = settings.THOTH_XENDIT_CALLBACK_TOKEN
+    expected = settings.ADRIE_XENDIT_CALLBACK_TOKEN
     if expected is None or store is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "billing_unavailable")
     if token is None or not compare_digest(token.encode(), expected.get_secret_value().encode()):

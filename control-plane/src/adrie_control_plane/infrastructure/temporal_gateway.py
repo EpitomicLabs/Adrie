@@ -74,15 +74,15 @@ class TemporalWorkflowGateway:
     @classmethod
     async def connect(cls, settings: Settings) -> TemporalWorkflowGateway:
         client = await Client.connect(
-            settings.THOTH_TEMPORAL_TARGET,
-            namespace=settings.THOTH_TEMPORAL_NAMESPACE,
+            settings.ADRIE_TEMPORAL_TARGET,
+            namespace=settings.ADRIE_TEMPORAL_NAMESPACE,
             data_converter=pydantic_data_converter,
         )
         return cls(
             client,
-            attribute_source=settings.THOTH_SOURCE_ATTRIBUTION_ENABLED,
-            assemble_content=settings.THOTH_CONTENT_ASSEMBLY_ENABLED,
-            build_footage=settings.THOTH_FOOTAGE_ENABLED,
+            attribute_source=settings.ADRIE_SOURCE_ATTRIBUTION_ENABLED,
+            assemble_content=settings.ADRIE_CONTENT_ASSEMBLY_ENABLED,
+            build_footage=settings.ADRIE_FOOTAGE_ENABLED,
         )
 
     async def check_connection(self) -> bool:

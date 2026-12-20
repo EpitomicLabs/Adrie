@@ -84,7 +84,7 @@ def accounts() -> AccountViews:
 def build_app(gateway, stores, accounts=None):
     projects, runs, reports = stores
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,
@@ -227,7 +227,7 @@ async def test_accounts_need_a_platform_admin_principal(gateway, stores, account
 
 @pytest.mark.asyncio
 async def test_an_inbox_without_stores_is_empty_but_serves(gateway) -> None:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/api/v1/inbox", headers=AUTH)

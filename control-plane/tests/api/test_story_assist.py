@@ -30,7 +30,7 @@ BODY = {"base_revision": 1, "beat": "hook", "clip_ids": ["clip_hook"]}
 
 def client(output: StoryAssistOutput, **overrides: Any) -> httpx.AsyncClient:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         MemoryEditDocumentRepository(),
         project_store=OPEN_PROJECTS,

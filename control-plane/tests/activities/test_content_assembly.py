@@ -25,7 +25,7 @@ from tests.conftest import DownReports
 
 def _settings(tmp_path: Path) -> Settings:
     return Settings(  # type: ignore[arg-type]
-        THOTH_CONTROL_PLANE_API_KEY="k", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
+        ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
     )
 
 
@@ -371,13 +371,13 @@ def test_production_reads_captions_in_one_pass_and_edges_in_the_band() -> None:
     assembler = build_production_assembler(
         SimpleNamespace(  # type: ignore[arg-type]
             openrouter_api_key=None,
-            THOTH_FFMPEG="ffmpeg",
-            THOTH_FFPROBE="ffprobe",
-            THOTH_FOOTAGE_ENABLED=False,
-            THOTH_EDITOR_DATABASE_URL=None,
-            THOTH_SUBTITLE_OCR_MAX_FRAMES=12,
-            THOTH_EMBEDDING_MODEL_DIR=Path("models/embedding"),
-            THOTH_FOOTAGE_STORY_MIN=0.36,
+            ADRIE_FFMPEG="ffmpeg",
+            ADRIE_FFPROBE="ffprobe",
+            ADRIE_FOOTAGE_ENABLED=False,
+            ADRIE_EDITOR_DATABASE_URL=None,
+            ADRIE_SUBTITLE_OCR_MAX_FRAMES=12,
+            ADRIE_EMBEDDING_MODEL_DIR=Path("models/embedding"),
+            ADRIE_FOOTAGE_STORY_MIN=0.36,
         )
     )
 

@@ -103,7 +103,7 @@ async def revoke_token(token_id: str, request: Request, principal: Caller) -> Re
 async def create_workspace_token(
     body: CreateToken, request: Request, principal: Caller
 ) -> CreatedToken:
-    if not request.app.state.settings.THOTH_AUTH_WORKSPACE_TOKENS:
+    if not request.app.state.settings.ADRIE_AUTH_WORKSPACE_TOKENS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "workspace_tokens_disabled")
     return await _issue(_account_caller(request, principal).create_workspace_token(principal, body))
 

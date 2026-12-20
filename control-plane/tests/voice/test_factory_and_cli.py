@@ -16,14 +16,14 @@ from adrie_control_plane.voice.ports import SynthesizedVoice, VoiceNotConfigured
 @pytest.mark.parametrize("provider", ["elevenlabs", "openai_compatible"])
 def test_unconfigured_providers_refuse(provider) -> None:
     with pytest.raises(VoiceNotConfigured):
-        build_voice(Settings(THOTH_CONTROL_PLANE_API_KEY="k"), provider)
+        build_voice(Settings(ADRIE_CONTROL_PLANE_API_KEY="k"), provider)
 
 
 def test_configured_providers_build() -> None:
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_ELEVENLABS_API_KEY="e",
-        THOTH_VOICE_OPENAI_COMPATIBLE_BASE_URL="http://voices.test/v1",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_ELEVENLABS_API_KEY="e",
+        ADRIE_VOICE_OPENAI_COMPATIBLE_BASE_URL="http://voices.test/v1",
     )
     assert isinstance(build_voice(settings, "elevenlabs"), ElevenLabsVoice)
     assert isinstance(build_voice(settings, "openai_compatible"), OpenAICompatibleVoice)
@@ -39,7 +39,7 @@ def test_voice_say_writes_audio_and_words(monkeypatch, tmp_path) -> None:
                 word_timings=[WordTiming(text="Halo", start_seconds=0.0, end_seconds=0.4)],
             )
 
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
     monkeypatch.setattr(cli, "build_voice", lambda settings, provider: Fake())
     out = tmp_path / "say.mp3"
     result = CliRunner().invoke(
@@ -53,8 +53,8 @@ def test_voice_say_writes_audio_and_words(monkeypatch, tmp_path) -> None:
 
 
 def test_voice_say_reports_an_unconfigured_provider(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.delenv("THOTH_VOICE_OPENAI_COMPATIBLE_BASE_URL", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.delenv("ADRIE_VOICE_OPENAI_COMPATIBLE_BASE_URL", raising=False)
     result = CliRunner().invoke(
         cli.app,
         [
@@ -75,7 +75,7 @@ def test_voice_say_reports_an_unconfigured_provider(monkeypatch, tmp_path) -> No
 
 
 def test_voice_say_reports_an_invalid_request_without_a_traceback(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
     monkeypatch.setattr(cli, "build_voice", lambda settings, provider: object())
     result = CliRunner().invoke(
         cli.app,
@@ -122,8 +122,8 @@ def test_voice_say_meters_the_call_for_the_operator(monkeypatch, tmp_path) -> No
                 audio=b"MP3", media_type="audio/mpeg", duration_seconds=1.0, word_timings=None
             )
 
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://unused/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://unused/db")
     monkeypatch.setattr(cli, "build_voice", lambda settings, provider: Fake())
     monkeypatch.setattr(cli.UsageStore, "connect", classmethod(lambda cls, url: sink))
     result = CliRunner().invoke(
@@ -145,7 +145,7 @@ def test_voice_say_says_when_a_model_ignores_speed(monkeypatch, tmp_path) -> Non
                 audio=b"MP3", media_type="audio/mpeg", duration_seconds=1.0, word_timings=[]
             )
 
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
     monkeypatch.setattr(cli, "build_voice", lambda settings, provider: Fake())
     args = ["voice", "say", "--voice", "v", "--text", "Halo", "--out", str(tmp_path / "a")]
     result = CliRunner().invoke(cli.app, [*args, "--speed", "1.2"])

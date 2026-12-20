@@ -84,7 +84,7 @@ def test_the_stealthy_browser_launch_smoke_gates_publication_and_deploy() -> Non
 
 def test_dockerfile_keeps_a_non_root_runtime() -> None:
     dockerfile = _repo_text("Dockerfile")
-    assert "THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts" in dockerfile
+    assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts" in dockerfile
     assert "USER thoth" in dockerfile
     assert "RUN test -w /var/lib/thoth/artifacts" in dockerfile
 
@@ -95,9 +95,9 @@ def test_dockerfile_default_command_is_worker_and_has_no_secret_arguments() -> N
         'CMD ["/opt/thoth/python/.venv/bin/python", "-m", '
         '"adrie_control_plane.worker"]' in dockerfile
     )
-    assert "THOTH_LIVE_TIKTOK_URL" not in dockerfile
-    assert "THOTH_CONTROL_PLANE_API_KEY=" not in dockerfile
-    assert "ARG THOTH_" not in dockerfile
+    assert "ADRIE_LIVE_TIKTOK_URL" not in dockerfile
+    assert "ADRIE_CONTROL_PLANE_API_KEY=" not in dockerfile
+    assert "ARG ADRIE_" not in dockerfile
 
 
 def test_container_workflow_separates_pr_validation_from_publication() -> None:
@@ -147,17 +147,17 @@ def test_container_workflow_pins_gates_tags_platform_and_digest_summary() -> Non
     assert (
         "working-directory: control-plane\n"
         "        env:\n"
-        "          THOTH_TEST_WHISPER_MODEL_DIR: ${{ runner.temp }}/models/whisper-tiny\n"
-        "          THOTH_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization\n"
-        "          THOTH_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding\n"
-        "          THOTH_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces\n"
-        "          THOTH_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres\n"
-        '          THOTH_REQUIRE_POSTGRES_TESTS: "1"\n'
-        "          THOTH_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000\n"
-        "          THOTH_TEST_MEDIA_S3_ACCESS_KEY: thoth-test\n"
-        "          THOTH_TEST_MEDIA_S3_SECRET_KEY: thoth-test-secret\n"
-        '          THOTH_REQUIRE_MINIO_TESTS: "1"\n'
-        '          THOTH_REQUIRE_BROWSER_TESTS: "1"\n'
+        "          ADRIE_TEST_WHISPER_MODEL_DIR: ${{ runner.temp }}/models/whisper-tiny\n"
+        "          ADRIE_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization\n"
+        "          ADRIE_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding\n"
+        "          ADRIE_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces\n"
+        "          ADRIE_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres\n"
+        '          ADRIE_REQUIRE_POSTGRES_TESTS: "1"\n'
+        "          ADRIE_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000\n"
+        "          ADRIE_TEST_MEDIA_S3_ACCESS_KEY: thoth-test\n"
+        "          ADRIE_TEST_MEDIA_S3_SECRET_KEY: thoth-test-secret\n"
+        '          ADRIE_REQUIRE_MINIO_TESTS: "1"\n'
+        '          ADRIE_REQUIRE_BROWSER_TESTS: "1"\n'
         "        run: |\n"
         "          set -euo pipefail\n"
         "          uv run --frozen --all-groups --extra acquisition "
@@ -254,18 +254,18 @@ def test_container_workflow_smokes_the_render_stack_on_published_digests() -> No
     smoke = workflow.split("  stack-smoke:", 1)[1]
 
     assert (
-        "THOTH_RENDERER_IMAGE_REF: "
+        "ADRIE_RENDERER_IMAGE_REF: "
         f"{RENDERER_REGISTRY}@${{{{ needs.publish-image.outputs.renderer_digest }}}}" in smoke
     )
     assert (
-        'bash docker/test-renderer-offline.sh "${THOTH_IMAGE_REF}" '
-        '"${THOTH_RENDERER_IMAGE_REF}"' in smoke
+        'bash docker/test-renderer-offline.sh "${ADRIE_IMAGE_REF}" '
+        '"${ADRIE_RENDERER_IMAGE_REF}"' in smoke
     )
     # The harness builds its own two-image stack from these arguments, and the
     # shared stack no longer starts a renderer, so the throwaway environment
     # carries no renderer input for a service this job never runs.
-    assert 'echo "THOTH_RENDERER_IMAGE=' not in smoke
-    assert 'echo "THOTH_RENDERER_INTERNAL_CREDENTIAL=' not in smoke
+    assert 'echo "ADRIE_RENDERER_IMAGE=' not in smoke
+    assert 'echo "ADRIE_RENDERER_INTERNAL_CREDENTIAL=' not in smoke
 
 
 def test_container_workflow_never_prints_a_generated_credential() -> None:
@@ -275,7 +275,7 @@ def test_container_workflow_never_prints_a_generated_credential() -> None:
     assert generated
     for line in generated:
         # Every generated value goes straight into the ignored throwaway file.
-        assert line.strip().startswith('echo "THOTH_')
+        assert line.strip().startswith('echo "ADRIE_')
     assert "> local.ci.env" in workflow
     assert "cat local.ci.env" not in workflow
 
@@ -360,7 +360,7 @@ def test_renderer_smoke_reads_no_real_credential_or_asset() -> None:
     assert "compose.stage1" not in script
     assert "tiktok.com" not in script
     assert "ghcr.io" not in script
-    assert "THOTH_STAGE1_DATA_ROOT" not in script
+    assert "ADRIE_LOCAL_DATA_ROOT" not in script
     assert "openssl rand" in script
 
 
@@ -369,10 +369,10 @@ def test_quality_workflow_provisions_linux_ffmpeg_for_the_media_tests() -> None:
     assert "Install media test dependencies" in workflow
     assert "sudo apt-get update" in workflow
     assert "sudo apt-get install --yes --no-install-recommends ffmpeg" in workflow
-    assert "THOTH_FFMPEG: /usr/bin/ffmpeg" in workflow
-    assert "THOTH_FFPROBE: /usr/bin/ffprobe" in workflow
-    assert 'test -x "$THOTH_FFMPEG"' in workflow
-    assert 'test -x "$THOTH_FFPROBE"' in workflow
+    assert "ADRIE_FFMPEG: /usr/bin/ffmpeg" in workflow
+    assert "ADRIE_FFPROBE: /usr/bin/ffprobe" in workflow
+    assert 'test -x "$ADRIE_FFMPEG"' in workflow
+    assert 'test -x "$ADRIE_FFPROBE"' in workflow
 
 
 def test_operations_documentation_requires_digest_pinning_and_runtime_injection() -> None:
@@ -404,8 +404,8 @@ def test_dockerfile_pins_base_interpreter_and_editable_layout() -> None:
 def test_dockerfile_provides_linux_media_runtime() -> None:
     dockerfile = _repo_text("Dockerfile")
     assert "ca-certificates ffmpeg tini" in dockerfile
-    assert "THOTH_FFMPEG=/usr/bin/ffmpeg" in dockerfile
-    assert "THOTH_FFPROBE=/usr/bin/ffprobe" in dockerfile
+    assert "ADRIE_FFMPEG=/usr/bin/ffmpeg" in dockerfile
+    assert "ADRIE_FFPROBE=/usr/bin/ffprobe" in dockerfile
     assert "/usr/bin/ffmpeg -version" in dockerfile
     assert "/usr/bin/ffprobe -version" in dockerfile
     assert "EXPOSE 8000\n" in dockerfile
@@ -526,10 +526,10 @@ def test_published_digest_is_proved_by_the_same_harness() -> None:
     smoke = workflow[workflow.index("  stack-smoke:") :]
 
     assert (
-        "THOTH_IMAGE_REF: ghcr.io/epitomiclabs/adrie@${{ needs.publish-image.outputs.digest }}"
+        "ADRIE_IMAGE_REF: ghcr.io/epitomiclabs/adrie@${{ needs.publish-image.outputs.digest }}"
         in smoke
     )
-    assert 'bash docker/test-renderer-offline.sh "${THOTH_IMAGE_REF}"' in smoke
+    assert 'bash docker/test-renderer-offline.sh "${ADRIE_IMAGE_REF}"' in smoke
     assert "up -d --wait postgresql editor-postgresql temporal temporal-ui api" in smoke
     assert "curl -fsS http://127.0.0.1:8000/readyz" in smoke
 
@@ -548,13 +548,13 @@ def test_the_image_and_its_workflow_carry_no_scout() -> None:
 def test_editor_preview_signing_key_is_injected_at_runtime_only() -> None:
     """The signing key is an operator input, so the image must never carry one."""
     dockerfile = _repo_text("Dockerfile")
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in dockerfile
+    assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY" not in dockerfile
 
     workflow = _repo_text(".github/workflows/container-image.yml")
     smoke = workflow.split("  stack-smoke:", 1)[1]
-    assert 'echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"' in smoke
+    assert 'echo "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"' in smoke
     # Generated into the throwaway env file, never echoed as an output or a summary.
-    assert "THOTH_EDITOR_PREVIEW_SIGNING_KEY" not in smoke.split("> local.ci.env", 1)[1]
+    assert "ADRIE_EDITOR_PREVIEW_SIGNING_KEY" not in smoke.split("> local.ci.env", 1)[1]
 
 
 def test_renderer_image_carries_the_composition_without_the_release_capsule() -> None:
@@ -599,7 +599,7 @@ def test_parity_reference_image_is_pinned_and_separate() -> None:
     dockerfile = _repo_text("Dockerfile.renderer-f1")
 
     assert re.search(r"^FROM oven/bun:1\.4\.4@sha256:[0-9a-f]{64} AS ", dockerfile, re.MULTILINE)
-    assert "THOTH_F1_BASE_DIGEST=sha256:" in dockerfile
+    assert "ADRIE_F1_BASE_DIGEST=sha256:" in dockerfile
     # Development dependencies are the point of this image: the Player lives there.
     assert "bun install --frozen-lockfile" in dockerfile
     assert "bun install --frozen-lockfile --production" not in dockerfile
@@ -644,7 +644,7 @@ def test_container_workflow_verifies_template_parity_in_the_reference_image() ->
     assert "load: true" in job
     assert "login-action" not in job
     # Its build identity travels into the report, so a candidate names what drew it.
-    assert "THOTH_F1_IMAGE_ID=" in job
+    assert "ADRIE_F1_IMAGE_ID=" in job
     assert "docker image inspect" in job
     # Every tracked capsule is verified against its approved golden set (story_mode-v1:
     # operator approval 2026-10-28; effects-v1: 2026-11-10).
@@ -658,7 +658,7 @@ def test_container_workflow_verifies_template_parity_without_a_network() -> None
     assert "--network none" in job
     # A fresh root outside the checkout, mounted once and nowhere else.
     assert 'root="$(mktemp -d)"' in job
-    assert job.count("THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts") == 1
+    assert job.count("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts") == 1
     assert job.count('-v "${root}":/var/lib/thoth/artifacts') == 1
     assert "GITHUB_WORKSPACE" not in job
 
@@ -785,7 +785,7 @@ def test_the_face_models_are_pinned_fetched_and_checked() -> None:  # spec 10.12
     assert "test -r /opt/thoth/models/faces/yunet.onnx" in dockerfile
     assert "test -r /opt/thoth/models/faces/arcface.onnx" in dockerfile
     update = _repo_text(".github/workflows/yt-dlp-update.yml")
-    assert 'THOTH_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces"' in update
+    assert 'ADRIE_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces"' in update
 
 
 def test_the_deploy_imports_reports_with_the_old_worker_stopped() -> None:
@@ -808,7 +808,7 @@ def test_web_serves_missing_assets_as_404_and_publishes_domain_ports() -> None:
     assert "file_server" in assets and "try_files" not in assets
     overlay = (root / "compose.local.web.yml").read_text(encoding="utf-8")
     assert ":8080" in overlay and ":8443" in overlay  # host 80/443 map here for a domain
-    assert "THOTH_WEB_HTTP_BIND" in overlay and "THOTH_WEB_HTTPS_BIND" in overlay
+    assert "ADRIE_WEB_HTTP_BIND" in overlay and "ADRIE_WEB_HTTPS_BIND" in overlay
 
 
 def test_the_smoke_registers_its_project_before_any_project_route() -> None:

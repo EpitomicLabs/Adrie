@@ -86,7 +86,7 @@ def app(gateway, monkeypatch):
         )
 
     monkeypatch.setattr(dependencies, "resolve_principal", principal)
-    built = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    built = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
     engine = sqlite_engine()
     Base.metadata.create_all(engine)
     built.state.skill_store = SkillStore(engine)

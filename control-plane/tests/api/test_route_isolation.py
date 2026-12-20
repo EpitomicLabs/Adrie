@@ -49,7 +49,7 @@ def _dependencies(dependant, names=None) -> set[str]:
 
 
 def _routes(gateway) -> list[tuple[str, APIRoute, set[str]]]:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="k"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="k"), gateway)
     found = [(path, route, _dependencies(route.dependant)) for path, route in _walk(app.routes)]
     assert len(found) >= 80, "the route walk found too few routes; the FastAPI layout changed"
     return found
@@ -104,7 +104,7 @@ def engine():
 async def test_no_project_route_opens_another_workspaces_project(gateway, engine) -> None:
     accounts = AccountStore(engine)
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=ProjectStore(engine),
         account_store=accounts,

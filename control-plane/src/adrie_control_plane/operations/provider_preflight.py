@@ -24,14 +24,15 @@ import re
 import stat
 from pathlib import Path
 
+from adrie_control_plane.config import adrie_name
 from adrie_control_plane.operations.local_preflight import LocalPreflightError
 
-PROVIDER_KEY_VARIABLE = "THOTH_NOVITA_API_KEY"
-PROVIDER_OCR_MODEL_VARIABLE = "THOTH_SUBTITLE_OCR_MODEL"
+PROVIDER_KEY_VARIABLE = "ADRIE_NOVITA_API_KEY"
+PROVIDER_OCR_MODEL_VARIABLE = "ADRIE_SUBTITLE_OCR_MODEL"
 REQUIRED_PROVIDER_VARIABLES = (PROVIDER_KEY_VARIABLE, PROVIDER_OCR_MODEL_VARIABLE)
-PROVIDER_OPENROUTER_VARIABLE = "THOTH_OPENROUTER_API_KEY"
+PROVIDER_OPENROUTER_VARIABLE = "ADRIE_OPENROUTER_API_KEY"
 #: Narration's voice (spec 2026-10-31), read by the worker only.
-PROVIDER_ELEVENLABS_VARIABLE = "THOTH_ELEVENLABS_API_KEY"
+PROVIDER_ELEVENLABS_VARIABLE = "ADRIE_ELEVENLABS_API_KEY"
 OPTIONAL_PROVIDER_VARIABLES = (PROVIDER_OPENROUTER_VARIABLE, PROVIDER_ELEVENLABS_VARIABLE)
 
 MINIMUM_KEY_LENGTH = 12
@@ -88,23 +89,34 @@ def _parse_provider_file(path: Path) -> dict[str, str]:
         raise LocalPreflightError("the provider env file is unreadable") from error
 
     values: dict[str, str] = {}
+    seen: set[str] = set()
     for line in content.splitlines():
         entry = line.strip()
         if not entry or entry.startswith("#"):
             continue
         if "=" not in entry:
             raise LocalPreflightError("the provider env file has a line that is not an assignment")
-        name, _, value = entry.partition("=")
-        name = name.strip()
+        raw_name, _, value = entry.partition("=")
+        raw_name = raw_name.strip()
+        # An old THOTH_ line counts under its ADRIE_ name (rename PR 2a).
+        name = adrie_name(raw_name) or raw_name
         if name not in REQUIRED_PROVIDER_VARIABLES + OPTIONAL_PROVIDER_VARIABLES:
             raise LocalPreflightError(
                 "the provider env file contains an unrecognized variable; "
                 f"it admits only {' and '.join(REQUIRED_PROVIDER_VARIABLES)}, "
                 f"and optionally {' and '.join(OPTIONAL_PROVIDER_VARIABLES)}"
             )
-        if name in values:
-            raise LocalPreflightError(f"{name} is defined more than once in the provider env file")
-        values[name] = value.strip().strip("\"'")
+        value = value.strip().strip("\"'")
+        if raw_name in seen:
+            raise LocalPreflightError(
+                f"{raw_name} is defined more than once in the provider env file"
+            )
+        seen.add(raw_name)
+        if name in values and values[name] != value:
+            raise LocalPreflightError(
+                f"{name} and its old name are both set to different values; keep only {name}"
+            )
+        values[name] = value
     return values
 
 

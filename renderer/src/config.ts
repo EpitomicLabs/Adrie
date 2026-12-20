@@ -25,6 +25,34 @@ export type RendererConfig = {
 
 export type Environment = Record<string, string | undefined>;
 
+/** Old name prefixes the renderer still reads until the env files are edited (rename PR 2a). */
+const LEGACY_PREFIXES: ReadonlyArray<readonly [string, string]> = [
+  ["THOTH_STAGE1_", "ADRIE_LOCAL_"],
+  ["THOTH_", "ADRIE_"],
+];
+
+/**
+ * A copy of `environment` with each missing or empty ADRIE_ name filled from its THOTH_ name.
+ * A pair set to different values throws, naming both and showing neither value.
+ */
+export function withAdrieNames(environment: Environment): Environment {
+  const result: Environment = { ...environment };
+  for (const [oldName, oldValue] of Object.entries(environment)) {
+    const prefix = LEGACY_PREFIXES.find(([old]) => oldName.startsWith(old));
+    if (!prefix || !oldValue) {
+      continue;
+    }
+    const newName = prefix[1] + oldName.slice(prefix[0].length);
+    const newValue = environment[newName];
+    if (!newValue) {
+      result[newName] = oldValue;
+    } else if (newValue !== oldValue) {
+      throw new RendererConfigInvalid(`${newName} and ${oldName} differ`);
+    }
+  }
+  return result;
+}
+
 /** The pinned build this container is, recorded in every render's provenance. */
 const DEFAULT_RENDERER_VERSION = "remotion-4.0.550";
 /** Matches the control plane's own bound, so neither side outlives the other. */
@@ -75,17 +103,17 @@ function integer(
 }
 
 function controlPlaneOrigin(environment: Environment): string {
-  const raw = required(environment, "THOTH_RENDERER_CONTROL_PLANE_URL");
+  const raw = required(environment, "ADRIE_RENDERER_CONTROL_PLANE_URL");
   let parsed: URL;
   try {
     parsed = new URL(raw);
   } catch {
-    throw new RendererConfigInvalid("THOTH_RENDERER_CONTROL_PLANE_URL");
+    throw new RendererConfigInvalid("ADRIE_RENDERER_CONTROL_PLANE_URL");
   }
   // A credential belongs in the header, and a non-HTTP scheme would let a
   // misconfiguration turn a fetch into a local file read.
   if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-    throw new RendererConfigInvalid("THOTH_RENDERER_CONTROL_PLANE_URL");
+    throw new RendererConfigInvalid("ADRIE_RENDERER_CONTROL_PLANE_URL");
   }
   return raw.replace(/\/+$/, "");
 }
@@ -97,16 +125,16 @@ function controlPlaneOrigin(environment: Environment): string {
  * given the root and nothing else: no credential to leak and no origin to call.
  */
 export function loadArtifactRoot(environment: Environment): string {
-  const artifactRoot = required(environment, "THOTH_CONTROL_PLANE_ARTIFACT_ROOT");
+  const artifactRoot = required(environment, "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT");
   if (!isContainerRoot(artifactRoot)) {
-    throw new RendererConfigInvalid("THOTH_CONTROL_PLANE_ARTIFACT_ROOT");
+    throw new RendererConfigInvalid("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT");
   }
   return artifactRoot;
 }
 
 function internalCredential(
   environment: Environment,
-  name = "THOTH_RENDERER_INTERNAL_CREDENTIAL",
+  name = "ADRIE_RENDERER_INTERNAL_CREDENTIAL",
 ): string {
   const credential = required(environment, name);
   if (credential.length < MIN_CREDENTIAL_LENGTH) {
@@ -119,9 +147,9 @@ function internalCredential(
 export type RendererMode = "render" | "probe";
 
 export function loadRendererMode(environment: Environment): RendererMode {
-  const mode = environment.THOTH_RENDERER_MODE?.trim() || "render";
+  const mode = environment.ADRIE_RENDERER_MODE?.trim() || "render";
   if (mode !== "render" && mode !== "probe") {
-    throw new RendererConfigInvalid("THOTH_RENDERER_MODE");
+    throw new RendererConfigInvalid("ADRIE_RENDERER_MODE");
   }
   return mode;
 }
@@ -131,10 +159,10 @@ export type ProbeConfig = { readonly port: number; readonly credential: string }
 
 export function loadProbeConfig(environment: Environment): ProbeConfig {
   return Object.freeze({
-    port: integer(environment, "THOTH_RENDERER_PORT", 8080, 1, 65535),
+    port: integer(environment, "ADRIE_RENDERER_PORT", 8080, 1, 65535),
     // Its own secret: probe mode never calls the control plane, so it holds nothing that opens
     // api's /internal routes.
-    credential: internalCredential(environment, "THOTH_RENDERER_SANDBOX_CREDENTIAL"),
+    credential: internalCredential(environment, "ADRIE_RENDERER_SANDBOX_CREDENTIAL"),
   });
 }
 
@@ -142,14 +170,14 @@ export function loadRendererConfig(environment: Environment): RendererConfig {
   const credential = internalCredential(environment);
   const artifactRoot = loadArtifactRoot(environment);
   return Object.freeze({
-    port: integer(environment, "THOTH_RENDERER_PORT", 8080, 1, 65535),
+    port: integer(environment, "ADRIE_RENDERER_PORT", 8080, 1, 65535),
     credential,
     controlPlaneUrl: controlPlaneOrigin(environment),
     artifactRoot,
-    rendererVersion: environment.THOTH_RENDERER_VERSION?.trim() || DEFAULT_RENDERER_VERSION,
+    rendererVersion: environment.ADRIE_RENDERER_VERSION?.trim() || DEFAULT_RENDERER_VERSION,
     deadlineSeconds: integer(
       environment,
-      "THOTH_RENDER_MAX_SECONDS",
+      "ADRIE_RENDER_MAX_SECONDS",
       900,
       MIN_DEADLINE_SECONDS,
       MAX_DEADLINE_SECONDS,

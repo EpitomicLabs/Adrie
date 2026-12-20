@@ -52,8 +52,8 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     env:
-      THOTH_FFMPEG: /usr/bin/ffmpeg
-      THOTH_FFPROBE: /usr/bin/ffprobe
+      ADRIE_FFMPEG: /usr/bin/ffmpeg
+      ADRIE_FFPROBE: /usr/bin/ffprobe
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,7 +99,7 @@ jobs:
       - name: Validate the local stack Compose files
         run: |
           set -euo pipefail
-          THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= docker compose --env-file .env.local.example -f compose.local.yml config --quiet
+          ADRIE_RENDERER_IMAGE= ADRIE_RENDERER_INTERNAL_CREDENTIAL= docker compose --env-file .env.local.example -f compose.local.yml config --quiet
           docker compose --env-file .env.local.example -f compose.local.yml -f compose.local.renderer.yml config --quiet
           docker compose --env-file .env.local.example -f compose.local.yml -f compose.local.web.yml config --quiet
 
@@ -132,8 +132,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
-          test -x "$THOTH_FFMPEG"
-          test -x "$THOTH_FFPROBE"
+          test -x "$ADRIE_FFMPEG"
+          test -x "$ADRIE_FFPROBE"
 
       - name: Cache Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -142,7 +142,7 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('control-plane/uv.lock') }}
 
       # The card crop tests check their selectors against recorded pages in Chromium (spec 5c-2);
-      # THOTH_REQUIRE_BROWSER_TESTS below turns a missing browser into a failure, not a skip.
+      # ADRIE_REQUIRE_BROWSER_TESTS below turns a missing browser into a failure, not a skip.
       - name: Install Chromium for the browser-backed tests
         working-directory: control-plane
         run: uv run playwright install --with-deps chromium
@@ -176,17 +176,17 @@ jobs:
       - name: Run Python non-live tests
         working-directory: control-plane
         env:
-          THOTH_TEST_WHISPER_MODEL_DIR: ${{ runner.temp }}/models/whisper-tiny
-          THOTH_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization
-          THOTH_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding
-          THOTH_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces
-          THOTH_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres
-          THOTH_REQUIRE_POSTGRES_TESTS: "1"
-          THOTH_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000
-          THOTH_TEST_MEDIA_S3_ACCESS_KEY: thoth-test
-          THOTH_TEST_MEDIA_S3_SECRET_KEY: thoth-test-secret
-          THOTH_REQUIRE_MINIO_TESTS: "1"
-          THOTH_REQUIRE_BROWSER_TESTS: "1"
+          ADRIE_TEST_WHISPER_MODEL_DIR: ${{ runner.temp }}/models/whisper-tiny
+          ADRIE_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization
+          ADRIE_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding
+          ADRIE_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces
+          ADRIE_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres
+          ADRIE_REQUIRE_POSTGRES_TESTS: "1"
+          ADRIE_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000
+          ADRIE_TEST_MEDIA_S3_ACCESS_KEY: thoth-test
+          ADRIE_TEST_MEDIA_S3_SECRET_KEY: thoth-test-secret
+          ADRIE_REQUIRE_MINIO_TESTS: "1"
+          ADRIE_REQUIRE_BROWSER_TESTS: "1"
         run: |
           set -euo pipefail
           uv run --frozen --all-groups --extra acquisition --with 'pytest-xdist==3.8.0' \
@@ -470,9 +470,9 @@ jobs:
       packages: read
     env:
       COMPOSE_FILE_ARGS: --env-file local.ci.env -f compose.local.yml
-      THOTH_IMAGE_REF: ghcr.io/epitomiclabs/adrie@${{ needs.publish-image.outputs.digest }}
-      THOTH_RENDERER_IMAGE_REF: ghcr.io/epitomiclabs/adrie-remotion-renderer@${{ needs.publish-image.outputs.renderer_digest }}
-      THOTH_WEB_IMAGE_REF: ghcr.io/epitomiclabs/adrie-web@${{ needs.publish-image.outputs.web_digest }}
+      ADRIE_IMAGE_REF: ghcr.io/epitomiclabs/adrie@${{ needs.publish-image.outputs.digest }}
+      ADRIE_RENDERER_IMAGE_REF: ghcr.io/epitomiclabs/adrie-remotion-renderer@${{ needs.publish-image.outputs.renderer_digest }}
+      ADRIE_WEB_IMAGE_REF: ghcr.io/epitomiclabs/adrie-web@${{ needs.publish-image.outputs.web_digest }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -523,14 +523,14 @@ jobs:
           umask 077
           {
             echo "COMPOSE_PROJECT_NAME=thoth-stage1-ci"
-            echo "THOTH_IMAGE=${THOTH_IMAGE_REF}"
-            echo "THOTH_STAGE1_DATA_ROOT=${RUNNER_TEMP}/thoth-stage1"
-            echo "THOTH_CONTROL_PLANE_API_KEY=$(openssl rand -hex 24)"
-            echo "THOTH_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "THOTH_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"
-            echo "THOTH_MEDIA_S3_ACCESS_KEY=thoth-ci-$(openssl rand -hex 6)"
-            echo "THOTH_MEDIA_S3_SECRET_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_IMAGE=${ADRIE_IMAGE_REF}"
+            echo "ADRIE_LOCAL_DATA_ROOT=${RUNNER_TEMP}/thoth-stage1"
+            echo "ADRIE_CONTROL_PLANE_API_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADRIE_EDITOR_POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADRIE_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"
+            echo "ADRIE_MEDIA_S3_ACCESS_KEY=thoth-ci-$(openssl rand -hex 6)"
+            echo "ADRIE_MEDIA_S3_SECRET_KEY=$(openssl rand -hex 24)"
           } > local.ci.env
 
       - name: Validate the operator inputs
@@ -572,10 +572,10 @@ jobs:
           docker compose ${COMPOSE_FILE_ARGS} ${describe}             --namespace thoth-stage1 --address temporal:7233
 
       - name: Verify the stealthy browser can launch
-        run: bash docker/test-browser-offline.sh "${THOTH_IMAGE_REF}"
+        run: bash docker/test-browser-offline.sh "${ADRIE_IMAGE_REF}"
 
       - name: Verify the isolated render stack on the published digests
-        run: bash docker/test-renderer-offline.sh "${THOTH_IMAGE_REF}" "${THOTH_RENDERER_IMAGE_REF}" "${THOTH_WEB_IMAGE_REF}"
+        run: bash docker/test-renderer-offline.sh "${ADRIE_IMAGE_REF}" "${ADRIE_RENDERER_IMAGE_REF}" "${ADRIE_WEB_IMAGE_REF}"
 
       - name: Dump service logs on failure
         if: failure()
@@ -634,8 +634,8 @@ jobs:
           # effects-v1 (moves, blur-fill, dim, marks, kinetic and boxed captions, the card) on 2026-11-10.
           for release in vertical_text_story-v1 story_mode-v1 effects-v1; do
             docker run --rm --network none \
-              -e THOTH_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
-              -e THOTH_F1_IMAGE_ID="${image_id}" \
+              -e ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
+              -e ADRIE_F1_IMAGE_ID="${image_id}" \
               -v "${root}":/var/lib/thoth/artifacts \
               "${F1_IMAGE}" \
               bun run scripts/verify-template-release.ts "${release}"

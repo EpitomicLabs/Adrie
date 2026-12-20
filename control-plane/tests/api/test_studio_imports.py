@@ -36,7 +36,7 @@ class StaleStudioImports(MemoryStudioImports):
 
 def client(repository: MemoryStudioImports | None = None) -> httpx.AsyncClient:
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         MemoryEditDocumentRepository(),
         studio_import_repository=repository or MemoryStudioImports(),

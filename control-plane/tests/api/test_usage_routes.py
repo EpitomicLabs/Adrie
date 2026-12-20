@@ -35,7 +35,7 @@ def engine():
 def setup(gateway, engine):
     accounts, usage = AccountStore(engine), UsageStore(engine)
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         account_store=accounts,
         usage_store=usage,

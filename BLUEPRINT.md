@@ -63,7 +63,7 @@ Membangun pipeline otomatis yang memahami **gaya editing media sosial viral** (T
   own loopback DevTools endpoint. It cannot attach to the deployment sidecar: the endpoint is set
   by the Compose file and the supervisor refuses any other. A fail-closed host preflight validates
   the pinned digest, sample location and permissions, fixture form, absent prior attempt record,
-  and an inherited `THOTH_CDP`. `docker/test-parity-offline.sh` proves the isolation on a real
+  and an inherited `ADRIE_CDP`. `docker/test-parity-offline.sh` proves the isolation on a real
   image in both CI paths: own browser, Scout-client navigation to a self-served loopback page,
   empty profile, zero requests to a synthetic sentinel holding the `legacy-cdp` alias, failure on
   forced browser death, cancellation, and no surviving containers or networks. This isolates parity
@@ -532,7 +532,7 @@ bukan dari field `title`/`reason` hasil paraphrase LLM.
 | **NewsConfig + `[news]` section** | ✅ Done | Struct `NewsConfig` (provider, region, threshold, dll) + default + config.toml/.example | `src/config.rs`, `config.toml` |
 | **Keyword extraction dari transcript** | ✅ Done | `extract_keywords()` — LLM baca `transcript_window` (via `words_starting_in`) → 3-5 query; parser toleran (JSON/fence/line fallback) + dedup | `src/news/keyword.rs` |
 | **Internet search (Playwright)** | ✅ Done | Subprocess Python + Playwright (Bing News + fallback Google), 1 browser per moment (batched queries), tanpa API key | `src/news/search.rs`, `scripts/news_search.py` |
-| **Internet search (Serper fallback)** | ✅ Done | `search_serper()` via `THOTH_SERPER_API_KEY` jika `provider = "serper"` | `src/news/search.rs` |
+| **Internet search (Serper fallback)** | ✅ Done | `search_serper()` via `ADRIE_SERPER_API_KEY` jika `provider = "serper"` | `src/news/search.rs` |
 | **Dedup + relevance scoring + ranking** | ✅ Done | `dedup_by_url`, `score_relevance` (overlap 0.6 + freshness 0.25 + source 0.15), `within_max_age`, filter threshold, sort, truncate | `src/news/search.rs` |
 | **EnrichService (orchestrasi Stage 4)** | ✅ Done | Sequential per moment, simpan `enrich/enrich.json`, best-effort (gagal tidak menggagalkan pipeline) | `src/news/service.rs`, `src/pipeline/mod.rs` |
 | **EnrichResult di pipeline state** | ✅ Done | `StageResults.enrich: Option<EnrichResult>` (serde default, resumable) | `src/pipeline/state.rs` |
@@ -571,7 +571,7 @@ Output: `output/.THOTH/<job>/enrich/enrich.json` berisi `extracted_keywords` + `
 ### Config File
 ```
 config.toml      — semua konfigurasi (no secrets)
-.env             — API keys (THOTH_*_API_KEY)
+.env             — API keys (ADRIE_*_API_KEY)
 assets/          — semua media asset terpusat:
   ├ fonts/       — font files (Poppins auto-download, Montserrat-ExtraBold)
   ├ sfx/         — SFX files (auto-discovery by keyword)

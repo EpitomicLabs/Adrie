@@ -71,7 +71,7 @@ async def checkout(request: Request, body: CheckoutRequest, principal: Caller) -
         invoice = await asyncio.to_thread(store.open_invoice, principal.workspace_id, plan.plan_id)
     except UnknownPlan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown_plan") from None
-    back = f"{request.app.state.settings.THOTH_SITE_ORIGIN}/billing"
+    back = f"{request.app.state.settings.ADRIE_SITE_ORIGIN}/billing"
     try:
         made = await payments.create(
             external_id=invoice.invoice_id,

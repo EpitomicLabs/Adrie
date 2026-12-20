@@ -217,31 +217,31 @@ def build_production_assembler(settings: Settings) -> Assembler:
     reader = RapidOcrReader(angle=False)
     return ContentAssembler(
         AssemblyPorts(
-            frames=FfmpegFrameSource(settings.THOTH_FFMPEG),
-            probe=FfprobeDuration(settings.THOTH_FFPROBE),
+            frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
+            probe=FfprobeDuration(settings.ADRIE_FFPROBE),
             text=reader,
             decoder=PyAvFrameDecoder(),
             bands=reader,
-            figures=AgnoFigureModel(openrouter, settings.THOTH_FIGURES_MODEL)
+            figures=AgnoFigureModel(openrouter, settings.ADRIE_FIGURES_MODEL)
             if openrouter
             else None,
             comments=JevCommentJudge(openrouter) if openrouter else None,
-            tracker=FfmpegRegionTracker(settings.THOTH_FFMPEG),
-            judge=AgnoCaptionJudge(openrouter, settings.THOTH_SOURCE_VISION_MODEL)
+            tracker=FfmpegRegionTracker(settings.ADRIE_FFMPEG),
+            judge=AgnoCaptionJudge(openrouter, settings.ADRIE_SOURCE_VISION_MODEL)
             if openrouter
             else None,
-            slide_reader=AgnoSlideReader(openrouter, settings.THOTH_SOURCE_VISION_MODEL)
+            slide_reader=AgnoSlideReader(openrouter, settings.ADRIE_SOURCE_VISION_MODEL)
             if openrouter
             else None,
-            footage=FootageStore.connect(settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())
-            if settings.THOTH_FOOTAGE_ENABLED and settings.THOTH_EDITOR_DATABASE_URL is not None
+            footage=FootageStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())
+            if settings.ADRIE_FOOTAGE_ENABLED and settings.ADRIE_EDITOR_DATABASE_URL is not None
             else None,
             matcher=OrbMatcher(),
-            embedder=OnnxEmbedder(settings.THOTH_EMBEDDING_MODEL_DIR),
+            embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
             topic=JevDecisionModel(openrouter) if openrouter else None,
         ),
-        max_frames=settings.THOTH_SUBTITLE_OCR_MAX_FRAMES,
-        story_min=settings.THOTH_FOOTAGE_STORY_MIN,
+        max_frames=settings.ADRIE_SUBTITLE_OCR_MAX_FRAMES,
+        story_min=settings.ADRIE_FOOTAGE_STORY_MIN,
     )
 
 
@@ -259,11 +259,11 @@ def build_content_assembly_activity(
     reports: Reports | None = None,
     media: MediaStore | None = None,
 ) -> Callable[[ContentAssemblyActivityInput], Awaitable[ContentAssemblyActivityResult]]:
-    artifact_root = settings.THOTH_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
+    artifact_root = settings.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT.resolve()
     selected = assembler or build_production_assembler(settings)
     selected_reports = reports or connect_reports(settings)
     selected_media = media or build_media_store(settings)
-    scratch_dir = settings.THOTH_MEDIA_SCRATCH_DIR
+    scratch_dir = settings.ADRIE_MEDIA_SCRATCH_DIR
 
     @activity.defn(name="assemble_content")
     async def configured_content_assembly_activity(

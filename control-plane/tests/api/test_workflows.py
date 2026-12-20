@@ -21,19 +21,19 @@ AUTH_HEADERS = {"Authorization": "Bearer test-key"}
 
 
 def test_zero_argument_factory_loads_production_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "factory-key")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "factory-key")
 
     app = create_app()
 
-    assert app.state.settings.THOTH_CONTROL_PLANE_API_KEY.get_secret_value() == "factory-key"
+    assert app.state.settings.ADRIE_CONTROL_PLANE_API_KEY.get_secret_value() == "factory-key"
 
 
 @pytest.mark.asyncio
 async def test_cors_preflight_allows_configured_dashboard_origin(gateway) -> None:
     app = create_app(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_CORS_ORIGINS=["http://localhost:5173"],
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_CORS_ORIGINS=["http://localhost:5173"],
         ),
         gateway,
     )
@@ -285,8 +285,8 @@ async def test_artifact_download_is_workflow_authorized_and_resolves_only_safe_l
     report_store,
 ) -> None:
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
     )
     app = create_app(settings, gateway, report_store=report_store)
     transport = httpx.ASGITransport(app=app)
@@ -356,7 +356,7 @@ async def test_artifact_download_is_workflow_authorized_and_resolves_only_safe_l
 async def _download_report(gateway, tmp_path: Path, reports, *, key: str = "test-key"):
     """Create a workflow owning one source-report artifact, then download it."""
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
+        ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path
     )
     app = create_app(settings, gateway, report_store=reports)
     transport = httpx.ASGITransport(app=app)
@@ -529,7 +529,7 @@ def test_route_modules_do_not_depend_on_a_process_runner() -> None:
 
 
 def test_openapi_exposes_exact_required_path_method_pairs(gateway) -> None:
-    document = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    document = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
     http_methods = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
     actual = {
         (path, method)
@@ -720,7 +720,7 @@ def test_openapi_exposes_exact_required_path_method_pairs(gateway) -> None:
 
 
 def test_openapi_declares_artifact_download_media_types(gateway) -> None:
-    document = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    document = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
 
     response = document["paths"]["/api/v1/workflows/{workflow_id}/artifacts/{artifact_id}"]["get"][
         "responses"
@@ -733,7 +733,7 @@ def test_openapi_declares_artifact_download_media_types(gateway) -> None:
 
 
 def test_openapi_declares_workflow_create_as_accepted(gateway) -> None:
-    document = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    document = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
     responses = document["paths"]["/api/v1/workflows"]["post"]["responses"]
 
     assert "202" in responses
@@ -741,7 +741,7 @@ def test_openapi_declares_workflow_create_as_accepted(gateway) -> None:
 
 
 def test_openapi_declares_typed_workflow_event_stream(gateway) -> None:
-    document = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    document = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
     operation = document["paths"]["/api/v1/workflows/{workflow_id}/events"]["get"]
 
     assert operation["responses"]["200"]["content"]["text/event-stream"]["schema"] == {
@@ -751,7 +751,7 @@ def test_openapi_declares_typed_workflow_event_stream(gateway) -> None:
 
 
 def test_openapi_approval_input_is_narrow_and_no_workflow_retry_is_offered(gateway) -> None:
-    document = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
+    document = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway).openapi()
     schemas = document["components"]["schemas"]
     approval_operation = document["paths"]["/api/v1/workflows/{workflow_id}/approve"]["post"]
 
@@ -800,7 +800,7 @@ async def test_readiness_checks_the_current_temporal_connection(
 
 @pytest.mark.asyncio
 async def test_unbound_production_wiring_is_not_ready_and_cannot_start_work() -> None:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), None)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), None)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         readiness = await client.get("/readyz")

@@ -80,8 +80,8 @@ async def test_a_relay_failure_is_mail_not_sent_without_the_server_text() -> Non
 
 
 def test_no_mailer_without_host_and_sender() -> None:
-    assert mailer_from(Settings(THOTH_CONTROL_PLANE_API_KEY="k")) is None
+    assert mailer_from(Settings(ADRIE_CONTROL_PLANE_API_KEY="k")) is None
     configured = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k", THOTH_SMTP_HOST="smtp.test", THOTH_SMTP_FROM="a@acme.test"
+        ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_SMTP_HOST="smtp.test", ADRIE_SMTP_FROM="a@acme.test"
     )
     assert isinstance(mailer_from(configured), SmtpMailer)

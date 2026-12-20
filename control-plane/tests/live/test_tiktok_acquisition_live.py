@@ -1,7 +1,7 @@
 """Explicit, public-fixture-only TikTok acquisition smoke tests.
 
 These tests are skipped unless the caller deliberately supplies an approved
-public TikTok post URL through ``THOTH_LIVE_TIKTOK_URL``. They never print or
+public TikTok post URL through ``ADRIE_LIVE_TIKTOK_URL``. They never print or
 persist that environment value directly.
 """
 
@@ -23,7 +23,7 @@ from adrie_control_plane.activities.source_investigation import (
 )
 from adrie_control_plane.config import Settings
 
-LIVE_URL = os.getenv("THOTH_LIVE_TIKTOK_URL")
+LIVE_URL = os.getenv("ADRIE_LIVE_TIKTOK_URL")
 
 _BANNED_PERSISTED_KEYS = frozenset(
     {
@@ -82,8 +82,8 @@ def _persisted_strings(value: object) -> set[str]:
 def _live_activity(tmp_path: Path, capability: object):
     return build_source_investigation_activity(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="live-local-only",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
+            ADRIE_CONTROL_PLANE_API_KEY="live-local-only",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path,
         ),
         capability=capability,
     )
@@ -91,7 +91,7 @@ def _live_activity(tmp_path: Path, capability: object):
 
 @pytest.mark.live
 @pytest.mark.asyncio
-@pytest.mark.skipif(not LIVE_URL, reason="THOTH_LIVE_TIKTOK_URL is not configured")
+@pytest.mark.skipif(not LIVE_URL, reason="ADRIE_LIVE_TIKTOK_URL is not configured")
 async def test_public_tiktok_post_produces_safe_local_report(tmp_path: Path) -> None:
     url = LIVE_URL
     assert url is not None
@@ -129,7 +129,7 @@ async def test_public_tiktok_post_produces_safe_local_report(tmp_path: Path) -> 
 
 @pytest.mark.live
 @pytest.mark.asyncio
-@pytest.mark.skipif(not LIVE_URL, reason="THOTH_LIVE_TIKTOK_URL is not configured")
+@pytest.mark.skipif(not LIVE_URL, reason="ADRIE_LIVE_TIKTOK_URL is not configured")
 async def test_live_cancellation_closes_owned_browser_and_partial_files(tmp_path: Path) -> None:
     url = LIVE_URL
     assert url is not None

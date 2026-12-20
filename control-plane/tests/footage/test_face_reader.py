@@ -27,9 +27,9 @@ FACES = Path(__file__).resolve().parents[1] / "fixtures" / "footage" / "faces"
 
 def _models() -> Path:
     # Operator, 2026-10-11/13: a missing tool or model fails the test, never a skip.
-    value = os.environ.get("THOTH_TEST_FACE_MODELS_DIR")
+    value = os.environ.get("ADRIE_TEST_FACE_MODELS_DIR")
     if not value or not Path(value).is_dir():
-        pytest.fail("THOTH_TEST_FACE_MODELS_DIR must point to the fetched face models")
+        pytest.fail("ADRIE_TEST_FACE_MODELS_DIR must point to the fetched face models")
     return Path(value)
 
 

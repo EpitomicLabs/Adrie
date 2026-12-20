@@ -30,8 +30,8 @@ def _wire(monkeypatch, handler, seen: list[httpx.Request]):
         seen.append(request)
         return handler(request)
 
-    monkeypatch.setenv("THOTH_TOKEN", "secret-token")
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_URL", "http://api.test")
+    monkeypatch.setenv("ADRIE_TOKEN", "secret-token")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_URL", "http://api.test")
     monkeypatch.setattr(
         cli,
         "_styles_client",

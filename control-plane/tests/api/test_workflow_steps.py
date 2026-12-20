@@ -38,7 +38,7 @@ def stores():
 async def api(gateway, stores):
     projects, runs, reports, steps = stores
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,
@@ -110,7 +110,7 @@ async def test_out_of_bounds_queries_are_refused(api, query: str) -> None:
 async def test_without_a_step_store_the_page_degrades_to_empty(gateway, stores) -> None:
     projects, runs, reports, _ = stores
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,

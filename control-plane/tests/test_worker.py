@@ -16,7 +16,7 @@ from adrie_control_plane.config import Settings, SettingsValidationError
 @pytest.fixture(autouse=True)
 def _editor_database(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every worker needs the editor database; tests that omit it pass None explicitly."""
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://u:p@127.0.0.1:5432/db")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://u:p@127.0.0.1:5432/db")
 
 
 async def _no_watch() -> None:
@@ -44,7 +44,7 @@ async def test_worker_configures_provider_logging_before_capability_check(monkey
     monkeypatch.setattr(worker, "check_scrapling_capability", capability)
     with pytest.raises(_StopWorker):
         await worker.run_worker(
-            Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SOURCE_ATTRIBUTION_ENABLED=False)
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SOURCE_ATTRIBUTION_ENABLED=False)
         )
     assert calls == ["json", "preload", "warm", "media", "logging", "capability"]
 
@@ -82,7 +82,7 @@ async def test_the_yt_dlp_check_runs_in_the_background_and_stops_with_the_worker
     monkeypatch.setattr(worker.Client, "connect", connect)
     with pytest.raises(_StopWorker):
         await worker.run_worker(
-            Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SOURCE_ATTRIBUTION_ENABLED=False)
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SOURCE_ATTRIBUTION_ENABLED=False)
         )
     await asyncio.sleep(0)
     assert cancelled == [True]
@@ -105,7 +105,7 @@ async def test_run_worker_installs_the_step_sink_beside_the_usage_sink(monkeypat
     monkeypatch.setattr(worker, "check_scrapling_capability", capability)
     with pytest.raises(_StopWorker):
         await worker.run_worker(
-            Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SOURCE_ATTRIBUTION_ENABLED=False)
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SOURCE_ATTRIBUTION_ENABLED=False)
         )
     assert isinstance(progress.installed(), StepStore)
 
@@ -114,17 +114,17 @@ def test_assembly_refuses_to_start_without_ffmpeg() -> None:
     from adrie_control_plane.config import SettingsValidationError
 
     off = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_FFMPEG="/nonexistent/ffmpeg",
-        THOTH_SOURCE_ATTRIBUTION_ENABLED=False,
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_FFMPEG="/nonexistent/ffmpeg",
+        ADRIE_SOURCE_ATTRIBUTION_ENABLED=False,
     )
     worker.check_media_tools(off)  # assembly off: nothing to check
 
-    on = off.model_copy(update={"THOTH_CONTENT_ASSEMBLY_ENABLED": True})
+    on = off.model_copy(update={"ADRIE_CONTENT_ASSEMBLY_ENABLED": True})
     with pytest.raises(SettingsValidationError, match="ffmpeg_missing"):
         worker.check_media_tools(on)
     probe_missing = on.model_copy(
-        update={"THOTH_FFMPEG": "ffmpeg", "THOTH_FFPROBE": "/nonexistent/ffprobe"}
+        update={"ADRIE_FFMPEG": "ffmpeg", "ADRIE_FFPROBE": "/nonexistent/ffprobe"}
     )
     with pytest.raises(SettingsValidationError, match="ffprobe_missing"):
         worker.check_media_tools(probe_missing)
@@ -135,11 +135,11 @@ def test_assembly_refuses_to_start_without_rapidocr(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(worker, "find_spec", lambda name: None)
     on = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_CONTENT_ASSEMBLY_ENABLED=True,
-        THOTH_SOURCE_ATTRIBUTION_ENABLED=False,
-        THOTH_FFMPEG="sh",
-        THOTH_FFPROBE="sh",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_CONTENT_ASSEMBLY_ENABLED=True,
+        ADRIE_SOURCE_ATTRIBUTION_ENABLED=False,
+        ADRIE_FFMPEG="sh",
+        ADRIE_FFPROBE="sh",
     )
     with pytest.raises(SettingsValidationError, match="rapidocr_missing"):
         worker.check_media_tools(on)
@@ -150,11 +150,11 @@ def test_assembly_refuses_to_start_without_opencv(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(worker, "find_spec", lambda name: None if name == "cv2" else object())
     on = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_CONTENT_ASSEMBLY_ENABLED=True,
-        THOTH_SOURCE_ATTRIBUTION_ENABLED=False,
-        THOTH_FFMPEG="sh",
-        THOTH_FFPROBE="sh",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_CONTENT_ASSEMBLY_ENABLED=True,
+        ADRIE_SOURCE_ATTRIBUTION_ENABLED=False,
+        ADRIE_FFMPEG="sh",
+        ADRIE_FFPROBE="sh",
     )
     with pytest.raises(SettingsValidationError, match="opencv_missing"):
         worker.check_media_tools(on)
@@ -170,11 +170,11 @@ def _attribution_settings(tmp_path: Path, **overrides: Any) -> Settings:
     for name in ("segmentation.onnx", "embedding.onnx"):
         (diarization / name).write_bytes(b"x")
     values: dict[str, Any] = {
-        "THOTH_CONTROL_PLANE_API_KEY": "test-only",
-        "THOTH_SOURCE_ATTRIBUTION_ENABLED": True,
-        "THOTH_OPENROUTER_API_KEY": "synthetic-key",
-        "THOTH_WHISPER_MODEL_DIR": whisper,
-        "THOTH_DIARIZATION_MODEL_DIR": diarization,
+        "ADRIE_CONTROL_PLANE_API_KEY": "test-only",
+        "ADRIE_SOURCE_ATTRIBUTION_ENABLED": True,
+        "ADRIE_OPENROUTER_API_KEY": "synthetic-key",
+        "ADRIE_WHISPER_MODEL_DIR": whisper,
+        "ADRIE_DIARIZATION_MODEL_DIR": diarization,
     }
     return Settings(**{**values, **overrides})
 
@@ -186,11 +186,11 @@ def test_attribution_starts_with_every_tool_present(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "code"),
     [
-        ({"THOTH_OPENROUTER_API_KEY": None}, "openrouter_key_missing"),
-        ({"THOTH_FFMPEG": "/nonexistent/ffmpeg"}, "ffmpeg_missing"),
-        ({"THOTH_FFPROBE": "/nonexistent/ffprobe"}, "ffprobe_missing"),
-        ({"THOTH_WHISPER_MODEL_DIR": Path("/nonexistent")}, "whisper_model_missing"),
-        ({"THOTH_DIARIZATION_MODEL_DIR": Path("/nonexistent")}, "diarization_model_missing"),
+        ({"ADRIE_OPENROUTER_API_KEY": None}, "openrouter_key_missing"),
+        ({"ADRIE_FFMPEG": "/nonexistent/ffmpeg"}, "ffmpeg_missing"),
+        ({"ADRIE_FFPROBE": "/nonexistent/ffprobe"}, "ffprobe_missing"),
+        ({"ADRIE_WHISPER_MODEL_DIR": Path("/nonexistent")}, "whisper_model_missing"),
+        ({"ADRIE_DIARIZATION_MODEL_DIR": Path("/nonexistent")}, "diarization_model_missing"),
     ],
 )
 def test_attribution_refuses_to_start_without_a_tool(
@@ -245,7 +245,7 @@ async def test_the_worker_sweeps_profiles_a_killed_worker_left_before_any_lease(
     monkeypatch.setattr(worker, "check_scrapling_capability", capability)
     with pytest.raises(_StopWorker):
         await worker.run_worker(
-            Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SOURCE_ATTRIBUTION_ENABLED=False)
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SOURCE_ATTRIBUTION_ENABLED=False)
         )
     assert calls == ["sweep", "capability"]
 
@@ -260,13 +260,13 @@ def _footage_settings(tmp_path: Path, **overrides: Any) -> Settings:
     for name in ("yunet.onnx", "arcface.onnx"):
         (faces / name).write_bytes(b"x")
     values: dict[str, Any] = {
-        "THOTH_CONTROL_PLANE_API_KEY": "test-only",
-        "THOTH_SOURCE_ATTRIBUTION_ENABLED": False,
-        "THOTH_FOOTAGE_ENABLED": True,
-        "THOTH_OPENROUTER_API_KEY": "synthetic-key",
-        "THOTH_EDITOR_DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/db",
-        "THOTH_EMBEDDING_MODEL_DIR": embedding,
-        "THOTH_FACE_MODELS_DIR": faces,
+        "ADRIE_CONTROL_PLANE_API_KEY": "test-only",
+        "ADRIE_SOURCE_ATTRIBUTION_ENABLED": False,
+        "ADRIE_FOOTAGE_ENABLED": True,
+        "ADRIE_OPENROUTER_API_KEY": "synthetic-key",
+        "ADRIE_EDITOR_DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/db",
+        "ADRIE_EMBEDDING_MODEL_DIR": embedding,
+        "ADRIE_FACE_MODELS_DIR": faces,
     }
     return Settings(**{**values, **overrides})
 
@@ -278,10 +278,10 @@ def test_footage_starts_with_every_tool_present(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "code"),
     [
-        ({"THOTH_OPENROUTER_API_KEY": None}, "openrouter_key_missing"),
-        ({"THOTH_FFMPEG": "/nonexistent/ffmpeg"}, "ffmpeg_missing"),
-        ({"THOTH_EMBEDDING_MODEL_DIR": Path("/nonexistent")}, "embedding_model_missing"),
-        ({"THOTH_FACE_MODELS_DIR": Path("/nonexistent")}, "face_model_missing"),  # 10.12
+        ({"ADRIE_OPENROUTER_API_KEY": None}, "openrouter_key_missing"),
+        ({"ADRIE_FFMPEG": "/nonexistent/ffmpeg"}, "ffmpeg_missing"),
+        ({"ADRIE_EMBEDDING_MODEL_DIR": Path("/nonexistent")}, "embedding_model_missing"),
+        ({"ADRIE_FACE_MODELS_DIR": Path("/nonexistent")}, "face_model_missing"),  # 10.12
         ({"_no_module": "onnxruntime"}, "embedding_runtime_missing"),
         ({"_no_module": "tokenizers"}, "embedding_runtime_missing"),
     ],
@@ -302,9 +302,9 @@ def test_the_worker_refuses_to_start_without_the_editor_database() -> None:
     from adrie_control_plane.config import SettingsValidationError
 
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_SOURCE_ATTRIBUTION_ENABLED=False,
-        THOTH_EDITOR_DATABASE_URL=None,
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_SOURCE_ATTRIBUTION_ENABLED=False,
+        ADRIE_EDITOR_DATABASE_URL=None,
     )
     with pytest.raises(SettingsValidationError, match="editor_database_missing"):
         worker.check_media_tools(settings)
@@ -322,10 +322,10 @@ def test_warming_up_loads_the_embedder_only_when_footage_is_on(monkeypatch, tmp_
     calls: list[object] = []
     monkeypatch.setattr(worker, "load_default_build_id", lambda: calls.append("build_id"))
     monkeypatch.setattr(worker, "load_model", lambda directory: calls.append(directory))
-    base = {"THOTH_CONTROL_PLANE_API_KEY": "k", "THOTH_SOURCE_ATTRIBUTION_ENABLED": False}
+    base = {"ADRIE_CONTROL_PLANE_API_KEY": "k", "ADRIE_SOURCE_ATTRIBUTION_ENABLED": False}
 
     worker.warm_up(Settings(**base))
-    worker.warm_up(Settings(**base, THOTH_FOOTAGE_ENABLED=True, THOTH_EMBEDDING_MODEL_DIR=tmp_path))
+    worker.warm_up(Settings(**base, ADRIE_FOOTAGE_ENABLED=True, ADRIE_EMBEDDING_MODEL_DIR=tmp_path))
 
     assert calls == ["build_id", "build_id", tmp_path]
 
@@ -338,8 +338,8 @@ def test_the_worker_refuses_to_start_without_its_media_store(tmp_path: Path) -> 
     from adrie_control_plane.infrastructure.media_store import MediaStoreUnavailable
 
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path / "absent",
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path / "absent",
     )
     with pytest.raises(MediaStoreUnavailable):
         worker.check_media_store(settings)
@@ -349,7 +349,7 @@ def test_the_media_store_check_returns_the_checked_store(tmp_path: Path) -> None
     from adrie_control_plane.infrastructure.media_store import LocalMediaStore
 
     store = worker.check_media_store(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path)
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path)
     )
     assert isinstance(store, LocalMediaStore)
 
@@ -402,7 +402,7 @@ async def test_run_worker_serves_the_prompt_proposal_queue(monkeypatch) -> None:
         await asyncio.wait_for(
             worker.run_worker(
                 Settings(
-                    THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SOURCE_ATTRIBUTION_ENABLED=False
+                    ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SOURCE_ATTRIBUTION_ENABLED=False
                 )
             ),
             timeout=0.5,

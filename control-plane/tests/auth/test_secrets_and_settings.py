@@ -39,25 +39,25 @@ def test_scope_levels_imply_the_lower_ones() -> None:
 
 def test_blank_auth_settings_are_unset_and_sign_in_needs_every_part() -> None:
     blank = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_AUTH_GOOGLE_CLIENT_ID="",
-        THOTH_AUTH_GOOGLE_CLIENT_SECRET="",
-        THOTH_SMTP_HOST="  ",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_AUTH_GOOGLE_CLIENT_ID="",
+        ADRIE_AUTH_GOOGLE_CLIENT_SECRET="",
+        ADRIE_SMTP_HOST="  ",
     )
-    assert blank.THOTH_AUTH_GOOGLE_CLIENT_ID is None
-    assert blank.THOTH_AUTH_GOOGLE_CLIENT_SECRET is None
-    assert blank.THOTH_SMTP_HOST is None
+    assert blank.ADRIE_AUTH_GOOGLE_CLIENT_ID is None
+    assert blank.ADRIE_AUTH_GOOGLE_CLIENT_SECRET is None
+    assert blank.ADRIE_SMTP_HOST is None
     assert not blank.google_sign_in_enabled and not blank.cookie_secure
     ready = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_EDITOR_DATABASE_URL="postgresql://u:p@db/x",
-        THOTH_SITE_ORIGIN="https://thoth.example",
-        THOTH_AUTH_SECRET="s" * 32,
-        THOTH_SMTP_HOST="smtp.example",
-        THOTH_SMTP_FROM="Thoth <no-reply@thoth.example>",
-        THOTH_AUTH_GOOGLE_CLIENT_ID="gid",
-        THOTH_AUTH_GOOGLE_CLIENT_SECRET="gsecret",
-        THOTH_AUTH_GOOGLE_DOMAIN="acme.test",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_EDITOR_DATABASE_URL="postgresql://u:p@db/x",
+        ADRIE_SITE_ORIGIN="https://thoth.example",
+        ADRIE_AUTH_SECRET="s" * 32,
+        ADRIE_SMTP_HOST="smtp.example",
+        ADRIE_SMTP_FROM="Thoth <no-reply@thoth.example>",
+        ADRIE_AUTH_GOOGLE_CLIENT_ID="gid",
+        ADRIE_AUTH_GOOGLE_CLIENT_SECRET="gsecret",
+        ADRIE_AUTH_GOOGLE_DOMAIN="acme.test",
     )
     assert ready.sign_in_ready and ready.google_sign_in_enabled and ready.cookie_secure
     assert not ready.github_sign_in_enabled
@@ -65,7 +65,7 @@ def test_blank_auth_settings_are_unset_and_sign_in_needs_every_part() -> None:
 
 def test_the_site_origin_is_normalised_once() -> None:
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k", THOTH_SITE_ORIGIN="HTTPS://Thoth.Example.COM/"
+        ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_SITE_ORIGIN="HTTPS://Thoth.Example.COM/"
     )
-    assert settings.THOTH_SITE_ORIGIN == "https://thoth.example.com"
+    assert settings.ADRIE_SITE_ORIGIN == "https://thoth.example.com"
     assert settings.cookie_secure

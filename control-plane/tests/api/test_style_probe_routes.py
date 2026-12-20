@@ -29,7 +29,7 @@ def build(monkeypatch, tmp_path, gateway, sandbox):
         )
 
     monkeypatch.setattr(dependencies, "resolve_principal", principal)
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"), gateway)
     app.state.style_sandbox_gateway = sandbox
     app.state.media_store = LocalMediaStore(tmp_path)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")

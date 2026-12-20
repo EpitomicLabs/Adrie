@@ -33,10 +33,10 @@ export default {
         engine: web({
           viewport: { width, height },
           locale,
-          headers: { Authorization: `Bearer ${process.env.THOTH_DEV_TOKEN ?? ''}` },
+          headers: { Authorization: `Bearer ${process.env.ADRIE_DEV_TOKEN ?? ''}` },
           initScripts: locale === 'id-ID' ? AS_INDONESIAN : [],
         }),
-        app: { url: process.env.THOTH_WEB_URL ?? 'http://127.0.0.1:8088' },
+        app: { url: process.env.ADRIE_WEB_URL ?? 'http://127.0.0.1:8088' },
       }),
     ),
     // The same widths against a local vite dev server, to check a fix before it is deployed.
@@ -45,7 +45,7 @@ export default {
       engine: web({
         viewport: { width, height },
         locale: 'en-US',
-        headers: { Authorization: `Bearer ${process.env.THOTH_DEV_TOKEN ?? ''}` },
+        headers: { Authorization: `Bearer ${process.env.ADRIE_DEV_TOKEN ?? ''}` },
       }),
       app: { url: 'http://localhost:5199' },
     })),
@@ -55,7 +55,7 @@ export default {
       engine: web({
         viewport: { width, height },
         locale: 'id-ID',
-        headers: { Authorization: `Bearer ${process.env.THOTH_DEV_TOKEN ?? ''}` },
+        headers: { Authorization: `Bearer ${process.env.ADRIE_DEV_TOKEN ?? ''}` },
         initScripts: AS_INDONESIAN,
       }),
       app: { url: 'http://localhost:5199' },

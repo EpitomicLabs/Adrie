@@ -22,7 +22,7 @@ import type { PlayerTimelineRef } from "./usePlayerTimeline";
 /** How long the frame has to say ready before the preview shows as unavailable. */
 export const READY_TIMEOUT_MS = 10_000;
 
-/** Where the frame is served (THOTH_PREVIEW_FRAME_ORIGIN at build); unset means no live preview. */
+/** Where the frame is served (ADRIE_PREVIEW_FRAME_ORIGIN at build); unset means no live preview. */
 export const PREVIEW_FRAME_ORIGIN = String(import.meta.env.VITE_PREVIEW_FRAME_ORIGIN ?? "").replace(/\/$/, "");
 
 export type StyleSlotsClient = Pick<TemplatesClient, "getTemplate" | "checkRevision">;

@@ -307,8 +307,8 @@ async def _main(arguments: argparse.Namespace) -> None:
     from adrie_control_plane.config import Settings
 
     # The capture container's own IP is rate-limited by TikTok's profile listing; a
-    # session carries the operator's proxy when THOTH_CAPTURE_PROXY is set.
-    proxy = os.environ.get("THOTH_CAPTURE_PROXY") or None
+    # session carries the operator's proxy when ADRIE_CAPTURE_PROXY is set.
+    proxy = os.environ.get("ADRIE_CAPTURE_PROXY") or None
     sessions: dict[str, SessionAccess] = {}
     for entry in arguments.cookies:
         platform, _, path = entry.partition("=")
@@ -321,7 +321,7 @@ async def _main(arguments: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix="thoth-golden-") as directory:
         root = Path(directory)
         settings = Settings(  # type: ignore[call-arg]
-            THOTH_CONTROL_PLANE_API_KEY="capture-only", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=root
+            ADRIE_CONTROL_PLANE_API_KEY="capture-only", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=root
         )
         runner = build_production_acquisition_runner(settings)
         result = await runner(WORKFLOW, arguments.url, root)

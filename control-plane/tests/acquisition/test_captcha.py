@@ -449,7 +449,7 @@ async def test_a_drag_the_modal_survives_leaves_the_challenge_it_answered(
 ) -> None:
     """A failed drag records the challenge as it was before the drag: after a miss TikTok
     loads a fresh one, so a picture taken afterwards would show the wrong challenge."""
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = _capturable_slide_page(accept=[500])  # both attempts miss the 336 answer
     background, _ = _slide_arrays()
 
@@ -464,7 +464,7 @@ async def test_a_drag_the_modal_survives_leaves_the_challenge_it_answered(
 
 
 async def test_a_solved_drag_leaves_no_sample(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = _capturable_slide_page(accept=[336])
 
     assert await solve(page, rng=random.Random(1)) is True
@@ -475,7 +475,7 @@ async def test_a_solved_drag_leaves_no_sample(tmp_path, monkeypatch) -> None:
 async def test_a_drag_handle_whose_images_never_render_leaves_a_sample(
     tmp_path, monkeypatch
 ) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     background, _ = _slide_arrays()
     image = FakeElement(SLIDE_BOXES["image"], _data_url(background))
     page = FakeCaptchaPage(
@@ -623,7 +623,7 @@ def _sample_dirs(root: Path) -> list[Path]:
 
 
 async def test_an_unanswerable_modal_saves_one_sanitized_sample(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = _capture_click_page("Select 2 objects that are the same shape", CLICK_DOM)
 
     assert await solve(page, rng=random.Random(1)) is False
@@ -646,7 +646,7 @@ async def test_an_unanswerable_modal_saves_one_sanitized_sample(tmp_path, monkey
 
 
 async def test_sample_capture_keeps_only_the_newest_fifty(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     samples = tmp_path / "captcha-samples"
     for index in range(50):
         (samples / f"20200101T000000{index:06d}Z").mkdir(parents=True)
@@ -661,7 +661,7 @@ async def test_sample_capture_keeps_only_the_newest_fifty(tmp_path, monkeypatch)
 
 
 async def test_a_failing_capture_never_changes_the_outcome(tmp_path, monkeypatch, caplog) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
 
     class ExplodingContainer(FakeElement):
         async def evaluate(self, script: str, arg: Any = None) -> Any:
@@ -686,7 +686,7 @@ async def test_a_failing_capture_never_changes_the_outcome(tmp_path, monkeypatch
 
 
 async def test_no_sample_is_written_without_the_artifact_root(tmp_path, monkeypatch) -> None:
-    monkeypatch.delenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", raising=False)
+    monkeypatch.delenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", raising=False)
     monkeypatch.chdir(tmp_path)
     page = _capture_click_page("Select 2 objects that are the same shape", CLICK_DOM)
 
@@ -716,7 +716,7 @@ def test_the_dom_scrub_blanks_protocol_relative_blob_and_style_urls() -> None:
 async def test_a_canvas_challenge_still_yields_a_clipped_picture(tmp_path, monkeypatch) -> None:
     """The costliest Phase A failure would be a sample with no picture: if the live modal
     draws on a canvas, the DOM alone is not evidence."""
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     canvas = FakeElement((100, 80, 340, 190), evaluates=_data_url(_slide_arrays()[0]))
     page = FakeCaptchaPage(
         {},
@@ -748,7 +748,7 @@ async def test_a_canvas_challenge_still_yields_a_clipped_picture(tmp_path, monke
 
 
 async def test_a_failed_screenshot_keeps_the_rest_of_the_sample(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = _capture_click_page("Select 2 objects that are the same shape", CLICK_DOM)
 
     async def crash(**kwargs: Any) -> bytes:
@@ -1041,8 +1041,8 @@ async def test_a_3d_modal_without_the_click_structure_stays_unsupported() -> Non
 async def test_a_refused_3d_challenge_clicks_nothing_and_saves_a_sample(
     tmp_path, monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
-    monkeypatch.delenv("THOTH_CAPTCHA_CLICK_SOLVER", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.delenv("ADRIE_CAPTCHA_CLICK_SOLVER", raising=False)
     page = _shapes_page(two_objects=True)  # two objects: the solver must refuse
 
     with caplog.at_level(logging.INFO, logger="adrie_control_plane.acquisition.captcha"):
@@ -1094,8 +1094,8 @@ async def test_the_same_picture_under_a_new_src_is_never_answered_twice(caplog) 
 async def test_the_off_switch_keeps_the_classify_capture_refuse_behaviour(
     tmp_path, monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "off")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "off")
     page = _shapes_page()
 
     with caplog.at_level(logging.INFO, logger="adrie_control_plane.acquisition.captcha"):
@@ -1147,7 +1147,7 @@ async def test_the_off_switch_keeps_the_classify_capture_refuse_behaviour(
 async def test_click_subtypes_come_from_the_url_the_prompt_or_the_keywords(
     src, prompt, subtype, source, monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "off")
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "off")
     page = FakeShapesPage(src, [(0, 0, 10, 10)], prompt=prompt)
 
     with caplog.at_level(logging.DEBUG, logger="adrie_control_plane.acquisition.captcha"):
@@ -1165,9 +1165,9 @@ async def test_click_subtypes_come_from_the_url_the_prompt_or_the_keywords(
 async def test_a_local_vision_switch_without_a_key_refuses_without_a_call(
     tmp_path, monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "local_vision")
-    monkeypatch.delenv("THOTH_OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "local_vision")
+    monkeypatch.delenv("ADRIE_OPENROUTER_API_KEY", raising=False)
     page = _shapes_page(two_objects=True)
 
     with caplog.at_level(logging.INFO, logger="adrie_control_plane.acquisition.captcha"):
@@ -1191,8 +1191,8 @@ def _vision_run(first: int, second: int) -> Any:
 async def test_the_vision_fallback_answers_through_the_marked_candidates(
     monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "local_vision")
-    monkeypatch.setenv("THOTH_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "local_vision")
+    monkeypatch.setenv("ADRIE_OPENROUTER_API_KEY", "test-key")
     asked: list[bytes] = []
 
     async def fake_agent(marked: bytes, key: str, model: str) -> Any:
@@ -1213,9 +1213,9 @@ async def test_the_vision_fallback_answers_through_the_marked_candidates(
 
 
 async def test_the_vision_call_is_metered_into_usage_events(monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "local_vision")
-    monkeypatch.setenv("THOTH_OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("THOTH_CAPTCHA_VISION_MODEL", raising=False)
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "local_vision")
+    monkeypatch.setenv("ADRIE_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.delenv("ADRIE_CAPTCHA_VISION_MODEL", raising=False)
 
     async def fake_agent(marked: bytes, key: str, model: str) -> Any:
         return _vision_run(1, 2)
@@ -1247,8 +1247,8 @@ class _MeteringSink:
 async def test_a_vision_reply_that_is_not_two_distinct_candidates_is_a_refusal(
     monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "local_vision")
-    monkeypatch.setenv("THOTH_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "local_vision")
+    monkeypatch.setenv("ADRIE_OPENROUTER_API_KEY", "test-key")
 
     calls = 0
 
@@ -1271,8 +1271,8 @@ async def test_a_vision_reply_that_is_not_two_distinct_candidates_is_a_refusal(
 
 
 async def test_a_failing_vision_call_is_a_refusal_and_meters_nothing(monkeypatch, caplog) -> None:
-    monkeypatch.setenv("THOTH_CAPTCHA_CLICK_SOLVER", "local_vision")
-    monkeypatch.setenv("THOTH_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("ADRIE_CAPTCHA_CLICK_SOLVER", "local_vision")
+    monkeypatch.setenv("ADRIE_OPENROUTER_API_KEY", "test-key")
     sink = _MeteringSink()
     metering.install(sink)
     try:
@@ -1299,8 +1299,8 @@ async def test_a_failing_vision_call_is_a_refusal_and_meters_nothing(monkeypatch
 async def test_a_stubborn_3d_modal_presses_refresh_and_never_answers_twice(
     tmp_path, monkeypatch, caplog
 ) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
-    monkeypatch.delenv("THOTH_CAPTCHA_CLICK_SOLVER", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.delenv("ADRIE_CAPTCHA_CLICK_SOLVER", raising=False)
     page = _shapes_page(stubborn=True)  # Confirm never clears; Refresh keeps the image
 
     with caplog.at_level(logging.INFO, logger="adrie_control_plane.acquisition.captcha"):
@@ -1361,7 +1361,7 @@ async def test_no_modal_picture_when_the_clip_union_covers_the_viewport(
 ) -> None:
     """A full-screen overlay's boxes can union to the page itself; the sample must skip the
     picture rather than keep the profile behind the modal."""
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = ViewportFakePage(
         {},
         [],
@@ -1385,7 +1385,7 @@ async def test_no_modal_picture_when_the_clip_union_covers_the_viewport(
 
 
 async def test_a_modal_picture_is_kept_when_the_union_stays_small(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_ARTIFACT_ROOT", str(tmp_path))
     page = ViewportFakePage(
         {},
         [],

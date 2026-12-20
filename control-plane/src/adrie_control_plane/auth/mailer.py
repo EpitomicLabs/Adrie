@@ -69,11 +69,11 @@ class SmtpMailer:
 def mailer_from(settings: Settings) -> Mailer | None:
     if not settings.email_codes_enabled:
         return None
-    password = settings.THOTH_SMTP_PASSWORD
+    password = settings.ADRIE_SMTP_PASSWORD
     return SmtpMailer(
-        settings.THOTH_SMTP_HOST or "",
-        settings.THOTH_SMTP_PORT,
-        settings.THOTH_SMTP_USERNAME,
+        settings.ADRIE_SMTP_HOST or "",
+        settings.ADRIE_SMTP_PORT,
+        settings.ADRIE_SMTP_USERNAME,
         password.get_secret_value() if password is not None else None,
-        settings.THOTH_SMTP_FROM or "",
+        settings.ADRIE_SMTP_FROM or "",
     )

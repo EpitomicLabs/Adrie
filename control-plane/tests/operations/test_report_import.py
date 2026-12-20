@@ -99,8 +99,8 @@ def test_an_unreadable_file_is_counted_invalid_and_the_rest_imported(
 
 
 def _cli(monkeypatch, store, root: Path):
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "test-key")
-    monkeypatch.setenv("THOTH_EDITOR_DATABASE_URL", "postgresql://u:p@localhost/db")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "test-key")
+    monkeypatch.setenv("ADRIE_EDITOR_DATABASE_URL", "postgresql://u:p@localhost/db")
     monkeypatch.setattr(ReportStore, "connect", classmethod(lambda cls, url: store))
     return CliRunner().invoke(app, ["reports", "import", "--artifact-root", str(root)])
 

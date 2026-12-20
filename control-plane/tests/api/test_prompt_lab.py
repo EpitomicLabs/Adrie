@@ -135,7 +135,7 @@ TEMPLATE_PAYLOAD = {
 
 def app_with_prompt_repository(repository: MemoryPromptLabRepository | None) -> object:
     return create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         None,
         repository,

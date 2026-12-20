@@ -109,8 +109,8 @@ def preload_heavy_modules() -> None:
 def warm_up(settings: Settings) -> None:
     """Work that holds the GIL for a second or more, done before the loop serves Temporal."""
     load_default_build_id()  # memoized; `Worker()` would hash every loaded module on the loop
-    if settings.THOTH_FOOTAGE_ENABLED:
-        load_model(settings.THOTH_EMBEDDING_MODEL_DIR)
+    if settings.ADRIE_FOOTAGE_ENABLED:
+        load_model(settings.ADRIE_EMBEDDING_MODEL_DIR)
 
 
 def check_media_store(settings: Settings) -> MediaStore:
@@ -180,8 +180,8 @@ def build_source_investigation_worker(
 
 def _require_media(settings: Settings) -> None:
     for code, binary in (
-        ("ffmpeg_missing", settings.THOTH_FFMPEG),
-        ("ffprobe_missing", settings.THOTH_FFPROBE),
+        ("ffmpeg_missing", settings.ADRIE_FFMPEG),
+        ("ffprobe_missing", settings.ADRIE_FFPROBE),
     ):
         if shutil.which(binary) is None:
             raise SettingsValidationError(code)
@@ -204,40 +204,40 @@ def check_media_tools(settings: Settings) -> None:
     )
 
     # Every worker writes reports to the editor database.
-    if settings.THOTH_EDITOR_DATABASE_URL is None:
+    if settings.ADRIE_EDITOR_DATABASE_URL is None:
         raise SettingsValidationError("editor_database_missing")
-    if settings.THOTH_SOURCE_ATTRIBUTION_ENABLED:
+    if settings.ADRIE_SOURCE_ATTRIBUTION_ENABLED:
         if settings.openrouter_api_key is None:
             raise SettingsValidationError("openrouter_key_missing")
         _require_media(settings)
         if find_spec("faster_whisper") is None:
             raise SettingsValidationError("whisper_missing")
-        if missing(settings.THOTH_WHISPER_MODEL_DIR, WHISPER_FILES):
+        if missing(settings.ADRIE_WHISPER_MODEL_DIR, WHISPER_FILES):
             raise SettingsValidationError("whisper_model_missing")
         if find_spec("PIL") is None:
             raise SettingsValidationError("pillow_missing")
         if find_spec("sherpa_onnx") is None:
             raise SettingsValidationError("diarization_missing")
-        if missing(settings.THOTH_DIARIZATION_MODEL_DIR, DIARIZATION_FILES):
+        if missing(settings.ADRIE_DIARIZATION_MODEL_DIR, DIARIZATION_FILES):
             raise SettingsValidationError("diarization_model_missing")
         # Spec 2026-10-13, 3.4: a platform switched to Camoufox must find it installed.
         if find_spec("camoufox") is None:
             raise SettingsValidationError("camoufox_missing")
-    if settings.THOTH_CONTENT_ASSEMBLY_ENABLED:
+    if settings.ADRIE_CONTENT_ASSEMBLY_ENABLED:
         _require_media(settings)
-    if settings.THOTH_FOOTAGE_ENABLED:
+    if settings.ADRIE_FOOTAGE_ENABLED:
         from adrie_control_plane.footage.adapters.embedder import EMBEDDING_FILES
 
         if settings.openrouter_api_key is None:
             raise SettingsValidationError("openrouter_key_missing")
         _require_media(settings)
-        if missing(settings.THOTH_EMBEDDING_MODEL_DIR, EMBEDDING_FILES):
+        if missing(settings.ADRIE_EMBEDDING_MODEL_DIR, EMBEDDING_FILES):
             raise SettingsValidationError("embedding_model_missing")
         if find_spec("onnxruntime") is None or find_spec("tokenizers") is None:
             raise SettingsValidationError("embedding_runtime_missing")
         from adrie_control_plane.footage.adapters.faces import FACE_FILES
 
-        if missing(settings.THOTH_FACE_MODELS_DIR, FACE_FILES):
+        if missing(settings.ADRIE_FACE_MODELS_DIR, FACE_FILES):
             raise SettingsValidationError("face_model_missing")
 
 
@@ -245,7 +245,7 @@ def build_prompt_proposal_worker(
     client: Client, settings: Settings, *, narration: Any | None = None
 ) -> Worker:
     """Register the proposal activity on its dedicated queue with stored secrets."""
-    catalog = settings.THOTH_PROMPT_PROVIDER_CATALOG
+    catalog = settings.ADRIE_PROMPT_PROVIDER_CATALOG
     enabled = tuple(provider for provider in catalog if provider.enabled)
     secrets = settings.prompt_provider_secrets
     missing = sum(provider.credential_id not in secrets for provider in enabled)
@@ -278,7 +278,7 @@ def build_prompt_proposal_worker(
 
 
 def _database(settings: Settings) -> str:
-    database = settings.THOTH_EDITOR_DATABASE_URL
+    database = settings.ADRIE_EDITOR_DATABASE_URL
     return database.get_secret_value() if database is not None else ""
 
 
@@ -299,7 +299,7 @@ def build_style_harness_worker(
         ),
         runs=StyleHarnessRunRepository(database),
         provider=OpenAICompatiblePromptProvider(
-            runtime_catalog=settings.THOTH_PROMPT_PROVIDER_CATALOG,
+            runtime_catalog=settings.ADRIE_PROMPT_PROVIDER_CATALOG,
             secrets=settings.prompt_provider_secrets,
             # A non-streamed 6-8k-token turn can outlast the default 120 s.
             timeout=300.0,
@@ -324,10 +324,10 @@ async def run_worker(settings: Settings | None = None) -> None:
     warm_up(runtime_settings)
     media = MeteredMediaStore(check_media_store(runtime_settings))
     # check_media_tools refused to start without the editor database.
-    usage = UsageStore.connect(runtime_settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())  # type: ignore[union-attr]
+    usage = UsageStore.connect(runtime_settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())  # type: ignore[union-attr]
     metering.install(usage)
     progress.install(
-        StepStore.connect(runtime_settings.THOTH_EDITOR_DATABASE_URL.get_secret_value())  # type: ignore[union-attr]
+        StepStore.connect(runtime_settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value())  # type: ignore[union-attr]
     )
     sweep_unsealed()  # a killed worker may have left account profiles decrypted
     configure_provider_logging()
@@ -337,15 +337,15 @@ async def run_worker(settings: Settings | None = None) -> None:
     watch = asyncio.create_task(watch_event_loop())
     try:
         client = await Client.connect(
-            runtime_settings.THOTH_TEMPORAL_TARGET,
-            namespace=runtime_settings.THOTH_TEMPORAL_NAMESPACE,
+            runtime_settings.ADRIE_TEMPORAL_TARGET,
+            namespace=runtime_settings.ADRIE_TEMPORAL_NAMESPACE,
             data_converter=pydantic_data_converter,
         )
         reports = connect_reports(runtime_settings)
         # Auto-draft narration (spec 2026-10-31): one set of ports for both queues.
         narration = (
             build_narration_activities(runtime_settings, media)
-            if runtime_settings.THOTH_EDITOR_DATABASE_URL is not None
+            if runtime_settings.ADRIE_EDITOR_DATABASE_URL is not None
             else None
         )
         async with (

@@ -29,7 +29,7 @@ class Builder:
 
 def _settings(tmp_path: Path, **changes: object) -> Settings:
     return Settings(  # type: ignore[arg-type]
-        THOTH_CONTROL_PLANE_API_KEY="k", THOTH_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path, **changes
+        ADRIE_CONTROL_PLANE_API_KEY="k", ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=tmp_path, **changes
     )
 
 

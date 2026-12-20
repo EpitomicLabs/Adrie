@@ -4,7 +4,7 @@ import { expect } from 'e2e';
 // Style templates (spec 2026-11-10), saved in the throwaway project. Run with e2e.write.config.ts,
 // only on the operator's word. The throwaway project has no script model, so applying a style
 // answers narration_refused and nothing is spent.
-const PROJECT = process.env.THOTH_E2E_WRITE_PROJECT ?? '';
+const PROJECT = process.env.ADRIE_E2E_WRITE_PROJECT ?? '';
 type Fixtures = { app: any; browser: any; screen: any };
 
 const saved = (browser: any) =>

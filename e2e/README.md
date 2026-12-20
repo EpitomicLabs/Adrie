@@ -54,26 +54,26 @@ npx e2e-web install chromium
 
 ## Read-only tests
 
-Supply `THOTH_DEV_TOKEN` from a read-only developer token in the test environment.
-Use the Studio route of a narrated draft for `THOTH_E2E_NARRATED_DRAFT`.
+Supply `ADRIE_DEV_TOKEN` from a read-only developer token in the test environment.
+Use the Studio route of a narrated draft for `ADRIE_E2E_NARRATED_DRAFT`.
 
 ```bash
 export E2E_TELEMETRY_DISABLED=1
-export THOTH_E2E_NARRATED_DRAFT='/studio/<project_id>/<document_id>'
+export ADRIE_E2E_NARRATED_DRAFT='/studio/<project_id>/<document_id>'
 npx e2e run tests/studio-audit-fixes.e2e.ts tests/studio-media.e2e.ts tests/studio-shell-v2.e2e.ts --target w1440
 ```
 
-`tests/studio-id.e2e.ts` runs on an `*id` target (`w1440id`). `dev*` targets use a vite dev server on port 5199. In Git Bash, also set `MSYS2_ENV_CONV_EXCL="THOTH_E2E_DRAFT;THOTH_E2E_NARRATED_DRAFT"`, or it rewrites those routes into Windows paths. `THOTH_WEB_URL` overrides the default `http://127.0.0.1:8088` on the read config.
+`tests/studio-id.e2e.ts` runs on an `*id` target (`w1440id`). `dev*` targets use a vite dev server on port 5199. In Git Bash, also set `MSYS2_ENV_CONV_EXCL="ADRIE_E2E_DRAFT;ADRIE_E2E_NARRATED_DRAFT"`, or it rewrites those routes into Windows paths. `ADRIE_WEB_URL` overrides the default `http://127.0.0.1:8088` on the read config.
 
 ## Write tests
 
-`e2e.write.config.ts` reads two files two folders above this one, or from the paths in `THOTH_E2E_WRITE_TOKEN_FILE` and `THOTH_E2E_WRITE_PROJECT_FILE`:
+`e2e.write.config.ts` reads two files two folders above this one, or from the paths in `ADRIE_E2E_WRITE_TOKEN_FILE` and `ADRIE_E2E_WRITE_PROJECT_FILE`:
 
 - `e2e-write-token`: `adrie-control tokens create --scope write --days 1`, stored without printing it.
 - `e2e-write-project`: the id of a project made only for this.
 
 ```bash
-E2E_TELEMETRY_DISABLED=1 THOTH_E2E_WRITE_PROJECT='<project_id>' \
+E2E_TELEMETRY_DISABLED=1 ADRIE_E2E_WRITE_PROJECT='<project_id>' \
 npx e2e run tests-write/studio-write.e2e.ts --config e2e.write.config.ts --target rw1440 --workers 1
 ```
 

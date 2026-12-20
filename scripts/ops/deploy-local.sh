@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the local stack on the image pinned in .env.local (THOTH_IMAGE, by digest); the older
+# Deploy the local stack on the image pinned in .env.local (ADRIE_IMAGE, by digest); the older
 # env file name is read while only that one exists.
 # Run from WSL, where Docker lives. Prints statuses only; never resolves or prints secrets.
 #
@@ -10,16 +10,27 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 if [ -f .env.local ]; then env_file=.env.local; else env_file=.env.stage1.local; fi
 echo "using $env_file" >&2
-value() { grep -E "^$1=" "$env_file" | head -1 | cut -d= -f2- | tr -d '\r'; }
-image=$(value THOTH_IMAGE)
-provider_env=$(value THOTH_STAGE1_PROVIDER_ENV_FILE)
-data_root=$(value THOTH_STAGE1_DATA_ROOT)
+# `value NEW OLD`: the new name's value, or the old name's while only that one is set (PR 2a).
+value() {
+    local name found
+    for name in "$@"; do
+        found=$({ grep -E "^$name=" "$env_file" || true; } | head -1 | cut -d= -f2- | tr -d '\r')
+        if [ -n "$found" ]; then
+            [ "$name" = "$1" ] || echo "reading the old name $name; rename it to $1" >&2
+            printf '%s' "$found"
+            return
+        fi
+    done
+}
+image=$(value ADRIE_IMAGE THOTH_IMAGE)
+provider_env=$(value ADRIE_LOCAL_PROVIDER_ENV_FILE THOTH_STAGE1_PROVIDER_ENV_FILE)
+data_root=$(value ADRIE_LOCAL_DATA_ROOT THOTH_STAGE1_DATA_ROOT)
 compose=(docker compose --env-file "$env_file" -f compose.local.yml
     -f compose.local.providers.yml -f compose.local.renderer.yml -f compose.local.web.yml)
 step() { echo "== $*"; }
 
 step preflight
-[ -n "$(value THOTH_WEB_IMAGE)" ] || { echo "THOTH_WEB_IMAGE is not pinned" >&2; exit 1; }
+[ -n "$(value ADRIE_WEB_IMAGE THOTH_WEB_IMAGE)" ] || { echo "ADRIE_WEB_IMAGE is not pinned" >&2; exit 1; }
 docker run --rm -v "$root:$root:ro" -v "$(dirname "$provider_env"):$(dirname "$provider_env"):ro" \
     -v "$data_root:$data_root:ro" -w "$root" --user 0 "$image" \
     /opt/thoth/python/.venv/bin/adrie-control operations stage1-local-preflight \

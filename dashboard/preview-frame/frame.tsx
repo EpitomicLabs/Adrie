@@ -51,7 +51,7 @@ import {
 import { fromDashboard, guardedDeps, loadBlobScript, loadSlotModules, lockFunctionConstructors, lockNetworkGlobals } from "./modules";
 import "./frame.css";
 
-/** The only page that may drive this frame (THOTH_SITE_ORIGIN at build); unset, it obeys no one. */
+/** The only page that may drive this frame (ADRIE_SITE_ORIGIN at build); unset, it obeys no one. */
 const DASHBOARD_ORIGIN = String(import.meta.env.VITE_DASHBOARD_ORIGIN ?? "").replace(/\/$/, "");
 
 /** What a gated module may import: the same names the static gate allows. */

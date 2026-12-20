@@ -2,7 +2,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 // Screenshots of every Studio screen for a person to judge; the write guard keeps the real draft safe.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('1440 tour', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 1440, height: 900 });

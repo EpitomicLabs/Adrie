@@ -140,7 +140,7 @@ def build(
         document_with_every_clip_kind()
     )
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         None,
         repository,
         project_store=OPEN_PROJECTS,

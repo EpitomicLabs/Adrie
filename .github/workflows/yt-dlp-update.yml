@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      THOTH_FFMPEG: /usr/bin/ffmpeg
-      THOTH_FFPROBE: /usr/bin/ffprobe
+      ADRIE_FFMPEG: /usr/bin/ffmpeg
+      ADRIE_FFPROBE: /usr/bin/ffprobe
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,10 +91,10 @@ jobs:
         run: |
           uv sync --frozen --all-groups --extra acquisition
           uv run python ../docker/fetch_speech_models.py --whisper tiny --out "$RUNNER_TEMP/models"
-          THOTH_TEST_WHISPER_MODEL_DIR="$RUNNER_TEMP/models/whisper-tiny" \
-          THOTH_TEST_DIARIZATION_MODEL_DIR="$RUNNER_TEMP/models/diarization" \
-          THOTH_TEST_EMBEDDING_MODEL_DIR="$RUNNER_TEMP/models/embedding" \
-          THOTH_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces" \
+          ADRIE_TEST_WHISPER_MODEL_DIR="$RUNNER_TEMP/models/whisper-tiny" \
+          ADRIE_TEST_DIARIZATION_MODEL_DIR="$RUNNER_TEMP/models/diarization" \
+          ADRIE_TEST_EMBEDDING_MODEL_DIR="$RUNNER_TEMP/models/embedding" \
+          ADRIE_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces" \
             uv run pytest -m "not live" -q
 
       - name: Open and merge the pull request

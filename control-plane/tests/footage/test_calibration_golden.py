@@ -56,7 +56,7 @@ def _cpu() -> str:
 
 
 async def _scores() -> list[tuple[dict, float]]:
-    embedder = OnnxEmbedder(_required("THOTH_TEST_EMBEDDING_MODEL_DIR"))
+    embedder = OnnxEmbedder(_required("ADRIE_TEST_EMBEDDING_MODEL_DIR"))
     scored = []
     for story in _STORIES:
         text = story["text"]  # exactly FootageBuilder._story

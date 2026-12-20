@@ -61,9 +61,9 @@ def world(gateway):
     )
     payments = Payments()
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_XENDIT_CALLBACK_TOKEN=TOKEN,
-        THOTH_XENDIT_SECRET_KEY="xnd_secret",
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_XENDIT_CALLBACK_TOKEN=TOKEN,
+        ADRIE_XENDIT_SECRET_KEY="xnd_secret",
     )
     app = create_app(settings, gateway, account_store=accounts, billing_store=billing)
     app.state.payments = payments
@@ -127,6 +127,6 @@ async def test_a_free_checkout_never_resets_an_allowance_or_drops_a_paid_period(
 
 
 async def test_without_xendit_checkout_and_the_webhook_are_unavailable(gateway) -> None:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="k"), gateway)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="k"), gateway)
     hook = await _call(app, "POST", "/billing/webhooks/xendit", {"x-callback-token": "x"}, {})
     assert (hook.status_code, hook.json()) == (503, {"detail": "billing_unavailable"})

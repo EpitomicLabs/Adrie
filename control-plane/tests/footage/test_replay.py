@@ -80,8 +80,8 @@ def test_production_wiring_builds_the_context_ports(tmp_path: Path) -> None:
     from adrie_control_plane.infrastructure.media_store import LocalMediaStore
 
     settings = SimpleNamespace(
-        THOTH_FOOTAGE_CARD_MODEL="google/gemini-3.1-flash-lite",
-        THOTH_FOOTAGE_QUERY_MODEL="deepseek/deepseek-v4-flash-0731",
+        ADRIE_FOOTAGE_CARD_MODEL="google/gemini-3.1-flash-lite",
+        ADRIE_FOOTAGE_QUERY_MODEL="deepseek/deepseek-v4-flash-0731",
     )
     ports = context_ports(settings, "key", LocalMediaStore(tmp_path))  # type: ignore[arg-type]
     assert isinstance(ports["card"], OpenRouterCardModel)

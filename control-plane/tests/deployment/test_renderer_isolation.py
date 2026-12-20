@@ -31,18 +31,18 @@ def test_sandbox_is_hardened() -> None:
     renderer = _compose()["services"]["remotion-renderer"]
     assert sandbox["image"] == renderer["image"]
     assert sandbox["user"] == "10001:10001"
-    assert sandbox["environment"]["THOTH_RENDERER_MODE"] == "probe"
+    assert sandbox["environment"]["ADRIE_RENDERER_MODE"] == "probe"
     # Its own secret: the internal credential opens api's /internal routes; probe never calls them.
-    assert "THOTH_RENDERER_INTERNAL_CREDENTIAL" not in sandbox["environment"]
-    assert "THOTH_RENDERER_INTERNAL_CREDENTIAL" not in str(sandbox["healthcheck"])
+    assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" not in sandbox["environment"]
+    assert "ADRIE_RENDERER_INTERNAL_CREDENTIAL" not in str(sandbox["healthcheck"])
     # Optional: an installation without the secret still starts; the probe is just off.
-    reference = "${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}"
+    reference = "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}"
     assert sandbox["profiles"] == ["style-sandbox"]
-    assert sandbox["environment"]["THOTH_RENDERER_SANDBOX_CREDENTIAL"] == reference
-    assert _compose()["services"]["api"]["environment"]["THOTH_RENDERER_SANDBOX_CREDENTIAL"] == (
+    assert sandbox["environment"]["ADRIE_RENDERER_SANDBOX_CREDENTIAL"] == reference
+    assert _compose()["services"]["api"]["environment"]["ADRIE_RENDERER_SANDBOX_CREDENTIAL"] == (
         reference
     )
-    assert "THOTH_RENDERER_SANDBOX_CREDENTIAL" not in renderer["environment"]
+    assert "ADRIE_RENDERER_SANDBOX_CREDENTIAL" not in renderer["environment"]
     assert sandbox["read_only"] is True
     assert sandbox["tmpfs"] == ["/tmp:uid=10001,gid=10001,mode=0700,size=2g"]
     assert sandbox["cap_drop"] == ["ALL"]
@@ -54,9 +54,9 @@ def test_sandbox_is_hardened() -> None:
 def test_api_reaches_both_renderers() -> None:
     api = _compose()["services"]["api"]
     assert api["networks"] == ["renderer-internal"]  # merged with stage1-private by Compose
-    assert api["environment"]["THOTH_RENDERER_INTERNAL_URL"] == "http://remotion-renderer:8080"
+    assert api["environment"]["ADRIE_RENDERER_INTERNAL_URL"] == "http://remotion-renderer:8080"
     assert (
-        api["environment"]["THOTH_RENDERER_SANDBOX_URL"] == "http://remotion-renderer-sandbox:8080"
+        api["environment"]["ADRIE_RENDERER_SANDBOX_URL"] == "http://remotion-renderer-sandbox:8080"
     )
 
 
@@ -65,8 +65,10 @@ def test_the_worker_reaches_only_the_sandbox_and_listens_on_nothing() -> None:
     worker = _compose()["services"]["worker"]
     assert worker["networks"] == ["renderer-internal"]  # merged with stage1-private by Compose
     assert worker["environment"] == {
-        "THOTH_RENDERER_SANDBOX_URL": "http://remotion-renderer-sandbox:8080",
-        "THOTH_RENDERER_SANDBOX_CREDENTIAL": "${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}",
+        "ADRIE_RENDERER_SANDBOX_URL": "http://remotion-renderer-sandbox:8080",
+        "ADRIE_RENDERER_SANDBOX_CREDENTIAL": (
+            "${ADRIE_RENDERER_SANDBOX_CREDENTIAL:-${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}}"
+        ),
     }
     assert "ports" not in worker and "expose" not in worker
 
@@ -88,9 +90,9 @@ async def test_api_refuses_unauthenticated_style_and_render_routes(gateway) -> N
     """What a renderer on the internal network could reach without a credential."""
     app = create_app(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="k",
-            THOTH_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
-            THOTH_RENDERER_INTERNAL_URL="http://r:8080",
+            ADRIE_CONTROL_PLANE_API_KEY="k",
+            ADRIE_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
+            ADRIE_RENDERER_INTERNAL_URL="http://r:8080",
         ),
         gateway,
     )
@@ -116,16 +118,16 @@ def test_the_sandbox_gateway_needs_its_own_credential(gateway) -> None:
 
     def built(**extra):
         settings = Settings(
-            THOTH_CONTROL_PLANE_API_KEY="k",
-            THOTH_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
-            THOTH_RENDERER_INTERNAL_URL="http://r:8080",
-            THOTH_RENDERER_SANDBOX_URL="http://s:8080",
+            ADRIE_CONTROL_PLANE_API_KEY="k",
+            ADRIE_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
+            ADRIE_RENDERER_INTERNAL_URL="http://r:8080",
+            ADRIE_RENDERER_SANDBOX_URL="http://s:8080",
             **extra,
         )
         return create_app(settings, gateway).state.style_sandbox_gateway
 
     assert isinstance(built(), UnavailableStyleSandboxGateway)
-    assert isinstance(built(THOTH_RENDERER_SANDBOX_CREDENTIAL="s" * 32), HttpStyleSandboxGateway)
+    assert isinstance(built(ADRIE_RENDERER_SANDBOX_CREDENTIAL="s" * 32), HttpStyleSandboxGateway)
 
 
 def test_an_empty_sandbox_credential_leaves_the_probe_off(gateway) -> None:
@@ -134,13 +136,13 @@ def test_an_empty_sandbox_credential_leaves_the_probe_off(gateway) -> None:
     )
 
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="k",
-        THOTH_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
-        THOTH_RENDERER_INTERNAL_URL="http://r:8080",
-        THOTH_RENDERER_SANDBOX_URL="http://s:8080",
-        THOTH_RENDERER_SANDBOX_CREDENTIAL="",
+        ADRIE_CONTROL_PLANE_API_KEY="k",
+        ADRIE_RENDERER_INTERNAL_CREDENTIAL="i" * 32,
+        ADRIE_RENDERER_INTERNAL_URL="http://r:8080",
+        ADRIE_RENDERER_SANDBOX_URL="http://s:8080",
+        ADRIE_RENDERER_SANDBOX_CREDENTIAL="",
     )
-    assert settings.THOTH_RENDERER_SANDBOX_CREDENTIAL is None
+    assert settings.ADRIE_RENDERER_SANDBOX_CREDENTIAL is None
     assert isinstance(
         create_app(settings, gateway).state.style_sandbox_gateway, UnavailableStyleSandboxGateway
     )

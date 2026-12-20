@@ -29,7 +29,7 @@ class Refusing:
 
 
 async def _start(gateway, billing) -> httpx.Response:
-    app = create_app(Settings(THOTH_CONTROL_PLANE_API_KEY="k"), gateway, billing_store=billing)
+    app = create_app(Settings(ADRIE_CONTROL_PLANE_API_KEY="k"), gateway, billing_store=billing)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
         return await client.post("/api/v1/workflows", json=REQUEST, headers=AUTH)

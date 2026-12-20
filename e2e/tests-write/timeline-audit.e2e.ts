@@ -2,7 +2,7 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 // Every Timeline function, with a real mouse, in the throwaway project. Run with e2e.write.config.ts.
-const PROJECT = process.env.THOTH_E2E_WRITE_PROJECT ?? '';
+const PROJECT = process.env.ADRIE_E2E_WRITE_PROJECT ?? '';
 type Fixtures = { app: any; browser: any; screen: any };
 
 const saved = (browser: any) =>

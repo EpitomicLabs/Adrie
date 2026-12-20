@@ -52,7 +52,7 @@ def world(gateway):
         "pro", name="Pro", price_idr=99000, workflows=50, videos=20, period_days=30, active=True
     )
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         account_store=accounts,
         billing_store=billing,

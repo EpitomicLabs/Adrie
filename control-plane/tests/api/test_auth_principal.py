@@ -50,7 +50,7 @@ def accounts(engine) -> AccountStore:
 @pytest.fixture
 async def api(gateway, engine, accounts):
     app = create_app(
-        Settings(THOTH_CONTROL_PLANE_API_KEY="test-key", THOTH_SITE_ORIGIN=ORIGIN),
+        Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key", ADRIE_SITE_ORIGIN=ORIGIN),
         gateway,
         project_store=ProjectStore(engine),
         workflow_run_store=WorkflowRunStore(engine),

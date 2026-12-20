@@ -2,7 +2,7 @@
 import { resolve, sep } from 'node:path';
 import { studioResponse } from './studio-fixtures';
 
-const dist = resolve(process.env.THOTH_OFFLINE_DIST ?? resolve(import.meta.dir, '../../dashboard/dist'));
+const dist = resolve(process.env.ADRIE_OFFLINE_DIST ?? resolve(import.meta.dir, '../../dashboard/dist'));
 const updated = '2026-12-10T09:00:00Z';
 const project = { project_id: 'demo', name: 'Field newsroom', created_at: updated, updated_at: updated };
 const items = ['A morning at the harbor', 'The overnight rail service', 'Inside the city archive'].map((title, i) => ({
@@ -230,7 +230,7 @@ const pages: Record<string, [unknown, unknown, unknown?]> = {
 };
 
 Bun.serve({
-  hostname: '127.0.0.1', port: Number(process.env.THOTH_OFFLINE_PORT ?? 5187),
+  hostname: '127.0.0.1', port: Number(process.env.ADRIE_OFFLINE_PORT ?? 5187),
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -305,7 +305,7 @@ Bun.serve({
     }
     if (path === '/api/v1/projects/demo/edit-documents/harbor') return Response.json(document);
     if (path.startsWith('/api/') || path.startsWith('/auth/')) {
-      if (process.env.THOTH_OFFLINE_LOG) console.log('404', path);
+      if (process.env.ADRIE_OFFLINE_LOG) console.log('404', path);
       return new Response(null, { status: 404 });
     }
     const file = resolve(dist, '.' + decodeURIComponent(path));

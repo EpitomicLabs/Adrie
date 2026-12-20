@@ -59,7 +59,7 @@ def stores():
 def app_for(gateway, stores, settings: Settings | None = None):
     projects, runs, reports = stores
     return create_app(
-        settings or Settings(THOTH_CONTROL_PLANE_API_KEY="test-key"),
+        settings or Settings(ADRIE_CONTROL_PLANE_API_KEY="test-key"),
         gateway,
         project_store=projects,
         workflow_run_store=runs,
@@ -222,8 +222,8 @@ async def test_media_artifacts_stream_from_the_store_with_ranges(gateway, stores
 
     # The object lives only in the store, never under the (unmounted) artifact root.
     settings = Settings(
-        THOTH_CONTROL_PLANE_API_KEY="test-key",
-        THOTH_CONTROL_PLANE_ARTIFACT_ROOT=str(tmp_path / "artifact-root"),
+        ADRIE_CONTROL_PLANE_API_KEY="test-key",
+        ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=str(tmp_path / "artifact-root"),
     )
     clip = tmp_path / "store" / "reports" / "wf_001" / "footage" / "clip.mp4"
     clip.parent.mkdir(parents=True)

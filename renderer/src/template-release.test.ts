@@ -296,7 +296,7 @@ test("the report carries release facts and nothing about this machine", async ()
     releaseRoot,
     ffmpeg: real,
     capture: captureWriting(() => canvas(30, 60, 90)),
-    environment: { THOTH_F1_IMAGE_ID: "/home/someone/secret", THOTH_RENDERER_VERSION: "" },
+    environment: { ADRIE_F1_IMAGE_ID: "/home/someone/secret", ADRIE_RENDERER_VERSION: "" },
   });
   const serialized = JSON.stringify(report);
 
@@ -328,9 +328,9 @@ test("a report that names a place on disk is refused before it is written", () =
 
 /** The identity a real reference container reports about itself. */
 const REFERENCE = {
-  THOTH_F1_BASE_DIGEST: `sha256:${"11".repeat(32)}`,
-  THOTH_F1_IMAGE_ID: `sha256:${"22".repeat(32)}`,
-  THOTH_RENDERER_VERSION: "remotion-4.0.550",
+  ADRIE_F1_BASE_DIGEST: `sha256:${"11".repeat(32)}`,
+  ADRIE_F1_IMAGE_ID: `sha256:${"22".repeat(32)}`,
+  ADRIE_RENDERER_VERSION: "remotion-4.0.550",
 } as const;
 
 const MANIFEST = "golden-manifest.json";
@@ -832,7 +832,7 @@ test("only a candidate of this release, this run, and this reference image is pr
   await refuses(promote(report), before);
 
   rewriteReport(report, (value) => {
-    value.reference_image.image_id = REFERENCE.THOTH_F1_IMAGE_ID;
+    value.reference_image.image_id = REFERENCE.ADRIE_F1_IMAGE_ID;
     value.verdict = "capture_failed";
   });
   await refuses(promote(report), before);
@@ -861,10 +861,10 @@ test("a candidate drawn in another reference environment is refused", async () =
   // Every one of these is a syntactically valid identity. None of them is the
   // image this promotion is running in, which is the only one that may approve.
   const elsewhere = [
-    { ...REFERENCE, THOTH_F1_IMAGE_ID: `sha256:${"33".repeat(32)}` },
-    { ...REFERENCE, THOTH_F1_BASE_DIGEST: `sha256:${"44".repeat(32)}` },
-    { ...REFERENCE, THOTH_RENDERER_VERSION: "remotion-4.0.522" },
-    { THOTH_F1_IMAGE_ID: REFERENCE.THOTH_F1_IMAGE_ID },
+    { ...REFERENCE, ADRIE_F1_IMAGE_ID: `sha256:${"33".repeat(32)}` },
+    { ...REFERENCE, ADRIE_F1_BASE_DIGEST: `sha256:${"44".repeat(32)}` },
+    { ...REFERENCE, ADRIE_RENDERER_VERSION: "remotion-4.0.522" },
+    { ADRIE_F1_IMAGE_ID: REFERENCE.ADRIE_F1_IMAGE_ID },
     {},
   ];
   for (const environment of elsewhere) {

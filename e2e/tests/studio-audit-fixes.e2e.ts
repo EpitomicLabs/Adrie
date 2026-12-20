@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // The findings of the first e2e audit of Studio (2026-11-02), each pinned on the narrated draft.
 // Read-only and model-free: screens are opened and panes switched; nothing is saved, voiced or rendered.
-const DRAFT = process.env.THOTH_E2E_NARRATED_DRAFT ?? '';
+const DRAFT = process.env.ADRIE_E2E_NARRATED_DRAFT ?? '';
 
 test('430 header: the title keeps its row and Request review is in the menu', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 430, height: 932 });

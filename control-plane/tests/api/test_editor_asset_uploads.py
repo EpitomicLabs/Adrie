@@ -51,10 +51,10 @@ def upload_app(
 ):
     app = create_app(
         Settings(
-            THOTH_CONTROL_PLANE_API_KEY="test-key",
-            THOTH_CONTROL_PLANE_ARTIFACT_ROOT=root,
-            THOTH_EDITOR_PREVIEW_SIGNING_KEY="api-test-signing-key",
-            THOTH_UPLOAD_SWEEP_DELETE=sweep_delete,
+            ADRIE_CONTROL_PLANE_API_KEY="test-key",
+            ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=root,
+            ADRIE_EDITOR_PREVIEW_SIGNING_KEY="api-test-signing-key",
+            ADRIE_UPLOAD_SWEEP_DELETE=sweep_delete,
         ),
         gateway,
         None,

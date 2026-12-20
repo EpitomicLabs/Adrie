@@ -142,8 +142,8 @@ class _CliStore(LocalMediaStore):
 
 
 def _cli(monkeypatch, store: LocalMediaStore, *args: str):
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_MEDIA_S3_ENDPOINT", "127.0.0.1:9")
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_MEDIA_S3_ENDPOINT", "127.0.0.1:9")
     monkeypatch.setattr(cli.S3MediaStore, "from_settings", classmethod(lambda cls, settings: store))
     return CliRunner().invoke(app, ["media", "import", *args])
 
@@ -177,8 +177,8 @@ def test_cli_remove_local_prints_its_counts(tmp_path: Path, monkeypatch) -> None
 
 
 def test_cli_refuses_without_an_s3_endpoint(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.delenv("THOTH_MEDIA_S3_ENDPOINT", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.delenv("ADRIE_MEDIA_S3_ENDPOINT", raising=False)
     result = CliRunner().invoke(app, ["media", "import", "--artifact-root", str(tmp_path)])
     assert result.exit_code == 1
     assert result.output.strip() == "media store is not configured"
@@ -197,10 +197,10 @@ def test_remove_local_refuses_a_local_store_nested_with_the_volume(
 
 
 def test_cli_refuses_an_endpoint_without_keys_in_one_line(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("THOTH_CONTROL_PLANE_API_KEY", "k")
-    monkeypatch.setenv("THOTH_MEDIA_S3_ENDPOINT", "127.0.0.1:9")
-    monkeypatch.delenv("THOTH_MEDIA_S3_ACCESS_KEY", raising=False)
-    monkeypatch.delenv("THOTH_MEDIA_S3_SECRET_KEY", raising=False)
+    monkeypatch.setenv("ADRIE_CONTROL_PLANE_API_KEY", "k")
+    monkeypatch.setenv("ADRIE_MEDIA_S3_ENDPOINT", "127.0.0.1:9")
+    monkeypatch.delenv("ADRIE_MEDIA_S3_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("ADRIE_MEDIA_S3_SECRET_KEY", raising=False)
     result = CliRunner().invoke(app, ["media", "import", "--artifact-root", str(tmp_path)])
     assert result.exit_code == 1
     assert result.output.strip() == "media store is not configured"
