@@ -9,6 +9,11 @@ All notable changes to this project will be documented in this changelog.
 - Left as they are: the package `thoth_control_plane`, the `THOTH_*` settings, the `X-Thoth-*` headers, the `ThothComposition` font family and the `python/` folder. Renaming them needs its own design (env files, Temporal queues and Compose volumes on stage1 and the VPS). Historical records and test data keep their names.
 - Verified: 5,868 Python tests (263 skipped), the 241 Postgres tests on a throwaway PostgreSQL 16.4, and Ruff.
 - Next steps: push and a pull request need the operator's approval; the migration applies on the next deploy.
+## 2026-12-20 - Bring the workshop composer onto the Adrie master
+
+- Merged master `62e41d53` into `feat/workshop-composer`. Three files conflicted: this changelog, `GenerateDialog.tsx` and `WorkshopChat.tsx`, all from the Adrie rebrand.
+- The shared composer keeps master's Bloom: Generate shows Bloom (animated while it works) in place of the arrow, and the workshop keeps Bloom on Continue, on a running run and on the summary. Estimate keeps its calculator, since it starts no model.
+- Next steps: the operator decides whether this branch goes to stage1 again. Deploy and merge each need their own approval.
 
 ## 2026-12-19 - Refresh Adrie onboarding and brand references
 
@@ -33,6 +38,27 @@ All notable changes to this project will be documented in this changelog.
 - The operator selected Light Pen. Prepared a round avatar and a five-nib generative symbol (working name Iris). Verified SVG parsing, PNG transparency and archive integrity. This concept round left the dashboard unchanged.
 - Explored softer generative symbols in design/adrie-logo/generative-02 (Chime, Drift and Bloom). Compared chat, action and status mockups, inspected 16/24/40 px samples and rendered the SVG motion board in Chrome.
 - Prepared Bloom as the preferred generative symbol alongside Light Pen. Checked 16-48 px samples, parsed SVGs and verified PNG transparency and the design/adrie-logo/adrie-bloom.zip archive.
+
+## 2026-12-16 - Deploy record: feat/workshop-composer 43f450ce (web only)
+
+- Opened PR #185 at `43f450ce`. CI passed; the stack smoke and template release parity are skipped on a branch.
+- Stage1 web runs CI's `thoth-web@sha256:e0be67ea`. Api and worker stay `thoth-local:9ea34a9e`, the renderer is unchanged, and there is no migration. `rollback-web-to-5a6c5ae3.sh` restores the old web image.
+- Checked on stage1 with a read token: status codes and security headers unchanged, 49 of 49 live browser tests, and a run's main video opens larger. The workshop's prompt box needs a write session, so only its presence in the served code was checked.
+- Superseded on 2026-12-19: stage1 was redeployed from master `4553e157` (Adrie), so this branch's dashboard no longer runs there.
+
+## 2026-12-16 - Workshop composer, run clips and the live audit
+
+- PR #183 merged as `9ea34a9e`. CI on master passed, the stack smoke and template release parity included.
+- **Deployed yt-dlp 2026.12.12 (PR #177):** stage1 api and worker run `thoth-local:9ea34a9e`. GHCR downloads kept failing, so the image was built locally on `eca0a7a2` with the wheel and hash from `uv.lock`. It is the only one of 127 packages that differs, the Python source is the same, and there is no migration. No run was started and no link was fetched with the new version. `rollback-thoth-to-eca0a7a2.sh` restores the old image.
+- **Live audit with real data:** 13 pages at 1440, 1024, 768 and 390, the Timeline at 1440 and 390, read scope, English, judged from screenshots. Three Studio checks also ran in Indonesian. No sideways scroll, text under 12 px, broken picture or missing translation. The e2e MCP server did not connect in the session, so the pages were opened by a temporary e2e test. The server's start script now points at a folder that has its config and answers again.
+- Not covered by the audit: source accounts and token management (they refuse a read token), Studio previews of stored media, and the workshop's prompt box on live data.
+- **Found and fixed:** a run's main video and footage were thumbnails with the browser's own controls, which ran into each other and into the platform mark. They are now pictures with a play mark that open the video larger, through the `MediaPreview` the Assets page uses.
+- **Workshop:** its prompt box is now the composer of Generate with prompt, shared in `PromptComposer.tsx`. Four examples ask for the parts a model writes there: captions, heading, transition and background. Ctrl+Enter only estimates; starting a run still takes Continue.
+- **Live tests:** 16 of 49 failed, none from a fault in the dashboard. They named one old draft, expected a single main clip or measured the layout before the redesign. They now pass on any narrated draft. Two limits were lowered to the new layout: a phone's Assets search is at least 160 px wide (was 300) beside Upload, and the Timeline library shows at least four whole rows (was eight).
+- The dashboard's policy blocks the silent `data:` sound the Remotion player loads, which logs console errors in Studio. It was so before the redesign; its effect on Safari was not checked.
+- Links to the deleted concept pictures in older documents are now plain text.
+- Verified: 2,262 dashboard tests, `tsc -b`, oxlint with 0 errors, both builds, 232 of 232 offline and 49 of 49 live browser tests.
+- Next steps: push, pull request, merge and the web deploy of this branch each need their own approval. The operator tries a run with the new yt-dlp.
 
 ## 2026-12-16 - Deploy record: design/dashboard-ui-v2 5a6c5ae3 (web only)
 
