@@ -1,7 +1,7 @@
 # Critique rubric
 
 Use this to judge a probe render (frames from the style's modules) against what was requested. The
-three axes follow ReelCodeBench (see NOTICE.md); the wording is Thoth's own. Judge only what the
+three axes follow ReelCodeBench (see NOTICE.md); the wording is Adrie's own. Judge only what the
 frames show. Never claim something you cannot see in a frame, and never judge approval: a person
 approves, you only report.
 

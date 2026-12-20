@@ -1,4 +1,4 @@
-"""FastAPI boundary for the versioned Thoth control-plane contract."""
+"""FastAPI boundary for the versioned Adrie control-plane contract."""
 
 from thoth_control_plane.api.app import create_app
 

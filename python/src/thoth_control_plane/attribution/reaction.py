@@ -25,7 +25,7 @@ CREATOR_LABELS = frozenset({"creator", "both"})
 MIN_BASELINE = 3
 # Hours for 63% of a video's lifetime views, from the published accrual curves (research
 # 2026-10-13: Instagram ~30% on day one, ~65-70% in 72 h; TikTok surges over 1-5 days;
-# YouTube settles in ~10 days). Recalibrate from Thoth's own snapshots.
+# YouTube settles in ~10 days). Recalibrate from Adrie's own snapshots.
 TAU_HOURS = {"tiktok": 36.0, "instagram": 67.0, "youtube": 96.0, "x": 12.0}
 DEFAULT_TAU_HOURS = 36.0
 

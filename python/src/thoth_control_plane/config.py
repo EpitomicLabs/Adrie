@@ -1,4 +1,4 @@
-"""Configuration for the Thoth control plane."""
+"""Configuration for the Adrie control plane."""
 
 from pathlib import Path
 from typing import Annotated, Literal

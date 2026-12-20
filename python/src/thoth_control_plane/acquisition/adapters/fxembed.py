@@ -1,4 +1,4 @@
-"""FxEmbed (the FxTwitter API) answers as Thoth's X models (spec 2026-10-23 X via FxEmbed).
+"""FxEmbed (the FxTwitter API) answers as Adrie's X models (spec 2026-10-23 X via FxEmbed).
 
 X's signed-out pages stopped embedding tweet JSON in October 2026; FxEmbed serves the same post,
 its replies, and a profile's media posts as plain JSON. These parsers are pure: the client in

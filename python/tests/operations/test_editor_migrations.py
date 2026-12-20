@@ -70,6 +70,7 @@ def test_editor_migrations_stay_explicit_forward_only_sql_files() -> None:
         "0037_style_templates_and_skills.sql",
         "0038_source_proxy_health.sql",
         "0039_style_harness_runs.sql",
+        "0040_adrie_bootstrap_workspace.sql",
     ]
     for name in MIGRATION_FILES:
         sql = migration(name).lower()
@@ -634,3 +635,12 @@ def test_0039_allows_one_running_harness_run_per_template() -> None:
         "create unique index style_harness_runs_one_running_idx on style_harness_runs "
         "(workspace_id, template_id) where status = 'running'"
     ) in sql
+
+
+def test_0040_renames_the_bootstrap_workspace_only_while_it_keeps_the_seeded_name() -> None:
+    sql = " ".join(migration("0040_adrie_bootstrap_workspace.sql").lower().split())
+    assert (
+        "update workspaces set name = 'adrie' "
+        "where workspace_id = 'ws_bootstrap' and name = 'thoth';"
+    ) in sql
+    assert "delete" not in sql and "drop" not in sql and "alter" not in sql

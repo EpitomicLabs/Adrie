@@ -1,4 +1,4 @@
-"""Versioned domain contracts for the Thoth control plane."""
+"""Versioned domain contracts for the Adrie control plane."""
 
 from thoth_control_plane.domain.edit_document_operations import (
     EditDocumentOperation,

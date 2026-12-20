@@ -1,1 +1,1 @@
-"""Route modules for the Thoth control-plane API."""
+"""Route modules for the Adrie control-plane API."""

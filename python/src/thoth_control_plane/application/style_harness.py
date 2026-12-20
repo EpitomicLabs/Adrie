@@ -61,7 +61,7 @@ _PROVIDER_ERRORS = (
     ProviderInvalidOutput,
 )
 
-SYSTEM_PROMPT = f"""You change one Thoth style template by calling tools. The tools are the only \
+SYSTEM_PROMPT = f"""You change one Adrie style template by calling tools. The tools are the only \
 way to change the style: text you write in a reply changes nothing.
 
 The bundled style library is your only reference, and nothing else is available: no web, no \
@@ -86,7 +86,7 @@ Finish: call finish once the request is met, or when no round is left, with a sh
 is only approximated, and what a slot cannot express. finish ends the run. A person reviews and \
 approves the slots afterwards; you never approve anything."""
 
-CRITIC_PROMPT = """You review a probe render of a Thoth style. Follow the rubric below and judge \
+CRITIC_PROMPT = """You review a probe render of an Adrie style. Follow the rubric below and judge \
 only what the frames show.
 
 Answer with one JSON object and nothing else: {"requested": [one line per requested change], \

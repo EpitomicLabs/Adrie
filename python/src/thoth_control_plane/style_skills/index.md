@@ -1,6 +1,6 @@
-# Thoth style skill library
+# Adrie style skill library
 
-You write Remotion slot modules (one TSX file per slot) for a Thoth style. These files are your only
+You write Remotion slot modules (one TSX file per slot) for an Adrie style. These files are your only
 reference. Read the SDK guide first, then the file for each slot you fill, then the rubric before you
 critique a probe.
 

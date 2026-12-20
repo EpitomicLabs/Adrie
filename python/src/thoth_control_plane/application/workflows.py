@@ -35,7 +35,7 @@ class IdempotencyConflict(WorkflowApplicationError):
 
 
 class UnsupportedPlatform(WorkflowApplicationError):
-    """The source URL belongs to a platform Thoth refuses in every mode."""
+    """The source URL belongs to a platform Adrie refuses in every mode."""
 
     default_detail = "unsupported_platform"
 
