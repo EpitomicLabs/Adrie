@@ -1,10 +1,18 @@
 """Configuration for the Adrie control plane."""
 
+import logging
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from adrie_control_plane.domain.prompt_proposals import PromptModelDefinition, SafeIdentifier
 
@@ -39,6 +47,72 @@ class SettingsValidationError(ValueError):
         return [{"type": "value_error", "msg": str(self)}]
 
 
+logger = logging.getLogger(__name__)
+
+# Rename PR 2a: each ADRIE_ setting still reads its old name until the env files are edited.
+LEGACY_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("ADRIE_LOCAL_", "THOTH_STAGE1_"),
+    ("ADRIE_", "THOTH_"),
+)
+_WARNED_LEGACY_NAMES: set[str] = set()
+
+
+def legacy_name(name: str) -> str | None:
+    """The old name of an ADRIE_ setting, or None for a name that has none."""
+    for new, old in LEGACY_PREFIXES:
+        if name.startswith(new):
+            return old + name[len(new) :]
+    return None
+
+
+def _resolve(name: str, environ: Mapping[str, str | None]) -> tuple[str | None, str | None]:
+    """The value for `name` and the old name it came from; empty counts as unset."""
+    new_value = environ.get(name) or None
+    old = legacy_name(name)
+    old_value = (environ.get(old) or None) if old else None
+    if new_value is not None and old_value is not None and new_value != old_value:
+        raise SettingsValidationError(
+            f"{name} and {old} are both set to different values; keep only {name}"
+        )
+    if new_value is None and old_value is not None:
+        return old_value, old
+    return new_value, None
+
+
+def _warn_legacy(names: list[str]) -> None:
+    fresh = sorted(set(names) - _WARNED_LEGACY_NAMES)
+    if fresh:
+        _WARNED_LEGACY_NAMES.update(fresh)
+        logger.warning("old setting names in use, rename them to ADRIE_: %s", ", ".join(fresh))
+
+
+def read_env(name: str, environ: Mapping[str, str | None] = os.environ) -> str | None:
+    """Read an ADRIE_ name, or its THOTH_ name while only that one is set."""
+    if legacy_name(name) is None:
+        return environ.get(name)
+    value, old = _resolve(name, environ)
+    if old is not None:
+        _warn_legacy([old])
+    return value
+
+
+class LegacyEnvSource(EnvSettingsSource):
+    """The env source, with each missing ADRIE_ field filled from its old name."""
+
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        env_vars = dict(super()._load_env_vars())
+        used: list[str] = []
+        for field in self.settings_cls.model_fields:
+            if legacy_name(field) is None:
+                continue
+            value, old = _resolve(field, env_vars)
+            if old is not None:
+                env_vars[field] = value
+                used.append(old)
+        _warn_legacy(used)
+        return env_vars
+
+
 def _is_same_origin_path(value: str) -> bool:
     """A preview URL must stay same-origin so no capability can travel to another host."""
     return (
@@ -52,6 +126,18 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment variables or explicit values."""
 
     model_config = SettingsConfigDict(env_prefix="", case_sensitive=True)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """The default sources, with the env source reading old names too."""
+        return (init_settings, LegacyEnvSource(settings_cls), dotenv_settings, file_secret_settings)
 
     THOTH_CONTROL_PLANE_API_KEY: SecretStr
     THOTH_CONTROL_PLANE_CORS_ORIGINS: list[str] = Field(default_factory=list)
