@@ -37,6 +37,13 @@ class LocalPreflightError(ValueError):
     """
 
 
+def default_local_env_file(root: Path) -> Path:
+    """`.env.local`, or the older `.env.stage1.local` while only that one exists (PR 4a)."""
+    new = root / ".env.local"
+    old = root / ".env.stage1.local"
+    return old if old.exists() and not new.exists() else new
+
+
 def load_local_environment(path: Path) -> dict[str, str]:
     """Parse an untracked `.env.stage1.local` file into plain values.
 

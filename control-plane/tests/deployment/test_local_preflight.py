@@ -187,3 +187,24 @@ def test_placeholder_preview_signing_key_is_rejected_without_echoing_it() -> Non
         )
 
     assert "replace-with-local-secret" not in str(failure.value)
+
+
+def test_default_env_file_prefers_env_local(tmp_path: Path) -> None:
+    from adrie_control_plane.operations.local_preflight import default_local_env_file
+
+    (tmp_path / ".env.local").write_text("", encoding="utf-8")
+    (tmp_path / ".env.stage1.local").write_text("", encoding="utf-8")
+    assert default_local_env_file(tmp_path) == tmp_path / ".env.local"
+
+
+def test_default_env_file_falls_back_to_the_old_name(tmp_path: Path) -> None:
+    from adrie_control_plane.operations.local_preflight import default_local_env_file
+
+    (tmp_path / ".env.stage1.local").write_text("", encoding="utf-8")
+    assert default_local_env_file(tmp_path) == tmp_path / ".env.stage1.local"
+
+
+def test_default_env_file_names_env_local_when_neither_exists(tmp_path: Path) -> None:
+    from adrie_control_plane.operations.local_preflight import default_local_env_file
+
+    assert default_local_env_file(tmp_path) == tmp_path / ".env.local"

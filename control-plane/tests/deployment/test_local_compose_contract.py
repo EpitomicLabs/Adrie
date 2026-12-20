@@ -624,3 +624,12 @@ def test_the_deploy_reaches_the_old_volume_only_through_a_one_off_mount() -> Non
     assert '"--archive"' in deploy
     assert '-v "$data_root/artifacts:/var/lib/thoth/artifacts"' in deploy
     assert "--remove-local" not in deploy
+
+
+def test_make_and_deploy_pick_env_local_then_the_old_name() -> None:
+    makefile = _repo_text("Makefile")
+    assert "$(if $(wildcard .env.local),.env.local,.env.stage1.local)" in makefile
+    assert "--env-file .env.stage1.local" not in makefile
+    script = _repo_text("scripts/ops/deploy-local.sh")
+    assert script.index("-f .env.local") < script.index(".env.stage1.local")
+    assert 'echo "using $env_file" >&2' in script

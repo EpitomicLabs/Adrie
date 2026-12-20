@@ -7,7 +7,9 @@ RUFF := $(HOME)/.local/bin/uvx ruff@0.17.6
 PY_PATHS := control-plane/src control-plane/tests
 # Bun is installed on Windows only; WSL reaches it through interop.
 BUN := $(shell command -v bun || command -v bun.exe)
-COMPOSE := docker compose --env-file .env.stage1.local -f compose.local.yml -f compose.local.providers.yml -f compose.local.renderer.yml
+# .env.local, or the older .env.stage1.local while only that one exists.
+ENV_FILE := $(if $(wildcard .env.local),.env.local,.env.stage1.local)
+COMPOSE := docker compose --env-file $(ENV_FILE) -f compose.local.yml -f compose.local.providers.yml -f compose.local.renderer.yml
 T ?= tests
 SERVICE ?= worker
 
@@ -48,7 +50,7 @@ smoke-browser: ## Offline stealthy-browser launch smoke; IMAGE=<image>
 smoke-renderer: ## Offline renderer + web smoke; IMAGE=<image> RENDERER_IMAGE=<image> WEB_IMAGE=<image>
 	bash docker/test-renderer-offline.sh $(IMAGE) $(RENDERER_IMAGE) $(WEB_IMAGE)
 
-deploy: ## Deploy the stack on the THOTH_IMAGE pinned in .env.stage1.local
+deploy: ## Deploy the stack on the THOTH_IMAGE pinned in .env.local
 	bash scripts/ops/deploy-local.sh
 
 captcha-stats: ## Save the worker's captcha outcome lines, then count every saved one

@@ -37,6 +37,7 @@ from adrie_control_plane.operations.editor_migrations import apply_editor_migrat
 from adrie_control_plane.operations.local_preflight import (
     LocalPreflightError,
     check_local_environment,
+    default_local_env_file,
     load_local_environment,
 )
 from adrie_control_plane.operations.media_import import import_media, remove_local_media
@@ -751,7 +752,7 @@ def tiktok_stage1_soak(
 
 @operations_app.command("stage1-local-preflight")
 def local_preflight(
-    env_file: Annotated[Path, typer.Option("--env-file")] = Path(".env.stage1.local"),
+    env_file: Annotated[Path | None, typer.Option("--env-file")] = None,
     provider_env_file: Annotated[Path | None, typer.Option("--provider-env-file")] = None,
 ) -> None:
     """Validate the local Stage 1 deployment environment before pulling images.
@@ -763,6 +764,9 @@ def local_preflight(
     required for a fallback-ready deployment. Omitting it preserves the existing
     non-live behaviour.
     """
+    if env_file is None:
+        env_file = default_local_env_file(Path.cwd())
+        typer.echo(f"using {env_file.name}", err=True)
     try:
         values = load_local_environment(env_file)
         check_local_environment(values, repository_root=Path.cwd())

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploy the Stage 1 local stack on the image pinned in .env.stage1.local (THOTH_IMAGE, by digest).
+# Deploy the local stack on the image pinned in .env.local (THOTH_IMAGE, by digest); the older
+# env file name is read while only that one exists.
 # Run from WSL, where Docker lives. Prints statuses only; never resolves or prints secrets.
 #
 #     bash scripts/ops/deploy-local.sh
@@ -7,7 +8,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
-env_file=.env.stage1.local
+if [ -f .env.local ]; then env_file=.env.local; else env_file=.env.stage1.local; fi
+echo "using $env_file" >&2
 value() { grep -E "^$1=" "$env_file" | head -1 | cut -d= -f2- | tr -d '\r'; }
 image=$(value THOTH_IMAGE)
 provider_env=$(value THOTH_STAGE1_PROVIDER_ENV_FILE)
