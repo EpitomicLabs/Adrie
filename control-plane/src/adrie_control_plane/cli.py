@@ -750,12 +750,12 @@ def tiktok_stage1_soak(
     typer.echo("tiktok stage 1 soak report written")
 
 
-@operations_app.command("stage1-local-preflight")
+@operations_app.command("local-preflight")
 def local_preflight(
     env_file: Annotated[Path | None, typer.Option("--env-file")] = None,
     provider_env_file: Annotated[Path | None, typer.Option("--provider-env-file")] = None,
 ) -> None:
-    """Validate the local Stage 1 deployment environment before pulling images.
+    """Validate the local stack's environment before pulling images.
 
     Run from the repository root: the working directory is the repository the
     data root must stay outside of. Output names variables only, never values.
@@ -775,7 +775,12 @@ def local_preflight(
     except LocalPreflightError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
-    typer.echo("stage 1 local preflight passed")
+    typer.echo("local preflight passed")
+
+
+# The old name stays until the fallbacks go (rename design, PR 4a): the deploy script runs the
+# preflight inside the image it deploys, and images built before 4a know only this name.
+operations_app.command("stage1-local-preflight", hidden=True)(local_preflight)
 
 
 assets_app = typer.Typer(no_args_is_help=True)

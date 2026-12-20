@@ -129,7 +129,7 @@ def test_container_workflow_boots_the_stack_it_publishes() -> None:
     assert "exec -T api id -u" in smoke
     assert "test -w /var/lib/thoth/artifacts" in smoke
     assert "operator namespace describe" in smoke
-    assert "stage1-local-preflight" in smoke
+    assert "operations local-preflight" in smoke
 
 
 def test_container_workflow_smoke_never_starts_the_live_services() -> None:

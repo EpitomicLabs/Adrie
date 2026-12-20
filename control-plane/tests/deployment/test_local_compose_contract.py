@@ -199,7 +199,7 @@ def test_local_stage1_runbook_inspects_topology_without_extra_tooling() -> None:
 def test_local_stage1_runbook_verifies_the_deployment_before_any_live_action() -> None:
     runbook = _repo_text("docs/operations/local-docker.md")
     required = {
-        "operations stage1-local-preflight --env-file .env.stage1.local --provider-env-file",
+        "operations local-preflight --env-file .env.local --provider-env-file",
         "exec api id -u",
         "exec api test -w /var/lib/thoth/artifacts",
         # `compose port` reports an exposed port as `invalid IP:0` whether or not it is
@@ -633,3 +633,5 @@ def test_make_and_deploy_pick_env_local_then_the_old_name() -> None:
     script = _repo_text("scripts/ops/deploy-local.sh")
     assert script.index("-f .env.local") < script.index(".env.stage1.local")
     assert 'echo "using $env_file" >&2' in script
+    # The deploy runs the preflight inside the image it deploys; older images know only this name.
+    assert "adrie-control operations stage1-local-preflight" in script

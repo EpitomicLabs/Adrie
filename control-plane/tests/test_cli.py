@@ -391,3 +391,16 @@ def test_both_cli_names_run_the_same_app() -> None:
         "adrie-control": "adrie_control_plane.cli:app",
         "thoth-control": "adrie_control_plane.cli:app",
     }
+
+
+def test_both_preflight_names_run_the_same_check(tmp_path) -> None:
+    env_file = tmp_path / "local.env"
+    env_file.write_text("THOTH_IMAGE=not-a-digest\n", encoding="utf-8")
+    runner = CliRunner()
+    new = runner.invoke(app, ["operations", "local-preflight", "--env-file", str(env_file)])
+    old = runner.invoke(app, ["operations", "stage1-local-preflight", "--env-file", str(env_file)])
+    assert new.exit_code == old.exit_code == 1
+    assert new.output == old.output
+    listing = runner.invoke(app, ["operations", "--help"]).output
+    assert "local-preflight" in listing
+    assert "stage1-local-preflight" not in listing

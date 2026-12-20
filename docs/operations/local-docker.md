@@ -106,7 +106,7 @@ root outside the repository, and non-placeholder credentials. It names
 variables and never prints their values.
 
 ```bash
-uv run --project control-plane adrie-control operations stage1-local-preflight --env-file .env.stage1.local --provider-env-file "$THOTH_STAGE1_PROVIDER_ENV_FILE"
+uv run --project control-plane adrie-control operations local-preflight --env-file .env.local --provider-env-file "$THOTH_STAGE1_PROVIDER_ENV_FILE"
 ```
 
 Omitting `--provider-env-file` preserves the earlier non-live behaviour and validates the base
@@ -296,7 +296,7 @@ soak window in flight is frozen: do not apply any of this to it.
    configuration, not the digest, so both must be recorded separately. Record the evaluator
    implementation commit separately when the window's report is generated, as in "Evidence identity
    of an aggregate report" above.
-4. Validate the operator inputs against that digest with `stage1-local-preflight --provider-env-file`
+4. Validate the operator inputs against that digest with `local-preflight --provider-env-file`
    before pulling, then render the merged Compose pair with `config --quiet`.
 5. Deploy both the API and worker on that one digest. A mixed
    deployment invalidates the window before it starts.

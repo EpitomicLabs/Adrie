@@ -251,7 +251,7 @@ def test_preflight_command_without_the_option_keeps_its_existing_behaviour(tmp_p
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
         ],
@@ -267,7 +267,7 @@ def test_preflight_command_validates_the_provider_file_without_echoing_it(tmp_pa
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
             "--provider-env-file",
@@ -287,7 +287,7 @@ def test_preflight_command_rejects_a_wide_provider_file_without_echoing_it(tmp_p
         app,
         [
             "operations",
-            "stage1-local-preflight",
+            "local-preflight",
             "--env-file",
             str(_local_environment_file(tmp_path)),
             "--provider-env-file",

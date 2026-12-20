@@ -146,7 +146,7 @@ def _write_environment(directory: Path, **overrides: str) -> Path:
 def test_preflight_command_accepts_an_approved_environment(tmp_path: Path) -> None:
     result = runner.invoke(
         app,
-        ["operations", "stage1-local-preflight", "--env-file", str(_write_environment(tmp_path))],
+        ["operations", "local-preflight", "--env-file", str(_write_environment(tmp_path))],
     )
 
     assert result.exit_code == 0
@@ -159,9 +159,7 @@ def test_preflight_command_rejects_a_mutable_image_without_echoing_values(tmp_pa
         THOTH_CONTROL_PLANE_API_KEY="super-secret-api-key",
     )
 
-    result = runner.invoke(
-        app, ["operations", "stage1-local-preflight", "--env-file", str(env_file)]
-    )
+    result = runner.invoke(app, ["operations", "local-preflight", "--env-file", str(env_file)])
 
     assert result.exit_code == 1
     assert "THOTH_IMAGE" in result.output
