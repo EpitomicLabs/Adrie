@@ -898,7 +898,7 @@ def test_late_debian_fixes_reach_the_cached_runtime_and_renderer_pins_fixed_modu
     assert dockerfile.index("COPY --chown=thoth:thoth control-plane/src/") < refresh
     assert "apt-get upgrade --yes" in dockerfile[refresh : dockerfile.index("USER thoth")]
     overrides = json.loads(_repo_text("renderer/package.json"))["overrides"]
-    assert overrides == {"ws": "^8.23.1", "cross-spawn": "^7.1.1"}
+    assert overrides == {"ws": "^8.23.1", "cross-spawn": "^7.1.1", "@rspack/core": "2.3.7"}
     lock = _repo_text("renderer/bun.lock")
     assert '"ws": ["ws@8.2' in lock and '"ws": ["ws@8.21.' not in lock
     assert '"cross-spawn": ["cross-spawn@7.1.' in lock
@@ -913,6 +913,9 @@ def test_late_debian_fixes_reach_the_cached_runtime_and_renderer_pins_fixed_modu
 
     assert '"ws": "8.23.0"' in declared("@remotion/renderer")
     assert '"cross-spawn": "^7.0.3"' in declared("execa")
+    # @rspack/core 2.3.7 carries the fixed http-proxy-middleware (2026-12-21); drop the override
+    # once @remotion/bundler asks for 2.3.7 or later itself.
+    assert '"@rspack/core": "2.3.0"' in declared("@remotion/bundler")
 
 
 def test_the_site_turns_off_browser_features_it_never_uses() -> None:
