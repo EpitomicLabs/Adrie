@@ -16,7 +16,7 @@ services:
     environment:
       THOTH_RENDERER_INTERNAL_URL: http://remotion-renderer:8080
       THOTH_RENDERER_INTERNAL_CREDENTIAL: ${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set THOTH_RENDERER_INTERNAL_CREDENTIAL}
-      THOTH_RENDERER_VERSION: ${THOTH_RENDERER_VERSION:-remotion-4.0.548}
+      THOTH_RENDERER_VERSION: ${THOTH_RENDERER_VERSION:-remotion-4.0.550}
       THOTH_RENDERER_SANDBOX_URL: http://remotion-renderer-sandbox:8080
       THOTH_RENDERER_SANDBOX_CREDENTIAL: ${THOTH_RENDERER_SANDBOX_CREDENTIAL:-}
     # Merged with the base stack's stage1-private: api and worker are the only services on both.
@@ -43,7 +43,7 @@ services:
       # reaches assets and outputs only through the control plane's internal routes.
       THOTH_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
       THOTH_RENDERER_PORT: "8080"
-      THOTH_RENDERER_VERSION: ${THOTH_RENDERER_VERSION:-remotion-4.0.548}
+      THOTH_RENDERER_VERSION: ${THOTH_RENDERER_VERSION:-remotion-4.0.550}
     # Every renderer route proves the control plane first, health included, so
     # the probe presents the same internal credential a dispatch would.
     healthcheck:
