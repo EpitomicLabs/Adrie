@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-21 - Name the settings ADRIE_
+
+- Rename design PR 2a (plan `docs/superpowers/plans/2026-12-20-adrie-settings-names.md`). Every setting is now `ADRIE_*`, and the local stack's `THOTH_STAGE1_*` settings are `ADRIE_LOCAL_*` (design PR 4b). The headers, cookies, browser storage keys, drag types and composition font follow as PR 2b.
+- The old names still work, so no env file needs editing to deploy. The fallback covers the Python settings source, the direct env readers (captcha, FxEmbed, CLI), both preflights, the renderer entry point, every Compose interpolation (`${ADRIE_X:-${THOTH_X…}}`), the web image build arguments (the VPS build script passes `THOTH_SITE_ORIGIN`), the two ops scripts and the dashboard dev token. The rule is the same everywhere: the new name wins, an empty value counts as unset, and two names set to different values stop the program with a message that names both and shows neither value. The API and worker log one warning that lists the old names in use.
+- Test-only, CI-only, e2e-only and release-capture names changed without a fallback, because no deployed env file sets them.
+- Compose resolved against the real local env file, which still uses the old names, gives the same images, volumes, services, project name, environment keys and values as master `b223bbdb`. A new image started with the older `compose.stage1.*` files stops at renderer start: that old file passes a different renderer artifact root under the old name. Image and Compose files must keep moving together.
+- Found and fixed while testing: both ops scripts exited under `set -e` when a name was missing from the env file.
+- Checks: `make test` 5,896 passed and 263 skipped; `make test-postgres` 241 passed; `make lint` clean; dashboard 2,264 tests, `tsc -b`, oxlint with 0 errors and the build; renderer 455 passed and 6 skipped; the offline browser suite 232 of 232.
+
+**Next steps**
+
+- Operator gates: push, PR, merge, then deploy to the local stack and the VPS, each with its own approval. The deploy needs no env edit.
+- PR 2b (headers, cookies, browser storage, drag types, font), then PR 3 (task queues, workflow IDs, container paths), each with its own plan.
+- The operator renames the lines in `.env.stage1.local`, the provider file and the VPS `.env` when convenient; the warning in the API and worker logs lists what is left.
+- After that, one small change removes the `THOTH_` fallbacks.
+
+## 2026-12-20 - Deploy master b223bbdb to the local stack and the VPS
+
+- Deployed master `b223bbdb` (PRs #185, #187, #188, #191, #192 and Dependabot #180, #182, #189, #190) with operator approval. Images from CI: API and worker `ghcr.io/epitomiclabs/adrie@sha256:a93a92b9…`, web `ghcr.io/epitomiclabs/adrie-web@sha256:dff5257b…`, renderer `ghcr.io/epitomiclabs/adrie-remotion-renderer@sha256:0776bbd2…`. All three image revisions matched `b223bbdb`.
+- Local stack: the Compose files came from a master worktree, because the main checkout still holds the older names; the env file and project were unchanged. The preflight and browser capability check passed, migration stayed at 0040, the run backfill inserted nothing, and 47 captcha outcome lines were saved. The style sandbox (opt-in profile `style-sandbox`) was recreated on the new renderer, because a plain deploy does not touch it. Dashboard, preview frame, health, readiness and the sign-in provider list returned 200, the favicon matched the repository, and the worker polled all three task queues.
+- VPS: API, worker and renderer were pinned to the same digests, and web was rebuilt on the host with its HTTPS origins (`adrie-web:b223bbdb-…`). The Compose files moved to the `compose.local*.yml` names. The preflight and browser capability check passed, migration stayed at 0040, and no workflow was running. Health, readiness, dashboard and preview returned 200, the worker polled all three queues, `app.adrie.ai.id` still answered 401 behind its gateway, and `preview.adrie.ai.id` answered 200. Files packed from the Windows checkout carry CRLF line endings, as in the previous release.
+- No sign-in, render, voice, paid provider call or write-scope e2e ran. Rollback scripts and the previous pins are kept on the workstation and on the VPS.
+
 ## 2026-12-20 - Call the local Docker stack the local stack
 
 - Rename design PR 4a (plan `docs/superpowers/plans/2026-12-20-local-stack-names.md`). "Stage 1" named the first migration stage in September; the name outlived it. The Compose files are now `compose.local.yml`, `compose.local.providers.yml`, `compose.local.renderer.yml` and `compose.local.web.yml`; the examples `.env.local.example` and `.env.local.providers.example`; the runbook `docs/operations/local-docker.md`; the deploy script `scripts/ops/deploy-local.sh`; the preview script `dashboard/scripts/preview-local.ts`; the preflight modules `local_preflight.py` and `provider_preflight.py`.

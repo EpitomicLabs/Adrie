@@ -30,6 +30,10 @@ history, documentation, screenshots, diagnostics, `git diff`, or commands such a
 `Get-ChildItem Env:`, `set`, or `echo`. Verify presence with a boolean check, never by printing
 the value.
 
+Every setting below also accepts its older `THOTH_` name (`THOTH_STAGE1_` for `ADRIE_LOCAL_`) until
+the env files are renamed. The new name wins; an empty value counts as unset; both names set to
+different values stop startup with a message that names both. One warning lists the old names in use.
+
 | Variable | Process | Meaning |
 | --- | --- | --- |
 | `ADRIE_CONTROL_PLANE_API_KEY` | FastAPI, CLI | Legacy service key: smokes, CI and deploy scripts. Required. People sign in instead (see "Sign-in and developer access"). |

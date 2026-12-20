@@ -1,7 +1,8 @@
-"""Old paths and names stay out of current files (Adrie rename PR 1 and PR 4a)."""
+"""Old paths and names stay out of current files (Adrie rename PR 1, 2a and 4a)."""
 
 import re
 import subprocess
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -40,6 +41,7 @@ LOCAL = {
 }
 
 
+@cache  # one walk of the tree for every test in this module
 def _files() -> list[str]:
     listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
     if listed.returncode == 0:
@@ -79,3 +81,43 @@ def test_no_current_file_is_named_stage1() -> None:
         and "tiktok-stage1-soak" not in name
     ]
     assert named == []
+
+
+# The only current files that may still name a THOTH_ setting: the old-name fallbacks (PR 2a).
+THOTH_SETTING_FALLBACKS = {
+    "BLUEPRINT.md",  # names a retired script, scripts/setup_THOTH_news.bat
+    "Dockerfile.web",
+    "compose.local.yml",
+    "compose.local.providers.yml",
+    "compose.local.renderer.yml",
+    "compose.local.web.yml",
+    "control-plane/pyproject.toml",
+    "control-plane/src/adrie_control_plane/config.py",
+    "control-plane/src/adrie_control_plane/operations/provider_preflight.py",
+    "dashboard/vite.auth.ts",
+    "docs/README.md",
+    "docs/control-plane.md",
+    "docs/operations/local-docker.md",
+    "renderer/src/config.ts",
+    "renderer/src/server.ts",
+    "scripts/ops/captcha-outcomes.sh",
+    "scripts/ops/deploy-local.sh",
+}
+
+
+def _is_test(name: str) -> bool:
+    return "/tests/" in name or name.endswith((".test.ts", ".test.tsx"))
+
+
+def test_no_current_file_reads_a_thoth_setting() -> None:
+    hits = []
+    for name in _files():
+        if name.startswith(HISTORY) or name in THOTH_SETTING_FALLBACKS or _is_test(name):
+            continue
+        try:
+            text = (ROOT / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "THOTH_" in text:
+            hits.append(name)
+    assert hits == []

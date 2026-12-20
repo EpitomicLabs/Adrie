@@ -61,9 +61,15 @@ record. The variables Compose requires are `ADRIE_IMAGE`, `ADRIE_LOCAL_DATA_ROOT
 `ADRIE_CONTROL_PLANE_API_KEY`, `ADRIE_POSTGRES_PASSWORD`, and `ADRIE_EDITOR_POSTGRES_PASSWORD`. Missing required variables make
 `docker compose config` fail before any pull or startup.
 
+Settings are named `ADRIE_*`, and `ADRIE_LOCAL_*` for the local stack. Env files written before
+2026-12-21 use `THOTH_*` and `THOTH_STAGE1_*`; those names still work. The API and worker log one
+warning that lists the old names still in use. Rename each line, keeping its value, when convenient.
+A file that sets both names to different values stops the preflight and startup, and the message
+names both without showing either value.
+
 Acquisition runs in Python only. Scout and its CDP sidecar are retired (operator, 2026-10-30), so
 there is no acquisition mode to choose: an acquisition that fails is fixed in Python. A leftover
-`ADRIE_LOCAL_ACTIVITY_MODE` line in `.env.stage1.local` is read by nothing.
+`THOTH_STAGE1_ACTIVITY_MODE` line in `.env.stage1.local` is read by nothing.
 
 `ADRIE_LIVE_TIKTOK_URL` is a host-side pytest variable and is never injected into a container. It is
 read only by `control-plane/tests/live`, which is not part of the image. The fixture is referred to by
