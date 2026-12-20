@@ -1,4 +1,4 @@
-"""Old paths and the old package name stay out of current files (Adrie rename PR 1)."""
+"""Old paths and names stay out of current files (Adrie rename PR 1 and PR 4a)."""
 
 import re
 import subprocess
@@ -17,6 +17,10 @@ HISTORY = (
 OLD = re.compile(
     r"(?<![\w/-])(?:\.\./)*python/(src|tests|migrations|pyproject\.toml|uv\.lock|openapi\.json|README\.md)"
     r"|\bthoth_control_plane\b"
+    # PR 4a: the local stack's files and modules lost their "stage1" names.
+    r"|compose\.stage1\.(local|providers|renderer|web)\.yml"
+    r"|\.env\.stage1\.(local|providers)\.example|deploy-stage1\.sh|preview-stage1"
+    r"|stage1-local-docker\.md|\bstage1_(local|provider)_preflight\b|\bstage1\.(ci|dast)\.env\b"
 )
 # Skipped when git cannot list files (a Windows worktree read from WSL): generated and local trees.
 LOCAL = {
@@ -63,3 +67,15 @@ def test_old_paths_and_package_name_stay_out_of_current_files() -> None:
             if OLD.search(line)
         ]
     assert not hits, f"{len(hits)} old names left: " + ", ".join(hits[:40])
+
+
+def test_no_current_file_is_named_stage1() -> None:
+    # The TikTok soak keeps its name until the final soak has run (plan 2026-12-20, PR 4a).
+    named = [
+        name
+        for name in _files()
+        if "stage1" in name.rsplit("/", 1)[-1]
+        and not name.startswith(HISTORY)
+        and "tiktok-stage1-soak" not in name
+    ]
+    assert named == []

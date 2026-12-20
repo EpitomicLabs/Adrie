@@ -18,7 +18,7 @@ dashboard uses synthetic data. A real backend can save edits and start paid jobs
 ## Dashboard with hot reload
 
 Use this setup when the API is already listening at `127.0.0.1:8000`. For a first
-Docker deployment, follow the [Stage 1 runbook](operations/stage1-local-docker.md).
+Docker deployment, follow the [Stage 1 runbook](operations/local-docker.md).
 For a frontend review without an account, choose the offline setup above.
 
 From the repository root, use Bun for the locked install and npm to launch Vite.

@@ -99,9 +99,9 @@ jobs:
       - name: Validate local Stage 1 Compose
         run: |
           set -euo pipefail
-          THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= docker compose --env-file .env.stage1.local.example -f compose.stage1.local.yml config --quiet
-          docker compose --env-file .env.stage1.local.example -f compose.stage1.local.yml -f compose.stage1.renderer.yml config --quiet
-          docker compose --env-file .env.stage1.local.example -f compose.stage1.local.yml -f compose.stage1.web.yml config --quiet
+          THOTH_RENDERER_IMAGE= THOTH_RENDERER_INTERNAL_CREDENTIAL= docker compose --env-file .env.local.example -f compose.local.yml config --quiet
+          docker compose --env-file .env.local.example -f compose.local.yml -f compose.local.renderer.yml config --quiet
+          docker compose --env-file .env.local.example -f compose.local.yml -f compose.local.web.yml config --quiet
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -469,7 +469,7 @@ jobs:
       contents: read
       packages: read
     env:
-      COMPOSE_FILE_ARGS: --env-file stage1.ci.env -f compose.stage1.local.yml
+      COMPOSE_FILE_ARGS: --env-file local.ci.env -f compose.local.yml
       THOTH_IMAGE_REF: ghcr.io/epitomiclabs/adrie@${{ needs.publish-image.outputs.digest }}
       THOTH_RENDERER_IMAGE_REF: ghcr.io/epitomiclabs/adrie-remotion-renderer@${{ needs.publish-image.outputs.renderer_digest }}
       THOTH_WEB_IMAGE_REF: ghcr.io/epitomiclabs/adrie-web@${{ needs.publish-image.outputs.web_digest }}
@@ -531,11 +531,11 @@ jobs:
             echo "THOTH_EDITOR_PREVIEW_SIGNING_KEY=$(openssl rand -hex 24)"
             echo "THOTH_MEDIA_S3_ACCESS_KEY=thoth-ci-$(openssl rand -hex 6)"
             echo "THOTH_MEDIA_S3_SECRET_KEY=$(openssl rand -hex 24)"
-          } > stage1.ci.env
+          } > local.ci.env
 
       - name: Validate the operator inputs
         run: |
-          uv run --project control-plane adrie-control operations stage1-local-preflight             --env-file stage1.ci.env
+          uv run --project control-plane adrie-control operations stage1-local-preflight             --env-file local.ci.env
 
       - name: Start the non-live services
         run: docker compose ${COMPOSE_FILE_ARGS} up -d --wait postgresql editor-postgresql temporal temporal-ui api
@@ -580,13 +580,13 @@ jobs:
       - name: Dump service logs on failure
         if: failure()
         run: |
-          test -f stage1.ci.env || exit 0
+          test -f local.ci.env || exit 0
           docker compose ${COMPOSE_FILE_ARGS} logs --no-color --tail 120
 
       - name: Stop the stack
         if: always()
         run: |
-          test -f stage1.ci.env || exit 0
+          test -f local.ci.env || exit 0
           docker compose ${COMPOSE_FILE_ARGS} down --remove-orphans
 
   template-release-parity:

@@ -1,4 +1,4 @@
-# Render overlay: `-f compose.stage1.local.yml -f compose.stage1.renderer.yml`.
+# Render overlay: `-f compose.local.yml -f compose.local.renderer.yml`.
 #
 # Rendering is opt-in. The base stack names no renderer input at all, because a
 # required `${...:?}` fails during interpolation and would make an installation

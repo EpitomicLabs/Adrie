@@ -12,7 +12,7 @@ from the worktree's `dashboard/` directory in PowerShell.
 ```powershell
 $env:VITE_PREVIEW_FRAME_ORIGIN = "http://127.0.0.1:5188"
 bun run build
-bun scripts/preview-stage1.ts
+bun scripts/preview-local.ts
 ```
 
 Open `http://localhost:5187` and sign in through Adrie. The preview serves the

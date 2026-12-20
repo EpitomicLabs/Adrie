@@ -2,7 +2,7 @@
 # Deploy the Stage 1 local stack on the image pinned in .env.stage1.local (THOTH_IMAGE, by digest).
 # Run from WSL, where Docker lives. Prints statuses only; never resolves or prints secrets.
 #
-#     bash scripts/ops/deploy-stage1.sh
+#     bash scripts/ops/deploy-local.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -12,8 +12,8 @@ value() { grep -E "^$1=" "$env_file" | head -1 | cut -d= -f2- | tr -d '\r'; }
 image=$(value THOTH_IMAGE)
 provider_env=$(value THOTH_STAGE1_PROVIDER_ENV_FILE)
 data_root=$(value THOTH_STAGE1_DATA_ROOT)
-compose=(docker compose --env-file "$env_file" -f compose.stage1.local.yml
-    -f compose.stage1.providers.yml -f compose.stage1.renderer.yml -f compose.stage1.web.yml)
+compose=(docker compose --env-file "$env_file" -f compose.local.yml
+    -f compose.local.providers.yml -f compose.local.renderer.yml -f compose.local.web.yml)
 step() { echo "== $*"; }
 
 step preflight

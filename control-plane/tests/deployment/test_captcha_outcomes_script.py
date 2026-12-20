@@ -7,7 +7,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from tests.deployment.test_local_stage1_compose_contract import _repo_text
+from tests.deployment.test_local_compose_contract import _repo_text
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "ops" / "captcha-outcomes.sh"
@@ -60,6 +60,6 @@ def test_outcomes_are_saved_once_and_survive_a_new_worker(tmp_path: Path) -> Non
 
 
 def test_the_deploy_saves_the_outcomes_before_the_worker_stops() -> None:
-    deploy = _repo_text("scripts/ops/deploy-stage1.sh")
+    deploy = _repo_text("scripts/ops/deploy-local.sh")
     assert deploy.index("captcha-outcomes.sh") < deploy.index("step stop-worker")
     assert "captcha-stats:" in _repo_text("Makefile")

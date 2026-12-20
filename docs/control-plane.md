@@ -124,7 +124,7 @@ at `reports/<workflow-id>/media/tiktok-<post-id>.mp4`, all relative to
 `THOTH_CONTROL_PLANE_ARTIFACT_ROOT`.
 
 Recovery is a deployment rollback to earlier pins; see
-[the Stage 1 runbook](operations/stage1-local-docker.md).
+[the Stage 1 runbook](operations/local-docker.md).
 
 ## TikTok Stage 1 operational soak
 
@@ -334,7 +334,7 @@ Spec: `docs/history/superpowers/specs/2026-10-19-accounts-and-sign-in-design.md`
 
 ### Serving
 
-The stack serves the dashboard from the `web` container (`compose.stage1.web.yml`, image
+The stack serves the dashboard from the `web` container (`compose.local.web.yml`, image
 `THOTH_WEB_IMAGE`) at `http://localhost:8088`.
 
 - **Routing:** Caddy serves the built SPA with a fallback to `index.html`, and forwards `/api/v1`
@@ -452,7 +452,7 @@ database access, creates the user when missing (the first user it creates owns t
 prints only the token:
 
 ```bash
-docker compose --env-file .env.stage1.local -f compose.stage1.local.yml exec -T api \
+docker compose --env-file .env.stage1.local -f compose.local.yml exec -T api \
     adrie-control tokens create --email you@example.com --name laptop --scope admin
 ```
 
@@ -621,7 +621,7 @@ procedure afterward. It does not run automatically and a passing soak report doe
 for it.
 
 1. Restore the previous digest pins through the approved deployment environment, following the
-   rollback steps in [the Stage 1 runbook](operations/stage1-local-docker.md).
+   rollback steps in [the Stage 1 runbook](operations/local-docker.md).
 2. Recreate the API and the worker; in-flight workflows replay on the restored code.
 3. Run one approved public TikTok post and verify it acquires through Python.
 4. Audit logs and source events for zero source URLs, signed URLs, provider payloads, exception
