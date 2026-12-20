@@ -16,7 +16,7 @@ docker run --rm --network none \
     --entrypoint /opt/thoth/python/.venv/bin/python "$1" -c "
 import asyncio
 
-from thoth_control_plane.acquisition.browser import check_scrapling_capability
+from adrie_control_plane.acquisition.browser import check_scrapling_capability
 
 capability = asyncio.run(check_scrapling_capability())
 assert capability.available, f'scrapling capability unavailable: {capability.code}'

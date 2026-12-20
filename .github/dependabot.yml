@@ -3,7 +3,7 @@
 version: 2
 updates:
   - package-ecosystem: uv
-    directory: /python
+    directory: /control-plane
     schedule:
       interval: weekly
     groups:

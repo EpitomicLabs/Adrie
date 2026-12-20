@@ -19,7 +19,7 @@ Status: direction approved by the operator on 2026-10-25, together with the ruli
 This is the single design reference for the dashboard. The `.pen` designs are made from it. The dashboard is the product: every workflow, review, edit, render, account and bill is reached through it, so this document covers how it looks, how it is organised, and above all how a long run explains itself while it works.
 
 **Sources:**
-- the current dashboard code (`dashboard/src`) and API (`python/src/thoth_control_plane/api`);
+- the current dashboard code (`dashboard/src`) and API (`control-plane/src/adrie_control_plane/api`);
 - `docs/ROADMAP.md`;
 - the UI audit of 2026-10-18;
 - [the original design file](../design/thoth-dashboard.pen) and [later studies](../design/README.md);

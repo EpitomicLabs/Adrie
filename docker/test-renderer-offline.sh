@@ -195,7 +195,7 @@ services:
     user: "10001:10001"
     command:
       - /opt/thoth/python/.venv/bin/uvicorn
-      - thoth_control_plane.api.app:create_app
+      - adrie_control_plane.api.app:create_app
       - --factory
       - --host
       - 0.0.0.0
@@ -302,9 +302,9 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from thoth_control_plane.config import Settings
-from thoth_control_plane.domain.edit_document_v2 import EditDocumentV2
-from thoth_control_plane.infrastructure.media_store import MediaUnavailable, build_media_store
+from adrie_control_plane.config import Settings
+from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
+from adrie_control_plane.infrastructure.media_store import MediaUnavailable, build_media_store
 
 BASE = "http://127.0.0.1:8000/api/v1"
 #: The control plane's own media store: the smoke seeds and reads objects, never a volume.
@@ -650,8 +650,8 @@ def studio_import():
     stored on its clip, switched off, with its track left unmuted. Stage 5c-2 (spec 2026-10-22):
     the post card opens the video, the profile page, a creator clip and a creator photo follow
     the main in their own scenes."""
-    from thoth_control_plane.assembly.models import ContentSet
-    from thoth_control_plane.infrastructure.report_store import ReportStore
+    from adrie_control_plane.assembly.models import ContentSet
+    from adrie_control_plane.infrastructure.report_store import ReportStore
 
     ensure_project()
     workflow_id = "wf_smoke_studio"
@@ -876,7 +876,7 @@ compose run --rm --no-deps -T api thoth-control editor migrate >/dev/null \
     || fail api_healthz_ready
 # The private bucket exists before the control plane does, as the deploy's media import makes it.
 compose run --rm --no-deps -T api /opt/thoth/python/.venv/bin/python -c \
-    "from thoth_control_plane.config import Settings; from thoth_control_plane.infrastructure.s3_media_store import S3MediaStore; S3MediaStore.from_settings(Settings()).ensure_bucket()" \
+    "from adrie_control_plane.config import Settings; from adrie_control_plane.infrastructure.s3_media_store import S3MediaStore; S3MediaStore.from_settings(Settings()).ensure_bucket()" \
     >/dev/null || fail api_healthz_ready
 # The API healthcheck proves both endpoints, so `--wait` already gates readiness.
 compose up --detach --wait --wait-timeout "$start_timeout" api >/dev/null 2>&1 \

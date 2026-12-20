@@ -11,15 +11,15 @@ Run each process from its indicated directory in a separate terminal.
 | Process | Local address / queue | Start | Graceful stop |
 | --- | --- | --- | --- |
 | Temporal development server | gRPC `127.0.0.1:7233`, UI `127.0.0.1:8233` | `temporal server start-dev --ip 127.0.0.1 --port 7233 --ui-port 8233` | `Ctrl+C` in its terminal |
-| FastAPI | `127.0.0.1:8000` | From `python/`: `uv run uvicorn thoth_control_plane.api:create_app --factory --host 127.0.0.1 --port 8000` | `Ctrl+C`; Uvicorn drains in-flight HTTP requests |
-| Temporal Python worker | `thoth-control-plane` task queue | From `python/`: `uv run python -m thoth_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
+| FastAPI | `127.0.0.1:8000` | From `control-plane/`: `uv run uvicorn adrie_control_plane.api:create_app --factory --host 127.0.0.1 --port 8000` | `Ctrl+C`; Uvicorn drains in-flight HTTP requests |
+| Temporal Python worker | `thoth-control-plane` task queue | From `control-plane/`: `uv run python -m adrie_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
 | React dashboard | `127.0.0.1:5173` | From `dashboard/`: `bun run dev --host 127.0.0.1` | `Ctrl+C` |
 
 Use Temporal's development server only for local work.
 Start Temporal before FastAPI and the Python worker. Stop the dashboard, FastAPI, worker, then
 Temporal so the durable service remains available while clients and workers drain.
 
-`thoth_control_plane.api:create_app` is the zero-argument production ASGI factory used by the
+`adrie_control_plane.api:create_app` is the zero-argument production ASGI factory used by the
 Uvicorn command above. It constructs `Settings()` from the environment; tests may still supply
 an explicit settings object and gateway to the same factory.
 
@@ -53,13 +53,13 @@ direct control-plane URL only when the API allows the exact dashboard origin thr
 
 ## TikTok acquisition worker
 
-From `python/`, install the optional acquisition runtime and its browser support before starting a
+From `control-plane/`, install the optional acquisition runtime and its browser support before starting a
 worker that can inspect public TikTok posts:
 
 ```powershell
 rtk uv sync --extra acquisition
 rtk uv run scrapling install
-rtk uv run python -m thoth_control_plane.worker
+rtk uv run python -m adrie_control_plane.worker
 ```
 
 The normal test suite deliberately does not run either installation command and does not launch a
@@ -83,9 +83,9 @@ docker pull $Image
 docker image inspect $Image --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}'
 ```
 
-The image defaults to `/opt/thoth/python/.venv/bin/python -m thoth_control_plane.worker`. Run the
+The image defaults to `/opt/thoth/python/.venv/bin/python -m adrie_control_plane.worker`. Run the
 FastAPI process from the exact same digest by overriding the command with
-`/opt/thoth/python/.venv/bin/uvicorn thoth_control_plane.api.app:create_app --factory --host
+`/opt/thoth/python/.venv/bin/uvicorn adrie_control_plane.api.app:create_app --factory --host
 0.0.0.0 --port 8000`.
 
 Scout and its CDP sidecar are retired (operator, 2026-10-30), so the API and the worker are the
@@ -141,7 +141,7 @@ decision.
    Reconcile every workflow in the window to exactly one observation, each with a real source of
    cleanup evidence (see "Cleanup evidence per route").
 4. Collect at least 24 hours (1 day) and 12 valid completed runs before evaluating.
-5. From `python/`, run:
+5. From `control-plane/`, run:
 
    ```powershell
    rtk uv run thoth-control operations tiktok-stage1-soak --observations <approved-jsonl> --output-directory <approved-aggregate-directory>
@@ -156,7 +156,7 @@ decision.
    identity are distinct: the evaluator implementation commit is the commit containing the
    `TikTokSoakPolicy` and `evaluate_tiktok_soak` implementation that produced the report, resolved
    per evaluation with
-   `git log -1 --format=%H -- python/src/thoth_control_plane/operations/tiktok_soak.py`. A later
+   `git log -1 --format=%H -- control-plane/src/adrie_control_plane/operations/tiktok_soak.py`. A later
    documentation-only commit does not replace it. At the current checkpoint that resolves to
    `c7b2def746e5f0cc27b71cb747db5d1e846329e4`; treat that as an example, not a fixed value.
    Archived reports keep their original embedded policy and recorded provenance.
@@ -283,7 +283,7 @@ soak dataset.
 
 The dashboard uses a signed-in session. CLI clients send a bearer credential.
 Workflow creation requires a non-empty `Idempotency-Key`. For the full list of
-routes and request schemas, see the [OpenAPI contract](../python/openapi.json).
+routes and request schemas, see the [OpenAPI contract](../control-plane/openapi.json).
 
 | Method and path | Purpose |
 | --- | --- |
@@ -606,7 +606,7 @@ gateway, workflow, worker, SSE, authorization, approval, cancellation, failure e
 artifact route seams:
 
 ```powershell
-cd python
+cd control-plane
 uv run pytest tests/integration/test_control_plane_smoke.py -q
 ```
 

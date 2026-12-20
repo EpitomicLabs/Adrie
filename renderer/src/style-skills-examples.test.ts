@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { checkModule } from "./style-gate";
 import type { SlotName } from "@thoth/style-sdk";
 
-const DIR = fileURLToPath(new URL("../../python/src/thoth_control_plane/style_skills/", import.meta.url));
+const DIR = fileURLToPath(new URL("../../control-plane/src/adrie_control_plane/style_skills/", import.meta.url));
 const SLOTS = ["caption", "heading", "emphasis", "transition", "background"] as const;
 
 const examples = readdirSync(DIR)

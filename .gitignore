@@ -21,7 +21,7 @@ data/cookies.txt
 # ── Media / binary artifacts ────────────────────────────────────────────────────
 *.mp4
 # The face reader's real-model fixtures (spec 2026-11-15, 10.12), 243 KB in all.
-!python/tests/fixtures/footage/faces/*.mp4
+!control-plane/tests/fixtures/footage/faces/*.mp4
 *.wav
 *.ass
 *.exe
@@ -109,7 +109,7 @@ api_key.txt
 !packages/remotion-composition/probes/*/assets/**
 
 # Committed attribution frames: real repost/original frames the ORB matcher test reads.
-!python/tests/fixtures/attribution/frames/**
+!control-plane/tests/fixtures/attribution/frames/**
 
 # ── TikTok Stage 1 soak: never commit observation data or partial writes ────
 tiktok-stage1-soak-observations*.jsonl
@@ -123,4 +123,4 @@ stage1-local-observations*.jsonl
 stage1-local-reports/
 
 # Old curated IG list: local only, read by no code (operator, 2026-10-31)
-python/src/thoth_control_plane/attribution/curated_accounts.json
+control-plane/src/adrie_control_plane/attribution/curated_accounts.json

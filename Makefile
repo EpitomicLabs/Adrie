@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 RUFF := $(HOME)/.local/bin/uvx ruff@0.17.6
-PY_PATHS := python/src python/tests
+PY_PATHS := control-plane/src control-plane/tests
 # Bun is installed on Windows only; WSL reaches it through interop.
 BUN := $(shell command -v bun || command -v bun.exe)
 COMPOSE := docker compose --env-file .env.stage1.local -f compose.stage1.local.yml -f compose.stage1.providers.yml -f compose.stage1.renderer.yml

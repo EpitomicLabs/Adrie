@@ -37,7 +37,7 @@ RUN apt-get update \
 
 WORKDIR /opt/thoth
 
-COPY --chown=thoth:thoth python/pyproject.toml python/uv.lock /opt/thoth/python/
+COPY --chown=thoth:thoth control-plane/pyproject.toml control-plane/uv.lock /opt/thoth/python/
 RUN cd /opt/thoth/python \
     && uv sync --frozen --no-cache --no-dev --extra acquisition --no-install-project
 
@@ -69,8 +69,8 @@ RUN --mount=type=secret,id=github_token,required=false \
     && HOME=/home/thoth /opt/thoth/python/.venv/bin/python -m camoufox fetch \
     && chown -R thoth:thoth /home/thoth /ms-playwright /opt/thoth/python/.venv
 
-COPY --chown=thoth:thoth python/src/ /opt/thoth/python/src/
-COPY --chown=thoth:thoth python/migrations/ /opt/thoth/python/migrations/
+COPY --chown=thoth:thoth control-plane/src/ /opt/thoth/python/src/
+COPY --chown=thoth:thoth control-plane/migrations/ /opt/thoth/python/migrations/
 # Bundled SFX and their catalog, loaded into a workspace by `thoth-control assets import`.
 COPY --chown=thoth:thoth assets/sfx/ /opt/thoth/assets/sfx/
 COPY --chown=thoth:thoth assets/asset_catalog.json /opt/thoth/assets/asset_catalog.json
@@ -87,11 +87,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN /opt/thoth/python/.venv/bin/python -c \
-        "import scrapling, thoth_control_plane, cv2, rapidocr, openai, faster_whisper, sherpa_onnx, camoufox" \
+        "import scrapling, adrie_control_plane, cv2, rapidocr, openai, faster_whisper, sherpa_onnx, camoufox" \
     && /opt/thoth/python/.venv/bin/python -c \
         "import sys; assert sys.version_info[:2] == (3, 12), sys.version" \
     && /opt/thoth/python/.venv/bin/python -c \
-        "import thoth_control_plane as m; assert m.__file__.startswith('/opt/thoth/python/src/'), m.__file__" \
+        "import adrie_control_plane as m; assert m.__file__.startswith('/opt/thoth/python/src/'), m.__file__" \
     && bun --version
 
 EXPOSE 8000
@@ -120,4 +120,4 @@ RUN test -w /var/lib/thoth/artifacts \
     && /usr/bin/ffprobe -version >/dev/null 2>&1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["/opt/thoth/python/.venv/bin/python", "-m", "thoth_control_plane.worker"]
+CMD ["/opt/thoth/python/.venv/bin/python", "-m", "adrie_control_plane.worker"]
