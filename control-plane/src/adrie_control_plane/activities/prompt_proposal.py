@@ -17,7 +17,7 @@ from adrie_control_plane.domain.prompt_proposals import (
     ProviderPromptResult,
 )
 
-PROMPT_PROPOSAL_TASK_QUEUE = "thoth-prompt-proposals"
+PROMPT_PROPOSAL_TASK_QUEUE = "adrie-prompt-proposals"
 
 PROMPT_HIDDEN_INSTRUCTION = (
     "You are a prompt-engineering assistant inside a trusted server. "

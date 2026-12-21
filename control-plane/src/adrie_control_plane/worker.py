@@ -7,6 +7,7 @@ import importlib
 import logging
 import shutil
 from collections.abc import Mapping
+from contextlib import AsyncExitStack
 from importlib.util import find_spec
 from typing import Any
 
@@ -98,6 +99,12 @@ HEAVY_MODULES = (
 )
 
 
+def old_queue_name(queue: str) -> str:
+    """The queue's name before the rename to Adrie. Runs started then still wait on it; this and
+    its pollers go with the rename's other fallbacks, once Temporal shows no such run."""
+    return "thoth-" + queue.removeprefix("adrie-")
+
+
 def preload_heavy_modules() -> None:
     for name in HEAVY_MODULES:
         try:
@@ -153,6 +160,7 @@ def build_source_investigation_worker(
     reports: Reports | None = None,
     media: MediaStore | None = None,
     narration: Any | None = None,
+    task_queue: str = TASK_QUEUE,
 ) -> Worker:
     """Register the production source activity with its configured artifact root."""
     reports = reports or connect_reports(settings)
@@ -160,7 +168,7 @@ def build_source_investigation_worker(
     narration_workflows, narration_activities, _ = narration_registrations(narration)
     return Worker(
         client,
-        task_queue=TASK_QUEUE,
+        task_queue=task_queue,
         workflows=[SourceInvestigationWorkflow, *narration_workflows],
         activities=[
             *narration_activities,
@@ -242,7 +250,11 @@ def check_media_tools(settings: Settings) -> None:
 
 
 def build_prompt_proposal_worker(
-    client: Client, settings: Settings, *, narration: Any | None = None
+    client: Client,
+    settings: Settings,
+    *,
+    narration: Any | None = None,
+    task_queue: str = PROMPT_PROPOSAL_TASK_QUEUE,
 ) -> Worker:
     """Register the proposal activity on its dedicated queue with stored secrets."""
     catalog = settings.ADRIE_PROMPT_PROVIDER_CATALOG
@@ -265,7 +277,7 @@ def build_prompt_proposal_worker(
     generate = StyleGenerateActivity(provider=provider_adapter)
     return Worker(
         client,
-        task_queue=PROMPT_PROPOSAL_TASK_QUEUE,
+        task_queue=task_queue,
         workflows=[PromptProposalWorkflow, StoryAssistWorkflow, StyleGenerateWorkflow],
         activities=[
             activity.run,
@@ -288,6 +300,7 @@ def build_style_harness_worker(
     *,
     media: MediaStore | None = None,
     usage: UsageStore | None = None,
+    task_queue: str = STYLE_HARNESS_TASK_QUEUE,
 ) -> Worker:
     """The style harness on its own queue (ruling 6): a run takes up to 45 minutes and must not
     hold the prompt queue. It probes through the sandbox; unset, its first check or probe fails
@@ -308,7 +321,7 @@ def build_style_harness_worker(
     )
     return Worker(
         client,
-        task_queue=STYLE_HARNESS_TASK_QUEUE,
+        task_queue=task_queue,
         workflows=[StyleHarnessWorkflow],
         activities=[harness.run, harness.close],
         max_concurrent_activities=2,
@@ -348,19 +361,40 @@ async def run_worker(settings: Settings | None = None) -> None:
             if runtime_settings.ADRIE_EDITOR_DATABASE_URL is not None
             else None
         )
-        async with (
-            build_source_investigation_worker(
-                client,
-                runtime_settings,
-                capability=capability,
-                reports=reports,
-                media=media,
-                narration=narration,
-            ),
-            # Prompt Lab proposals and Story Assist; an empty catalog answers with failure codes.
-            build_prompt_proposal_worker(client, runtime_settings, narration=narration),
-            build_style_harness_worker(client, runtime_settings, media=media, usage=usage),
-        ):
+        async with AsyncExitStack() as workers:
+            # Each poller has its own activity limit, so a run left on an old queue can overlap
+            # with one new run. Deploys wait for zero running workflows; this is the exception.
+            for named in (str, old_queue_name):
+                await workers.enter_async_context(
+                    build_source_investigation_worker(
+                        client,
+                        runtime_settings,
+                        capability=capability,
+                        reports=reports,
+                        media=media,
+                        narration=narration,
+                        task_queue=named(TASK_QUEUE),
+                    )
+                )
+                # Prompt Lab proposals and Story Assist; an empty catalog answers with failure
+                # codes.
+                await workers.enter_async_context(
+                    build_prompt_proposal_worker(
+                        client,
+                        runtime_settings,
+                        narration=narration,
+                        task_queue=named(PROMPT_PROPOSAL_TASK_QUEUE),
+                    )
+                )
+                await workers.enter_async_context(
+                    build_style_harness_worker(
+                        client,
+                        runtime_settings,
+                        media=media,
+                        usage=usage,
+                        task_queue=named(STYLE_HARNESS_TASK_QUEUE),
+                    )
+                )
             await asyncio.Future()
     finally:
         freshness.cancel()

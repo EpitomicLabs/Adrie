@@ -12,7 +12,7 @@ Run each process from its indicated directory in a separate terminal.
 | --- | --- | --- | --- |
 | Temporal development server | gRPC `127.0.0.1:7233`, UI `127.0.0.1:8233` | `temporal server start-dev --ip 127.0.0.1 --port 7233 --ui-port 8233` | `Ctrl+C` in its terminal |
 | FastAPI | `127.0.0.1:8000` | From `control-plane/`: `uv run uvicorn adrie_control_plane.api:create_app --factory --host 127.0.0.1 --port 8000` | `Ctrl+C`; Uvicorn drains in-flight HTTP requests |
-| Temporal Python worker | `thoth-control-plane` task queue | From `control-plane/`: `uv run python -m adrie_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
+| Temporal Python worker | `adrie-control-plane` task queue | From `control-plane/`: `uv run python -m adrie_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
 | React dashboard | `127.0.0.1:5173` | From `dashboard/`: `bun run dev --host 127.0.0.1` | `Ctrl+C` |
 
 Use Temporal's development server only for local work.
