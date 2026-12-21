@@ -12,20 +12,19 @@ All notable changes to this project will be documented in this changelog.
 - Workflow IDs and the data paths under `/var/lib/thoth/` stay. The design now says why.
 - The design's planned PRs are written, so its spec and plans moved to `docs/history/`.
 - Checks:
-  - `make test` 5,913 passed and 264 skipped; `make test-postgres` 242 passed; `make lint` clean.
+  - `make test` 5,914 passed and 264 skipped; `make test-postgres` 242 passed; `make lint` clean.
   - Dashboard: 2,268 tests and `tsc -b`; no dashboard file changed. Renderer: 455 passed and 6 skipped, `tsc` clean.
   - All images were built locally. The browser smoke and the render smoke passed with the new images, and also with the `7a61c6e0` images under the new Compose commands.
   - The worker from the new image, against a throwaway Temporal, showed pollers on all six queues. A narration started on the old queue finished, and its history with the old names replays.
   - Camoufox and Chromium profiles sealed by the `7a61c6e0` image opened in the new image with their cookie and local storage, and again in the old image afterwards.
   - The three golden releases rendered with 0 changed pixels in every frame.
   - Not tested: a real run, and DAST on this branch.
-- Found, not changed: the Dockerfile's `camoufox set official/stable/156.0.1-beta.36` has no effect. The command answers "No repo cache found", and `fetch` then installs the newest stable build. The `7a61c6e0` image and the new one both carry 158.0.1-beta.41.
+- The Dockerfile no longer runs `camoufox set official/stable/156.0.1-beta.36`. That line had no effect: the command answered "No repo cache found". The browser was pinned all the same, because the locked `camoufox==0.5.9` names one build, 158.0.1-beta.41, and `fetch` installs exactly that one. The `7a61c6e0` image and the new one both carry it. A test now names the build, so a Camoufox update shows which browser it brings.
 
 **Next steps**
 
 - Operator gates: push and PR, merge, then deploy to the local stack and the VPS, each with its own approval. Every image layer is new, so each machine downloads the images in full once.
 - Before each deploy or rollback, check that no workflow is running (`docs/operations/local-docker.md`, "Restart and rollback preparation"). After each deploy, check the pollers on the six queues and start one real run.
-- Decide the Camoufox version and make the pin work, so a rebuild cannot change the browser unnoticed.
 - Once the operator has renamed the `THOTH_` lines in the env files, remove the fallbacks: old settings names, old cookies, `X-Thoth-` headers, `storage-names.ts`, the second CLI name and the old queue pollers.
 
 ## 2026-12-21 - Deploy 7a61c6e0 to the local stack and the VPS

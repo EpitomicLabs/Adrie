@@ -48,24 +48,23 @@ RUN /opt/adrie/control-plane/.venv/bin/python /opt/adrie/bin/fetch_speech_models
         --whisper large-v3-turbo --out /opt/adrie/models \
     && chown -R adrie:adrie /opt/adrie/models
 
-# Camoufox (spec 2026-10-13, 3.4): Firefox's system libraries, then the pinned browser in
-# adrie's cache; `fetch` also installs fpgen's fingerprint model into the venv, so the chown
-# below covers both. Without `set`, `fetch` takes whatever the stable channel holds that day.
+# Camoufox (spec 2026-10-13, 3.4): Firefox's system libraries, then the browser in adrie's
+# cache; `fetch` also installs fpgen's fingerprint model into the venv, so the chown below
+# covers both. The locked camoufox package names the one browser build `fetch` installs.
 # The image carries exactly ONE Chromium, patchright's: the stealthy sessions launch
 # through patchright, which pins its own revision,
 # and `scrapling install` would add playwright's as a second copy (the 2026-10-23 refresh
 # shipped patchright without its browser and every card visit failed as headless_blocked).
 # The tld snapshot keeps the one other thing `scrapling install` used to bake in.
-# `camoufox set`/`fetch` list releases through the GitHub API: anonymously a shared CI runner
-# hits its rate limit (PR #135, 2026-11-24), and both commands still exit 0. CI passes its
-# token as a build secret, which Camoufox reads from GITHUB_TOKEN; it never lands in a layer,
-# and a local build without the secret runs anonymously as before.
+# `fetch` reads the release through the GitHub API: anonymously a shared CI runner hits its
+# rate limit (PR #135, 2026-11-24). CI passes its token as a build secret, which Camoufox
+# reads from GITHUB_TOKEN; it never lands in a layer, and a local build without the secret
+# runs anonymously as before.
 RUN --mount=type=secret,id=github_token,required=false \
     export GITHUB_TOKEN="$(cat /run/secrets/github_token 2>/dev/null || true)" \
     && /opt/adrie/control-plane/.venv/bin/patchright install --with-deps chromium \
     && /opt/adrie/control-plane/.venv/bin/python -m playwright install-deps firefox \
     && /opt/adrie/control-plane/.venv/bin/python -c "from tld.utils import update_tld_names; update_tld_names(fail_silently=True)" \
-    && HOME=/home/adrie /opt/adrie/control-plane/.venv/bin/python -m camoufox set official/stable/156.0.1-beta.36 \
     && HOME=/home/adrie /opt/adrie/control-plane/.venv/bin/python -m camoufox fetch \
     && chown -R adrie:adrie /home/adrie /ms-playwright /opt/adrie/control-plane/.venv
 

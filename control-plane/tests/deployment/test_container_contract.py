@@ -727,13 +727,22 @@ def test_container_workflow_prepares_the_account_profiles_bind_source() -> None:
     assert 'sudo chmod 700 "${root}/account-profiles"' in workflow
 
 
-def test_dockerfile_pins_camoufox_and_proves_it_launches() -> None:
-    # Task 10 live gate 2026-10-14: the fetched browser could not start (no libgtk-3), and
-    # `fetch` alone installs whatever the stable channel holds that day.
+def test_dockerfile_installs_the_browser_camoufox_pairs_with_and_proves_it_launches() -> None:
+    # Task 10 live gate 2026-10-14: the fetched browser could not start (no libgtk-3).
     dockerfile = _repo_text("Dockerfile")
     assert "python -m playwright install-deps firefox" in dockerfile
-    assert "python -m camoufox set official/stable/156.0.1-beta.36" in dockerfile
+    # The locked package names its one browser build. An explicit choice turns that pin off.
+    assert "camoufox set" not in dockerfile
     assert "Camoufox(headless=True)" in dockerfile
+
+
+def test_a_camoufox_update_shows_which_browser_it_brings() -> None:
+    # Signed-in Instagram profiles are opened by this browser: change this line on purpose.
+    from camoufox.browser_pin import load_pin
+
+    pin = load_pin()
+    assert pin is not None
+    assert (pin.repo_name, pin.spec) == ("official", "158.0.1-beta.41")
 
 
 def test_image_jobs_free_runner_disk_before_docker() -> None:
