@@ -564,3 +564,14 @@ test('the Timeline inspector lines up, stays in its panel and folds from the key
   expect(await browser.evaluate(overflow)).toBeLessThanOrEqual(0);
   expect(await browser.evaluate(errors)).toEqual([]);
 });
+
+test('a browser from before the Adrie rename keeps its stored choices', async ({ app, browser, screen }) => {
+  await app.open('/');
+  await browser.evaluate(() => {
+    localStorage.removeItem('adrie.sidebarCollapsed');
+    localStorage.setItem('thoth.sidebarCollapsed', '1');
+  });
+  await app.open('/');
+  await expect(screen.getByRole('link', 'A morning at the harbor')).toBeVisible();
+  expect(await browser.evaluate(() => [localStorage.getItem('adrie.sidebarCollapsed'), localStorage.getItem('thoth.sidebarCollapsed')])).toEqual(['1', null]);
+});

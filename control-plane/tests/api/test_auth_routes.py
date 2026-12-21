@@ -269,7 +269,8 @@ def as_old_browser(api) -> dict[str, str]:
     held = {cookie.name: (cookie.value, cookie.path) for cookie in api.cookies.jar}
     api.cookies.clear()
     for name, (value, path) in held.items():
-        api.cookies.set(name.replace("adrie_", "thoth_"), value, domain="localhost.local", path=path)
+        old = name.replace("adrie_", "thoth_")
+        api.cookies.set(old, value, domain="localhost.local", path=path)
     return {name: value for name, (value, _) in held.items()}
 
 
