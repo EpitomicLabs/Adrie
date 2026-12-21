@@ -230,11 +230,11 @@ class Settings(BaseSettings):
     # Read by the API when it starts an identify_original workflow; a kill switch.
     ADRIE_SOURCE_ATTRIBUTION_ENABLED: bool = True
     # Speech models baked into the image (spec 2026-10-13); never downloaded at run time.
-    ADRIE_WHISPER_MODEL_DIR: Path = Path("/opt/thoth/models/whisper-large-v3-turbo")
-    ADRIE_DIARIZATION_MODEL_DIR: Path = Path("/opt/thoth/models/diarization")
-    ADRIE_EMBEDDING_MODEL_DIR: Path = Path("/opt/thoth/models/embedding")
+    ADRIE_WHISPER_MODEL_DIR: Path = Path("/opt/adrie/models/whisper-large-v3-turbo")
+    ADRIE_DIARIZATION_MODEL_DIR: Path = Path("/opt/adrie/models/diarization")
+    ADRIE_EMBEDDING_MODEL_DIR: Path = Path("/opt/adrie/models/embedding")
     # The footage face check (spec 2026-11-15, 10.12): YuNet and ArcFace.
-    ADRIE_FACE_MODELS_DIR: Path = Path("/opt/thoth/models/faces")
+    ADRIE_FACE_MODELS_DIR: Path = Path("/opt/adrie/models/faces")
     # Stage 5a content assembly. Off by default; the worker refuses to start with it on and
     # no ffmpeg or ffprobe (operator, 2026-10-11).
     ADRIE_CONTENT_ASSEMBLY_ENABLED: bool = False

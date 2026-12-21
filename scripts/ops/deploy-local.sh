@@ -33,7 +33,7 @@ step preflight
 [ -n "$(value ADRIE_WEB_IMAGE THOTH_WEB_IMAGE)" ] || { echo "ADRIE_WEB_IMAGE is not pinned" >&2; exit 1; }
 docker run --rm -v "$root:$root:ro" -v "$(dirname "$provider_env"):$(dirname "$provider_env"):ro" \
     -v "$data_root:$data_root:ro" -w "$root" --user 0 "$image" \
-    /opt/thoth/python/.venv/bin/adrie-control operations stage1-local-preflight \
+    adrie-control operations stage1-local-preflight \
     --env-file "$env_file" --provider-env-file "$provider_env" 2>&1 | tail -5
 step browser-capability
 # The stealthy sessions launch through patchright's own Chromium revision; a refreshed

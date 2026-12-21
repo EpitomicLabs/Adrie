@@ -41,7 +41,7 @@ services:
       ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${ADRIE_RENDERER_INTERNAL_CREDENTIAL:-${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}}
       # The renderer's own work root, inside the container: it shares no volume and
       # reaches assets and outputs only through the control plane's internal routes.
-      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
+      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/adrie-renderer
       ADRIE_RENDERER_PORT: "8080"
       ADRIE_RENDERER_VERSION: ${ADRIE_RENDERER_VERSION:-${THOTH_RENDERER_VERSION:-remotion-4.0.550}}
     # Every renderer route proves the control plane first, health included, so

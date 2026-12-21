@@ -65,11 +65,11 @@ def test_dockerfile_uses_locked_full_compatibility_runtime() -> None:
     assert "FROM oven/bun:1.4.5 AS bun-tools" in dockerfile
     assert "FROM python:3.12-slim-bookworm AS runtime" in dockerfile
     assert "uv sync --frozen --no-cache --no-dev --extra acquisition" in dockerfile
-    assert "/opt/thoth/python/.venv/bin/patchright install --with-deps chromium" in dockerfile
+    assert "control-plane/.venv/bin/patchright install --with-deps chromium" in dockerfile
     # The image carries exactly one Chromium and it is patchright's — the stealthy sessions
     # launch through patchright, which pins its own revision. The 2026-10-23 refresh shipped
     # the driver without its browser and every card visit failed as headless_blocked.
-    assert "/opt/thoth/python/.venv/bin/scrapling install" not in dockerfile
+    assert "/opt/adrie/control-plane/.venv/bin/scrapling install" not in dockerfile
     assert "COPY . " not in dockerfile
 
 
@@ -85,14 +85,14 @@ def test_the_stealthy_browser_launch_smoke_gates_publication_and_deploy() -> Non
 def test_dockerfile_keeps_a_non_root_runtime() -> None:
     dockerfile = _repo_text("Dockerfile")
     assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts" in dockerfile
-    assert "USER thoth" in dockerfile
+    assert "USER adrie" in dockerfile
     assert "RUN test -w /var/lib/thoth/artifacts" in dockerfile
 
 
 def test_dockerfile_default_command_is_worker_and_has_no_secret_arguments() -> None:
     dockerfile = _repo_text("Dockerfile")
     assert (
-        'CMD ["/opt/thoth/python/.venv/bin/python", "-m", '
+        'CMD ["/opt/adrie/control-plane/.venv/bin/python", "-m", '
         '"adrie_control_plane.worker"]' in dockerfile
     )
     assert "ADRIE_LIVE_TIKTOK_URL" not in dockerfile
@@ -398,7 +398,7 @@ def test_dockerfile_pins_base_interpreter_and_editable_layout() -> None:
     assert "UV_PYTHON=/usr/local/bin/python3.12" in dockerfile
     assert "UV_PYTHON_DOWNLOADS=never" in dockerfile
     assert "assert sys.version_info[:2] == (3, 12), sys.version" in dockerfile
-    assert "assert m.__file__.startswith('/opt/thoth/python/src/'), m.__file__" in dockerfile
+    assert "assert m.__file__.startswith('/opt/adrie/control-plane/src/'), m.__file__" in dockerfile
 
 
 def test_dockerfile_provides_linux_media_runtime() -> None:
@@ -485,12 +485,12 @@ def test_dockerfile_syncs_the_acquisition_extra_in_every_locked_install() -> Non
 def test_dockerfile_probes_downloader_executables_as_the_runtime_user() -> None:
     """A source-level pin proves nothing about the layer the worker actually runs.
 
-    The probes live after `USER thoth` so the build fails when the executables are
+    The probes live after `USER adrie` so the build fails when the executables are
     missing, unreadable by the runtime user, or a different version than the lock.
     """
     dockerfile = _repo_text("Dockerfile")
-    runtime_stage = dockerfile.split("USER thoth", 1)[1]
-    assert "YTDLP=/opt/thoth/python/.venv/bin/yt-dlp" in dockerfile
+    runtime_stage = dockerfile.split("USER adrie", 1)[1]
+    assert "YTDLP=/opt/adrie/control-plane/.venv/bin/yt-dlp" in dockerfile
     assert 'test -x "$YTDLP"' in runtime_stage
     # yt-dlp prints `2026.08.19` where the lock says `2026.8.19`, and since 2026.12.6 the
     # package metadata keeps the zero too (`2026.12.06`); the probe strips leading zeros on
@@ -498,7 +498,7 @@ def test_dockerfile_probes_downloader_executables_as_the_runtime_user() -> None:
     # so a bump needs no edit here.
     ytdlp_probe = (
         '&& test "$("$YTDLP" --version | sed -E \'s/(^|\\.)0+([0-9])/\\1\\2/g\')" = '
-        "\"$(/opt/thoth/python/.venv/bin/python -c 'import importlib.metadata as m; "
+        "\"$(/opt/adrie/control-plane/.venv/bin/python -c 'import importlib.metadata as m; "
         "print(m.version(\"yt-dlp\"))' | sed -E 's/(^|\\.)0+([0-9])/\\1\\2/g')\" \\"
     )
     assert ytdlp_probe in runtime_stage
@@ -562,22 +562,22 @@ def test_renderer_image_carries_the_composition_without_the_release_capsule() ->
     copied = [line for line in dockerfile.splitlines() if line.startswith("COPY")]
 
     assert any(
-        "packages/remotion-composition/src/ /opt/thoth/packages/remotion-composition/src/" in line
+        "packages/remotion-composition/src/ /opt/adrie/packages/remotion-composition/src/" in line
         for line in copied
     )
     # The whole package would drag the release capsule into the service image.
-    whole = "packages/remotion-composition/ /opt/thoth/packages/remotion-composition/"
+    whole = "packages/remotion-composition/ /opt/adrie/packages/remotion-composition/"
     assert not any(line.rstrip().endswith(whole) for line in copied)
     assert not any("releases" in line for line in copied)
     # The parity page and its harness are development surfaces. They are kept out
     # of the layer rather than deleted from it, so no layer ever carried them.
     assert "--exclude=release-capture.tsx --exclude=release-preview-entry.tsx" in dockerfile
-    assert "test ! -e /opt/thoth/renderer/src/release-preview-entry.tsx" in dockerfile
-    assert "test ! -d /opt/thoth/packages/remotion-composition/releases" in dockerfile
+    assert "test ! -e /opt/adrie/renderer/src/release-preview-entry.tsx" in dockerfile
+    assert "test ! -d /opt/adrie/packages/remotion-composition/releases" in dockerfile
     assert "bun install --frozen-lockfile --production" in dockerfile
     # Remotion's browser layer belongs before source copies so TSX/TS edits reuse it.
     assert dockerfile.index("ensureBrowser()") < dockerfile.index(
-        "COPY --chown=thoth:thoth packages/remotion-composition/src/"
+        "COPY --chown=adrie:adrie packages/remotion-composition/src/"
     )
 
 
@@ -715,7 +715,7 @@ def test_dockerfile_prepares_account_profiles_camoufox_and_timezones() -> None:
     assert "/var/lib/thoth/artifacts /var/lib/thoth/account-profiles" in dockerfile
     assert "test -w /var/lib/thoth/account-profiles" in dockerfile
     assert "python -m camoufox fetch" in dockerfile
-    assert "test -d /home/thoth/.cache/camoufox" in dockerfile
+    assert "test -d /home/adrie/.cache/camoufox" in dockerfile
     # Account timezones are validated with zoneinfo; tzdata in the lock is Windows-only.
     assert "test -f /usr/share/zoneinfo/Asia/Jakarta" in dockerfile
 
@@ -754,7 +754,7 @@ def test_heavy_layers_come_before_the_source_so_a_code_change_reuses_them() -> N
     # Deploy 2026-10-14: speech models and Camoufox (3.7 GB compressed) were rebuilt after
     # every source change, so each deploy re-downloaded them.
     dockerfile = _repo_text("Dockerfile")
-    source = dockerfile.index("COPY --chown=thoth:thoth control-plane/src/")
+    source = dockerfile.index("COPY --chown=adrie:adrie control-plane/src/")
     assert dockerfile.index("fetch_speech_models.py \\") < source
     assert dockerfile.index("python -m camoufox fetch") < source
 
@@ -769,7 +769,7 @@ def test_the_embedding_model_is_pinned_and_fetched_with_the_speech_models() -> N
     assert "fetch_embedding(arguments.out)" in script
     dockerfile = _repo_text("Dockerfile")
     assert dockerfile.index("fetch_speech_models.py \\") < dockerfile.index(
-        "COPY --chown=thoth:thoth control-plane/src/"
+        "COPY --chown=adrie:adrie control-plane/src/"
     )
 
 
@@ -782,8 +782,8 @@ def test_the_face_models_are_pinned_fetched_and_checked() -> None:  # spec 10.12
     assert "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43" in script
     assert "fetch_faces(arguments.out)" in script
     dockerfile = _repo_text("Dockerfile")
-    assert "test -r /opt/thoth/models/faces/yunet.onnx" in dockerfile
-    assert "test -r /opt/thoth/models/faces/arcface.onnx" in dockerfile
+    assert "test -r /opt/adrie/models/faces/yunet.onnx" in dockerfile
+    assert "test -r /opt/adrie/models/faces/arcface.onnx" in dockerfile
     update = _repo_text(".github/workflows/yt-dlp-update.yml")
     assert 'ADRIE_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces"' in update
 
@@ -838,9 +838,9 @@ def test_the_site_pins_browsers_to_https_once_they_reach_it() -> None:
 def test_the_image_carries_the_bundled_sfx_and_their_licences() -> None:
     """Narration seeds the SFX from the image; only licensed files are ever seeded."""
     dockerfile = _repo_text("Dockerfile")
-    assert "COPY --chown=thoth:thoth assets/sfx/ /opt/thoth/assets/sfx/" in dockerfile
+    assert "COPY --chown=adrie:adrie assets/sfx/ /opt/adrie/assets/sfx/" in dockerfile
     assert (
-        "COPY --chown=thoth:thoth assets/asset_catalog.json /opt/thoth/assets/asset_catalog.json"
+        "COPY --chown=adrie:adrie assets/asset_catalog.json /opt/adrie/assets/asset_catalog.json"
         in dockerfile
     )
     assert (REPOSITORY_ROOT / "assets/sfx/LICENSES.json").is_file()
@@ -881,7 +881,7 @@ def test_the_images_leave_no_package_cache_and_take_the_os_fixes() -> None:
     renderer = _repo_text("Dockerfile.renderer")
     assert "apt-get upgrade --yes" in renderer
     assert renderer.index("bun install --frozen-lockfile --production") < renderer.index(
-        "rm -rf /home/thoth/.bun/install/cache"
+        "rm -rf /home/adrie/.bun/install/cache"
     )
     assert "apk upgrade --no-cache" in _repo_text("Dockerfile.web")
 
@@ -895,8 +895,8 @@ def test_late_debian_fixes_reach_the_cached_runtime_and_renderer_pins_fixed_modu
     )
     assert "ADD https://deb.debian.org/debian/dists/bookworm/InRelease" in dockerfile
     # After the heavy layers, so a Debian release reruns only this small layer.
-    assert dockerfile.index("COPY --chown=thoth:thoth control-plane/src/") < refresh
-    assert "apt-get upgrade --yes" in dockerfile[refresh : dockerfile.index("USER thoth")]
+    assert dockerfile.index("COPY --chown=adrie:adrie control-plane/src/") < refresh
+    assert "apt-get upgrade --yes" in dockerfile[refresh : dockerfile.index("USER adrie")]
     overrides = json.loads(_repo_text("renderer/package.json"))["overrides"]
     assert overrides == {"ws": "^8.23.1", "cross-spawn": "^7.1.1", "@rspack/core": "2.3.7"}
     lock = _repo_text("renderer/bun.lock")

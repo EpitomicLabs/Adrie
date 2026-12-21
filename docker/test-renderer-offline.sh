@@ -194,7 +194,7 @@ services:
     image: ${SMOKE_IMAGE:?}
     user: "10001:10001"
     command:
-      - /opt/thoth/python/.venv/bin/uvicorn
+      - uvicorn
       - adrie_control_plane.api.app:create_app
       - --factory
       - --host
@@ -224,7 +224,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          /opt/thoth/python/.venv/bin/python -c "import urllib.request;
+          python -c "import urllib.request;
           assert urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).status == 200;
           assert urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2).status == 200"
       interval: 5s
@@ -257,7 +257,7 @@ services:
     environment:
       ADRIE_RENDERER_CONTROL_PLANE_URL: http://api:8000
       ADRIE_RENDERER_INTERNAL_CREDENTIAL: ${SMOKE_RENDERER_CREDENTIAL:?}
-      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer
+      ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/adrie-renderer
       ADRIE_RENDERER_PORT: "8080"
       ADRIE_RENDER_MAX_SECONDS: ${SMOKE_RENDER_MAX_SECONDS:?}
     healthcheck:
@@ -860,12 +860,12 @@ driver() {
         --env SMOKE_PROJECT_ID="$project_id" \
         --env SMOKE_ASSET_ID="$asset_id" \
         --env SMOKE_PROBE="$probe" \
-        api /opt/thoth/python/.venv/bin/python - "$@" < "$work_root/driver.py"
+        api python - "$@" < "$work_root/driver.py"
 }
 
 #: One bounded probe of one control-plane endpoint, from inside the container.
 endpoint() {
-    compose exec -T api /opt/thoth/python/.venv/bin/python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/' + sys.argv[1], timeout=5).status == 200 else 1)" "$1"
+    compose exec -T api python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/' + sys.argv[1], timeout=5).status == 200 else 1)" "$1"
 }
 
 # --- bring up only what a render needs ---------------------------------------
@@ -875,7 +875,7 @@ compose up --detach --wait --wait-timeout "$start_timeout" editor-postgresql tem
 compose run --rm --no-deps -T api adrie-control editor migrate >/dev/null \
     || fail api_healthz_ready
 # The private bucket exists before the control plane does, as the deploy's media import makes it.
-compose run --rm --no-deps -T api /opt/thoth/python/.venv/bin/python -c \
+compose run --rm --no-deps -T api python -c \
     "from adrie_control_plane.config import Settings; from adrie_control_plane.infrastructure.s3_media_store import S3MediaStore; S3MediaStore.from_settings(Settings()).ensure_bucket()" \
     >/dev/null || fail api_healthz_ready
 # The API healthcheck proves both endpoints, so `--wait` already gates readiness.
@@ -920,7 +920,7 @@ compose exec -T remotion-renderer sh -c '
     test ! -e /usr/bin/psql &&
     test ! -e /usr/bin/python3 &&
     test ! -e /var/lib/thoth/browser-profile &&
-    test ! -e /opt/thoth/python' || fail renderer_holds_no_control_plane_capability
+    test ! -e /opt/adrie/control-plane' || fail renderer_holds_no_control_plane_capability
 echo renderer_holds_no_control_plane_capability=true
 
 # --- one synthetic render, end to end ----------------------------------------
@@ -985,7 +985,7 @@ compose up --detach --wait --wait-timeout "$start_timeout" web >/dev/null 2>&1 \
     || fail web_serves_the_spa_on_deep_paths
 #: Status (and, with BODY=1, body) of one request to the web container, from the api container.
 web() {
-    compose exec -T --env BODY="${BODY:-0}" --env IDEM="${IDEM:-}" api /opt/thoth/python/.venv/bin/python -c '
+    compose exec -T --env BODY="${BODY:-0}" --env IDEM="${IDEM:-}" api python -c '
 import os, sys, urllib.error, urllib.request
 request = urllib.request.Request("http://web:8088" + sys.argv[1], method=sys.argv[2] if len(sys.argv) > 2 else "GET")
 if len(sys.argv) > 3:

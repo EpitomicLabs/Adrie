@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ADRIE_CONTROL_PLANE_ARTIFACT_ROOT=/var/lib/thoth/artifacts \
     ADRIE_RENDERER_PORT=8080 \
     ADRIE_RENDERER_VERSION=remotion-4.0.550 \
-    HOME=/home/thoth
+    HOME=/home/adrie
 
 # Chrome Headless Shell's own shared libraries, the fonts a vertical text story
 # needs, and the ffprobe this service measures every finished render with.
@@ -40,65 +40,65 @@ RUN apt-get update \
         libxrandr2 \
         tini \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 thoth \
+    && groupadd --gid 10001 adrie \
     && useradd --uid 10001 --gid 10001 --create-home \
-        --home-dir /home/thoth --shell /usr/sbin/nologin thoth \
-    && mkdir -p /opt/thoth/renderer /opt/thoth/packages /var/lib/thoth/artifacts \
-    && chown -R thoth:thoth /opt/thoth /var/lib/thoth /home/thoth
+        --home-dir /home/adrie --shell /usr/sbin/nologin adrie \
+    && mkdir -p /opt/adrie/renderer /opt/adrie/packages /var/lib/thoth/artifacts \
+    && chown -R adrie:adrie /opt/adrie /var/lib/thoth /home/adrie
 
-WORKDIR /opt/thoth/renderer
+WORKDIR /opt/adrie/renderer
 
 # Remotion caches its browser beside the nearest package.json, so the install
 # and the download both have to happen from this directory.
-COPY --chown=thoth:thoth renderer/package.json renderer/bun.lock /opt/thoth/renderer/
+COPY --chown=adrie:adrie renderer/package.json renderer/bun.lock /opt/adrie/renderer/
 # The download cache is a second copy of every package; node_modules holds what runs.
 RUN bun install --frozen-lockfile --production \
-    && rm -rf /home/thoth/.bun/install/cache
+    && rm -rf /home/adrie/.bun/install/cache
 
 # Fetch the pinned browser now, before copying source files, so TSX/TS edits reuse this layer
 # and a render never reaches the network. The installs above ran as root against this HOME, so
 # hand its caches back or the service user cannot transpile a single file.
 RUN bun --eval "await import('@remotion/renderer').then((m) => m.ensureBrowser())" \
-    && chown -R thoth:thoth /opt/thoth/renderer/node_modules /home/thoth
+    && chown -R adrie:adrie /opt/adrie/renderer/node_modules /home/adrie
 
 # Sources and typefaces only: the release capsule the parity harness compares
 # against is a repository fixture, and this image renders projects, not releases.
-COPY --chown=thoth:thoth packages/remotion-composition/src/ /opt/thoth/packages/remotion-composition/src/
+COPY --chown=adrie:adrie packages/remotion-composition/src/ /opt/adrie/packages/remotion-composition/src/
 # The slot types and Remotion primitives a style's modules import (plan 2026-12-08).
-COPY --chown=thoth:thoth packages/style-sdk/src/ /opt/thoth/packages/style-sdk/src/
+COPY --chown=adrie:adrie packages/style-sdk/src/ /opt/adrie/packages/style-sdk/src/
 # The fixture the style probe renders a style's modules over (ADRIE_RENDERER_MODE=probe).
-COPY --chown=thoth:thoth packages/remotion-composition/probes/ /opt/thoth/packages/remotion-composition/probes/
+COPY --chown=adrie:adrie packages/remotion-composition/probes/ /opt/adrie/packages/remotion-composition/probes/
 # The parity page and its harness are development surfaces. Excluding them from
 # the layer keeps them out of the image rather than deleting them from it.
-COPY --chown=thoth:thoth --exclude=release-capture.tsx --exclude=release-preview-entry.tsx --exclude=release-capture.test.ts renderer/src/ /opt/thoth/renderer/src/
-COPY --chown=thoth:thoth renderer/tsconfig.json /opt/thoth/renderer/
+COPY --chown=adrie:adrie --exclude=release-capture.tsx --exclude=release-preview-entry.tsx --exclude=release-capture.test.ts renderer/src/ /opt/adrie/renderer/src/
+COPY --chown=adrie:adrie renderer/tsconfig.json /opt/adrie/renderer/
 
 EXPOSE 8080
 
-USER thoth
+USER adrie
 
 # Prove the image can render before it is ever dispatched to, and prove it was
 # not handed a capability it has no business holding.
 RUN test -w /var/lib/thoth/artifacts \
     && test -x /usr/bin/ffprobe \
     && /usr/bin/ffprobe -version >/dev/null 2>&1 \
-    && test -d /opt/thoth/renderer/node_modules/.remotion \
-    && test -r /opt/thoth/packages/remotion-composition/src/register.tsx \
-    && test -r /opt/thoth/packages/remotion-composition/probes/style-probe-v1/document.json \
-    && test -r /opt/thoth/renderer/node_modules/typescript/bin/tsc \
-    && test ! -e /opt/thoth/renderer/src/release-preview-entry.tsx \
-    && test ! -e /opt/thoth/renderer/src/release-capture.tsx \
-    && test ! -d /opt/thoth/packages/remotion-composition/releases \
-    && bun --eval "await import('/opt/thoth/renderer/src/server.ts')" \
-    && bun --eval "const { loadRendererConfig } = await import('/opt/thoth/renderer/src/config.ts'); \
+    && test -d /opt/adrie/renderer/node_modules/.remotion \
+    && test -r /opt/adrie/packages/remotion-composition/src/register.tsx \
+    && test -r /opt/adrie/packages/remotion-composition/probes/style-probe-v1/document.json \
+    && test -r /opt/adrie/renderer/node_modules/typescript/bin/tsc \
+    && test ! -e /opt/adrie/renderer/src/release-preview-entry.tsx \
+    && test ! -e /opt/adrie/renderer/src/release-capture.tsx \
+    && test ! -d /opt/adrie/packages/remotion-composition/releases \
+    && bun --eval "await import('/opt/adrie/renderer/src/server.ts')" \
+    && bun --eval "const { loadRendererConfig } = await import('/opt/adrie/renderer/src/config.ts'); \
         const c = loadRendererConfig({ \
             ADRIE_RENDERER_INTERNAL_CREDENTIAL: 'x'.repeat(32), \
             ADRIE_RENDERER_CONTROL_PLANE_URL: 'http://api:8000', \
             ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: process.env.ADRIE_CONTROL_PLANE_ARTIFACT_ROOT, \
             ADRIE_RENDERER_COMPOSITION_ENTRY: '/tmp/untrusted/register.tsx' }); \
         if (JSON.stringify(c).includes('untrusted')) { throw new Error('composition entry is configurable'); }" \
-    && bun --eval "const { COMPOSITION_ENTRY_POINT } = await import('/opt/thoth/renderer/src/remotion-adapter.ts'); \
-        if (COMPOSITION_ENTRY_POINT !== '/opt/thoth/packages/remotion-composition/src/register.tsx') { \
+    && bun --eval "const { COMPOSITION_ENTRY_POINT } = await import('/opt/adrie/renderer/src/remotion-adapter.ts'); \
+        if (COMPOSITION_ENTRY_POINT !== '/opt/adrie/packages/remotion-composition/src/register.tsx') { \
             throw new Error('composition entry is not the repository composition'); } \
         if (!(await Bun.file(COMPOSITION_ENTRY_POINT).exists())) { throw new Error('composition entry missing'); }" \
     && test -z "$ADRIE_EDITOR_DATABASE_URL" \
@@ -110,4 +110,4 @@ RUN test -w /var/lib/thoth/artifacts \
     && test ! -x /usr/bin/psql
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["bun", "run", "/opt/thoth/renderer/src/server.ts"]
+CMD ["bun", "run", "/opt/adrie/renderer/src/server.ts"]

@@ -20,7 +20,7 @@ FROM oven/bun:1.4.4@sha256:3f23864d3e8c923975c61971cabe67ee3d5a728f1e25a559256b9
 ENV DEBIAN_FRONTEND=noninteractive \
     ADRIE_F1_BASE_DIGEST=sha256:3f23864d3e8c923975c61971cabe67ee3d5a728f1e25a559256b95af719a3478 \
     ADRIE_RENDERER_VERSION=remotion-4.0.550 \
-    HOME=/home/thoth
+    HOME=/home/adrie
 
 # The same browser libraries and the same system fonts the service image
 # installs: a frame drawn against another font set is another frame.
@@ -45,50 +45,50 @@ RUN apt-get update \
         libxkbcommon0 \
         libxrandr2 \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 thoth \
+    && groupadd --gid 10001 adrie \
     && useradd --uid 10001 --gid 10001 --create-home \
-        --home-dir /home/thoth --shell /usr/sbin/nologin thoth \
-    && mkdir -p /opt/thoth/renderer /opt/thoth/packages \
-    && chown -R thoth:thoth /opt/thoth /home/thoth
+        --home-dir /home/adrie --shell /usr/sbin/nologin adrie \
+    && mkdir -p /opt/adrie/renderer /opt/adrie/packages \
+    && chown -R adrie:adrie /opt/adrie /home/adrie
 
-WORKDIR /opt/thoth/renderer
+WORKDIR /opt/adrie/renderer
 
 # Development dependencies are the point of this image: the Player the parity
 # preview mounts is one of them.
-COPY --chown=thoth:thoth renderer/package.json renderer/bun.lock /opt/thoth/renderer/
+COPY --chown=adrie:adrie renderer/package.json renderer/bun.lock /opt/adrie/renderer/
 # The composition is imported from outside the renderer package, so it needs a
 # resolution root of its own for its React and Remotion peers: one hoisted
 # `node_modules` at the top of the tree, the shape a workspace install has.
 RUN bun install --frozen-lockfile \
-    && ln -s /opt/thoth/renderer/node_modules /opt/thoth/node_modules
+    && ln -s /opt/adrie/renderer/node_modules /opt/adrie/node_modules
 
-COPY --chown=thoth:thoth packages/remotion-composition/src/ /opt/thoth/packages/remotion-composition/src/
+COPY --chown=adrie:adrie packages/remotion-composition/src/ /opt/adrie/packages/remotion-composition/src/
 # The slot types and Remotion primitives a style's modules import (plan 2026-12-08).
-COPY --chown=thoth:thoth packages/style-sdk/src/ /opt/thoth/packages/style-sdk/src/
+COPY --chown=adrie:adrie packages/style-sdk/src/ /opt/adrie/packages/style-sdk/src/
 # The tracked release capsule: the document, its synthetic assets, and the
 # frames this image is asked to capture.
-COPY --chown=thoth:thoth packages/remotion-composition/releases/ /opt/thoth/packages/remotion-composition/releases/
-COPY --chown=thoth:thoth renderer/src/ /opt/thoth/renderer/src/
-COPY --chown=thoth:thoth renderer/scripts/ /opt/thoth/renderer/scripts/
-COPY --chown=thoth:thoth renderer/tsconfig.json /opt/thoth/renderer/
+COPY --chown=adrie:adrie packages/remotion-composition/releases/ /opt/adrie/packages/remotion-composition/releases/
+COPY --chown=adrie:adrie renderer/src/ /opt/adrie/renderer/src/
+COPY --chown=adrie:adrie renderer/scripts/ /opt/adrie/renderer/scripts/
+COPY --chown=adrie:adrie renderer/tsconfig.json /opt/adrie/renderer/
 
 # Fetch the pinned browser now, because every capture run is offline.
 RUN bun --eval "await import('@remotion/renderer').then((m) => m.ensureBrowser())" \
-    && chown -R thoth:thoth /opt/thoth/renderer/node_modules /home/thoth
+    && chown -R adrie:adrie /opt/adrie/renderer/node_modules /home/adrie
 
-USER thoth
+USER adrie
 
 # Prove this image can capture before it is ever asked to.
 RUN test -x /usr/bin/ffmpeg \
     && test -x /usr/bin/ffprobe \
     && /usr/bin/ffprobe -version >/dev/null 2>&1 \
-    && test -d /opt/thoth/renderer/node_modules/.remotion \
-    && test -d /opt/thoth/renderer/node_modules/@remotion/player \
-    && test -r /opt/thoth/packages/remotion-composition/releases/vertical_text_story-v1/release.json \
+    && test -d /opt/adrie/renderer/node_modules/.remotion \
+    && test -d /opt/adrie/renderer/node_modules/@remotion/player \
+    && test -r /opt/adrie/packages/remotion-composition/releases/vertical_text_story-v1/release.json \
     && bun --eval "await import('@thoth/remotion-composition');" \
-    && bun --eval "const { loadReleaseCapsule } = await import('/opt/thoth/renderer/src/release-capsule.ts'); \
+    && bun --eval "const { loadReleaseCapsule } = await import('/opt/adrie/renderer/src/release-capsule.ts'); \
         await loadReleaseCapsule('vertical_text_story-v1');"
 
 # The default command is the environment's own self-check: it proves the network
 # is gone, loads the capsule, and reports the identity of what drew the frames.
-CMD ["bun", "--eval", "const { selfCheck } = await import('/opt/thoth/renderer/src/release-capture.tsx'); await selfCheck();"]
+CMD ["bun", "--eval", "const { selfCheck } = await import('/opt/adrie/renderer/src/release-capture.tsx'); await selfCheck();"]

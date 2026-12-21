@@ -87,9 +87,9 @@ docker pull $Image
 docker image inspect $Image --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}'
 ```
 
-The image defaults to `/opt/thoth/python/.venv/bin/python -m adrie_control_plane.worker`. Run the
+The image defaults to `/opt/adrie/control-plane/.venv/bin/python -m adrie_control_plane.worker`. Run the
 FastAPI process from the exact same digest by overriding the command with
-`/opt/thoth/python/.venv/bin/uvicorn adrie_control_plane.api.app:create_app --factory --host
+`/opt/adrie/control-plane/.venv/bin/uvicorn adrie_control_plane.api.app:create_app --factory --host
 0.0.0.0 --port 8000`.
 
 Scout and its CDP sidecar are retired (operator, 2026-10-30), so the API and the worker are the

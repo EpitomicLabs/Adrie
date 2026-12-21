@@ -1,4 +1,4 @@
-"""Old paths and names stay out of current files (Adrie rename PR 1, 2a and 4a)."""
+"""Old paths and names stay out of current files (Adrie rename PR 1, 2a, 3 and 4a)."""
 
 import re
 import subprocess
@@ -22,6 +22,8 @@ OLD = re.compile(
     r"|compose\.stage1\.(local|providers|renderer|web)\.yml"
     r"|\.env\.stage1\.(local|providers)\.example|deploy-stage1\.sh|preview-stage1"
     r"|stage1-local-docker\.md|\bstage1_(local|provider)_preflight\b|\bstage1\.(ci|dast)\.env\b"
+    # PR 3: the images keep their code in /opt/adrie, owned by the user adrie.
+    r"|/(opt|home)/thoth\b|\bthoth:thoth\b|\bUSER thoth\b"
 )
 # Skipped when git cannot list files (a Windows worktree read from WSL): generated and local trees.
 LOCAL = {
@@ -107,6 +109,22 @@ THOTH_SETTING_FALLBACKS = {
 
 def _is_test(name: str) -> bool:
     return "/tests/" in name or name.endswith((".test.ts", ".test.tsx"))
+
+
+def test_no_current_file_names_an_old_task_queue() -> None:
+    # The worker builds the old names from the new ones, for the runs started before PR 3.
+    old = re.compile(r"\bthoth-(control-plane|prompt-proposals|style-harness)\b")
+    hits = []
+    for name in _files():
+        if name.startswith(HISTORY) or _is_test(name):
+            continue
+        try:
+            text = (ROOT / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if old.search(text):
+            hits.append(name)
+    assert hits == []
 
 
 def test_no_current_file_reads_a_thoth_setting() -> None:

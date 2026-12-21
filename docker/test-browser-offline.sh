@@ -13,7 +13,7 @@ if [ "$#" -ne 1 ]; then
 fi
 
 docker run --rm --network none \
-    --entrypoint /opt/thoth/python/.venv/bin/python "$1" -c "
+    --entrypoint python "$1" -c "
 import asyncio
 
 from adrie_control_plane.acquisition.browser import check_scrapling_capability
