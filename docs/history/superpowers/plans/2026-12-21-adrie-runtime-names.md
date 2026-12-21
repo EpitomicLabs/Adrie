@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, Temporal Python SDK, Docker BuildKit, Compose, Bun and Remotion (images only).
 
-**Spec:** `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 3".
+**Spec:** `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 3".
 
 ## Global Constraints
 

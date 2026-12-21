@@ -353,6 +353,16 @@ Scout is retired, so there is no rollback mode; deployment rollback is the recov
 Restarting a container reuses the environment it was created with, and recreating the API and the
 worker preserves Temporal history and artifacts for audit.
 
+The task queues were renamed from `thoth-` to `adrie-` on 2026-12-21. The worker polls both, but an
+image from before the rename polls only the old names, so after a rollback a run on a new queue
+would wait forever. Before a deploy, and before a rollback to such an image, check that nothing is
+running (expect `Total: 0`):
+
+```bash
+docker compose --env-file .env.local -f compose.local.yml exec temporal temporal workflow count \
+  --address temporal:7233 --namespace thoth-stage1 --query "ExecutionStatus='Running'"
+```
+
 Do not run `docker compose down -v` and do not delete `ADRIE_LOCAL_DATA_ROOT` during restart or
 rollback. The rollback drill is not performed until the soak report is ready, and it remains subject
 to explicit human approval.

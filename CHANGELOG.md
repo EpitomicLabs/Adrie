@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-21 - Name the task queues and the image paths Adrie
+
+- Rename design PR 3 (plan `docs/history/superpowers/plans/2026-12-21-adrie-runtime-names.md`), on the local branch `chore/adrie-runtime-names`. Not pushed.
+- The Temporal task queues are `adrie-control-plane`, `adrie-prompt-proposals` and `adrie-style-harness`. The worker also polls the three `thoth-` names, so a run started before the deploy still finishes.
+- The images keep their code in `/opt/adrie`, the control plane in `/opt/adrie/control-plane`, under the user `adrie` with the same UID and GID.
+- Compose and the scripts call `uvicorn`, `python` and `adrie-control` by name. The same files run the images from before and after this change, so a rollback needs only the old pins.
+- Scratch folder prefixes and the markers the page scripts set are named `adrie`.
+- Workflow IDs and the data paths under `/var/lib/thoth/` stay. The design now says why.
+- The design's planned PRs are written, so its spec and plans moved to `docs/history/`.
+- Checks:
+  - `make test` 5,913 passed and 264 skipped; `make test-postgres` 242 passed; `make lint` clean.
+  - Dashboard: 2,268 tests and `tsc -b`; no dashboard file changed. Renderer: 455 passed and 6 skipped, `tsc` clean.
+  - All images were built locally. The browser smoke and the render smoke passed with the new images, and also with the `7a61c6e0` images under the new Compose commands.
+  - The worker from the new image, against a throwaway Temporal, showed pollers on all six queues. A narration started on the old queue finished, and its history with the old names replays.
+  - Camoufox and Chromium profiles sealed by the `7a61c6e0` image opened in the new image with their cookie and local storage, and again in the old image afterwards.
+  - The three golden releases rendered with 0 changed pixels in every frame.
+  - Not tested: a real run, and DAST on this branch.
+- Found, not changed: the Dockerfile's `camoufox set official/stable/156.0.1-beta.36` has no effect. The command answers "No repo cache found", and `fetch` then installs the newest stable build. The `7a61c6e0` image and the new one both carry 158.0.1-beta.41.
+
+**Next steps**
+
+- Operator gates: push and PR, merge, then deploy to the local stack and the VPS, each with its own approval. Every image layer is new, so each machine downloads the images in full once.
+- Before each deploy or rollback, check that no workflow is running (`docs/operations/local-docker.md`, "Restart and rollback preparation"). After each deploy, check the pollers on the six queues and start one real run.
+- Decide the Camoufox version and make the pin work, so a rebuild cannot change the browser unnoticed.
+- Once the operator has renamed the `THOTH_` lines in the env files, remove the fallbacks: old settings names, old cookies, `X-Thoth-` headers, `storage-names.ts`, the second CLI name and the old queue pollers.
+
+## 2026-12-21 - Deploy 7a61c6e0 to the local stack and the VPS
+
+- Both run master `7a61c6e0`, the merge of PR #195. The Compose settings resolved the same as before, no workflow was running, every service came back healthy, and the logs showed no errors.
+- The API sends both contract headers, and the dashboard bundle carries the new storage names.
+- On master the image scan has 0 findings and DAST has 0 failures.
+- Not tested after the deploys: a render, a new run, and sign-in on the VPS.
+
 ## 2026-12-21 - Name the cookies, headers and browser storage Adrie
 
 - Rename design PR 2b (plan `docs/superpowers/plans/2026-12-21-adrie-browser-names.md`), on the local branch `chore/adrie-browser-names`. Not pushed.

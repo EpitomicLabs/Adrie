@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI and Starlette; React 19 and TypeScript under Bun; Remotion.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 2" (headers, cookies, browser storage, drag types, font).
+**Spec:** `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 2" (headers, cookies, browser storage, drag types, font).
 
 ## Global Constraints
 
@@ -325,7 +325,7 @@ git commit -m "refactor: rename the drag types and the composition font to adrie
 ### Task 5: Whole-branch checks and records
 
 **Files:**
-- Modify: `CHANGELOG.md`, `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (PR 2b as built)
+- Modify: `CHANGELOG.md`, `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (PR 2b as built)
 
 - [ ] **Step 1: Look for stragglers**
 
@@ -343,7 +343,7 @@ Expected: all pass. Report every number.
 
 ```bash
 git add CHANGELOG.md
-git add -f docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md
+git add -f docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md
 git commit -m "docs: record the adrie browser names and the d55aa88d deploys"
 ```
 

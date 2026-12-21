@@ -13,7 +13,7 @@ are out of scope (PR 2 and PR 3 of the design).
 **Tech Stack:** Python 3.12 with uv 0.13.x and Ruff, Bun for the dashboard and renderer, GitHub
 Actions, Docker Compose.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (section "PR 1").
+**Spec:** `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (section "PR 1").
 
 ## Global Constraints
 
