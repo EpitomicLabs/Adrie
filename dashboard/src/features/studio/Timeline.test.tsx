@@ -851,7 +851,7 @@ test("the lane menu offers to close every gap in the timeline", () => {
 // Tier 2 (spec 2026-11-08 §6): an asset dragged from the Assets column onto a lane.
 const assetDrop = (target: Element, assetId: string, clientX: number) => {
   const event = createEvent.drop(target, {
-    dataTransfer: { types: ["application/x-thoth-asset"], getData: (type: string) => (type === "application/x-thoth-asset" ? assetId : "") },
+    dataTransfer: { types: ["application/x-adrie-asset"], getData: (type: string) => (type === "application/x-adrie-asset" ? assetId : "") },
   });
   // The test DOM's DragEvent drops clientX from its init, as its WheelEvent drops ctrlKey.
   Object.defineProperty(event, "clientX", { value: clientX });

@@ -87,7 +87,7 @@ afterEach(() => {
   jest.useRealTimers();
   previewPlayer = null;
   previewMounts = 0;
-  localStorage.removeItem("thoth.studio.timelineHeight");
+  localStorage.removeItem("adrie.studio.timelineHeight");
   Object.defineProperty(window, "innerWidth", { configurable: true, value: initialWidth });
 });
 

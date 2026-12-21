@@ -247,7 +247,7 @@ async def test_capability_issuance_returns_a_relative_url_and_an_httponly_cookie
     assert issued.status_code == 200
     assert set(body) == {"preview_url", "expires_at"}
     assert body["preview_url"] == PREVIEW_URL
-    assert f"{PREVIEW_COOKIE_NAME}=" in cookie
+    assert cookie.startswith("adrie_editor_preview=")
     assert "HttpOnly" in cookie
     assert f"Path={PREVIEW_URL}" in cookie
     assert "SameSite=strict" in cookie.replace("SameSite=Strict", "SameSite=strict")

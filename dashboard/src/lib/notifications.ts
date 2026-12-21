@@ -1,7 +1,7 @@
 // Desktop notifications (DESIGN §12.3): offered in the page first, then once per run and event.
 
-const OFFER_KEY = "thoth.notifyOffer";
-const SENT_PREFIX = "thoth.notified.";
+const OFFER_KEY = "adrie.notifyOffer";
+const SENT_PREFIX = "adrie.notified.";
 
 export type RunEvent = "waiting" | "done" | "failed";
 

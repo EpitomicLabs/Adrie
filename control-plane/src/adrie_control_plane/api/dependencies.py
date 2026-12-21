@@ -26,10 +26,20 @@ from adrie_control_plane.auth.service import AuthUnavailable
 from adrie_control_plane.domain import Actor
 from adrie_control_plane.metering import MeterScope
 
-SESSION_COOKIE = "thoth_session"
+SESSION_COOKIE = "adrie_session"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: The legacy service key's use is recorded at most this often per API process.
 SERVICE_KEY_NOTE_SECONDS = 60.0
+
+
+def old_cookie_name(name: str) -> str:
+    """The name a browser held before the Adrie rename (PR 2b), read until the fallback goes."""
+    return "thoth_" + name.removeprefix("adrie_")
+
+
+def read_cookie(request: Request, name: str) -> str | None:
+    """The cookie by its new name, else by its old one; empty counts as missing."""
+    return request.cookies.get(name) or request.cookies.get(old_cookie_name(name)) or None
 
 
 def _forbidden(detail: str = "Not authorized") -> HTTPException:
@@ -62,7 +72,7 @@ async def resolve_principal(request: Request, authorization: str | None) -> Prin
                 await _note_service_key(request)
                 return Principal(None, BOOTSTRAP_WORKSPACE_ID, ALL_SCOPES, "service")
             return None if sign_in is None else await sign_in.authenticate_token(credential)
-        cookie = request.cookies.get(SESSION_COOKIE)
+        cookie = read_cookie(request, SESSION_COOKIE)
         if cookie and sign_in is not None:
             return await sign_in.authenticate_session(cookie)
     except AuthUnavailable:

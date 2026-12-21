@@ -77,6 +77,20 @@ async def test_unsupported_platform_is_rejected_before_any_workflow_starts(
     assert gateway.workflows == {}
 
 
+def assert_contract_version(response: httpx.Response) -> None:
+    """Both names during the rename's transition (PR 2b)."""
+    for name in ("X-Adrie-Contract-Version", "X-Thoth-Contract-Version"):
+        assert response.headers[name] == "1"
+
+
+async def test_another_origin_may_read_the_contract_version_by_both_names(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/healthz", headers={"Origin": "http://localhost:5173"})
+    exposed = response.headers["access-control-expose-headers"]
+    assert exposed == "X-Adrie-Contract-Version, X-Thoth-Contract-Version"
+
+
 @pytest.mark.asyncio
 async def test_create_workflow_returns_accepted_v1_summary(client: httpx.AsyncClient) -> None:
     response = await client.post(
@@ -86,7 +100,7 @@ async def test_create_workflow_returns_accepted_v1_summary(client: httpx.AsyncCl
     )
 
     assert response.status_code == 202
-    assert response.headers["X-Thoth-Contract-Version"] == "1"
+    assert_contract_version(response)
     assert response.json()["status"] == "queued"
 
 
@@ -267,7 +281,7 @@ async def test_idempotency_key_reuse_with_a_different_body_returns_conflict(
     )
 
     assert response.status_code == 409
-    assert response.headers["X-Thoth-Contract-Version"] == "1"
+    assert_contract_version(response)
 
 
 @pytest.mark.asyncio
@@ -782,8 +796,8 @@ async def test_health_and_readiness_endpoints_emit_the_v1_contract_header(
     assert health.json() == {"status": "ok"}
     assert readiness.status_code == 200
     assert readiness.json() == {"status": "ready"}
-    assert health.headers["X-Thoth-Contract-Version"] == "1"
-    assert readiness.headers["X-Thoth-Contract-Version"] == "1"
+    assert_contract_version(health)
+    assert_contract_version(readiness)
 
 
 @pytest.mark.asyncio

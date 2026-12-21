@@ -308,7 +308,8 @@ async def download_render_output(
         headers={
             **DOWNLOAD_HEADERS,
             "Content-Disposition": f'attachment; filename="{download.filename}"',
-            "X-Thoth-Render-Checksum": download.checksum,
+            "X-Adrie-Render-Checksum": download.checksum,
+            "X-Thoth-Render-Checksum": download.checksum,  # until the rename's fallback goes
         },
     )
 

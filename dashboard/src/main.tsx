@@ -4,6 +4,9 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/geist-mono'
 import './index.css'
 import App from './App.tsx'
+import { moveOldStorageKeys } from './lib/storage-names'
+
+moveOldStorageKeys()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

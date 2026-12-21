@@ -550,7 +550,7 @@ test("no preview capability value reaches a document payload", async () => {
           preview_url: "/api/v1/projects/project_001/editor-assets/asset_001/preview",
           expires_at: "2026-09-19T10:05:00Z",
         }),
-        { status: 200, headers: { "Set-Cookie": "thoth_editor_preview=token; HttpOnly" } },
+        { status: 200, headers: { "Set-Cookie": "adrie_editor_preview=token; HttpOnly" } },
       ),
     ),
   });

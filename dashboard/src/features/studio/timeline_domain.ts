@@ -25,7 +25,7 @@ export { speedPercent, visibleLanes, type TimelineLane } from "@thoth/remotion-c
 import type { TimelineLane } from "@thoth/remotion-composition";
 
 /** The drag payload an Assets row carries onto a Timeline lane (spec 2026-11-08 §6). */
-export const ASSET_DRAG_TYPE = "application/x-thoth-asset";
+export const ASSET_DRAG_TYPE = "application/x-adrie-asset";
 
 export type TimelineIssueCode =
   | "main_track_gap"

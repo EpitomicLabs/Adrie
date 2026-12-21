@@ -39,7 +39,7 @@ def build(gateway, **settings):
         account_store=accounts,
     )
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN)
-    client.cookies.set("thoth_session", "ses")
+    client.cookies.set("adrie_session", "ses")
     return client
 
 
