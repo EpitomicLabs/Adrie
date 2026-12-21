@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-21 - Fix the image findings from Trivy and widen the DAST scan
+
+- Trivy reported 33 high findings on the master images; none was critical.
+- Renderer, 22 findings:
+  - TypeScript `~7.0.2` becomes `~7.1.2`. The native `tsc` in 7.0.2 was built with Go 1.26.4 and x/text 0.38; 7.1.2 is built with Go 1.27.5 and x/text 0.44. The renderer keeps TypeScript at runtime because the style gate type-checks modules, and its tests run the real `tsc`.
+  - An override pins `@rspack/core` to 2.3.7 under `@remotion/bundler` 4.0.550, which asks for 2.3.0. That moves the bundled `http-proxy-middleware` from 4.2.0 to 4.2.2.
+- Web, 10 findings: Caddy 2.11.9 is still the newest release, and its official binary was built with Go 1.27.3, `golang.org/x/net` 0.60 and `klauspost/compress` 1.20.1. `Dockerfile.web` now builds the same release from source with Go 1.27.5, x/net 0.64.0 and compress 1.20.2, and copies it over the official binary. The rebuilt binary carries no file capabilities, so the `setcap -r` step is gone. Once Caddy ships a release built with the fixed versions, go back to the official binary.
+- The 3 findings left under the retired scan categories `image-thoth-*` (libc and libdbus, absent from the current image) were dismissed with operator approval. The other open findings moved to the `image-adrie-*` categories by themselves.
+- DAST:
+  - The throwaway environment now has a random account vault key, so the source-account routes are scanned instead of answering 503.
+  - The ZAP reports go to the job log as well as the summary, because the console lists only five URLs per alert.
+  - The DAST run on master `f80f48e6` passed: 0 failures, warnings only. The PR #193 failure came from master images with the renamed Compose files and cleared once master published the new code.
+  - With source accounts scanned, the 5xx answers on the PR dropped from 24 to 3:
+    - `POST /api/v1/projects` answered 503 for a name holding a NUL. The name passed validation, PostgreSQL refused it, and the store reported a database failure. Project names now refuse control characters with 422, as the asset library already strips them. A new Postgres test pins the cause.
+    - Starting or listing style harness runs answers `style_harness_unavailable` (503) because the DAST stack runs no style sandbox. That is the intended answer and stays.
+- Checks:
+  - Both images were built locally and scanned with the CI's Trivy 0.76.2 (HIGH and CRITICAL, fixed only): 0 findings in each.
+  - The rebuilt Caddy served the dashboard and the preview frame (200) with its security headers, answered 404 for a missing asset, logged no errors, and runs with every capability dropped.
+  - Renderer: `tsc --noEmit` passed; 455 tests passed and 6 skipped.
+  - `actionlint` passed on the DAST workflow. The deployment tests passed, among them the renderer override contract, which now also fails when `@remotion/bundler` moves its rspack pin. `make lint` was clean.
+
+**Next steps**
+
+- Operator gates: push and PR, merge, then deploy the new web and renderer images to the local stack and the VPS. Each needs its own approval. The VPS builds web on the host, so its build picks up the new Caddy stage.
+- After the merge: run the image scan and DAST on master.
+- Watch for a Caddy release newer than 2.11.9, then drop the source build.
+
 ## 2026-12-21 - Name the settings ADRIE_
 
 - Rename design PR 2a (plan `docs/superpowers/plans/2026-12-20-adrie-settings-names.md`). Every setting is now `ADRIE_*`, and the local stack's `THOTH_STAGE1_*` settings are `ADRIE_LOCAL_*` (design PR 4b). The headers, cookies, browser storage keys, drag types and composition font follow as PR 2b.

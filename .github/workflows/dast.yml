@@ -69,6 +69,8 @@ jobs:
             echo "ADRIE_AUTH_DEV_USERNAME=zap"
             echo "ADRIE_AUTH_DEV_PASSWORD=$(openssl rand -hex 24)"
             echo "ADRIE_AUTH_DEV_EMAIL=zap@dast.test"
+            # A throwaway Fernet key turns source accounts on, so their routes are scanned, not 503.
+            echo "ADRIE_ACCOUNT_VAULT_KEY=$(openssl rand -base64 32 | tr '+/' '-_')"
           } > local.dast.env
 
       - name: Start the site
@@ -105,7 +107,8 @@ jobs:
           chmod 777 "${RUNNER_TEMP}/zap"
           status=0
           docker run --rm --network host -v "${RUNNER_TEMP}/zap:/zap/wrk:rw" -e ZAP_AUTH_HEADER=Cookie -e ZAP_AUTH_HEADER_VALUE="$(cat "${RUNNER_TEMP}/zap-cookie")" "${ZAP_IMAGE}" zap-baseline.py -t "${SITE}/workflows" -j -I -w baseline.md -r baseline.html || status=$?
-          cat "${RUNNER_TEMP}/zap/baseline.md" >> "${GITHUB_STEP_SUMMARY}"
+          # Into the log as well: the console lists only five URLs per alert.
+          tee -a "${GITHUB_STEP_SUMMARY}" < "${RUNNER_TEMP}/zap/baseline.md"
           exit "${status}"
 
       - name: API scan of every /api/v1 route
@@ -116,7 +119,7 @@ jobs:
           cp control-plane/openapi.json "${RUNNER_TEMP}/zap/openapi.json"
           status=0
           docker run --rm --network host -v "${RUNNER_TEMP}/zap:/zap/wrk:rw" -e ZAP_AUTH_HEADER_VALUE="$(cat "${RUNNER_TEMP}/zap-bearer")" "${ZAP_IMAGE}" zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O "${SITE}" -I -w api.md -r api.html || status=$?
-          cat "${RUNNER_TEMP}/zap/api.md" >> "${GITHUB_STEP_SUMMARY}"
+          tee -a "${GITHUB_STEP_SUMMARY}" < "${RUNNER_TEMP}/zap/api.md"
           exit "${status}"
 
       - name: Dump service logs on failure

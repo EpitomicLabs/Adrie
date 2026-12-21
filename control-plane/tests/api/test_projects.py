@@ -46,6 +46,14 @@ async def test_unknown_project_is_404_and_blank_name_is_422(api) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_name_with_a_control_character_is_422(api) -> None:
+    # PostgreSQL cannot store a NUL; reaching it made the store answer 503 (DAST, 2026-12-21).
+    for name in ("a\x00b", "line\nbreak", "tab\tname"):
+        answer = await api.post("/api/v1/projects", json={"name": name}, headers=AUTH)
+        assert answer.status_code == 422, name
+
+
+@pytest.mark.asyncio
 async def test_projects_need_the_bearer(api) -> None:
     assert (await api.get("/api/v1/projects")).status_code == 403
 
