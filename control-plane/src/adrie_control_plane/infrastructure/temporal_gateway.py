@@ -47,7 +47,7 @@ from adrie_control_plane.workflows.source_investigation import SourceInvestigati
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
-TASK_QUEUE = "thoth-control-plane"
+TASK_QUEUE = "adrie-control-plane"
 
 
 class TemporalWorkflowGateway:

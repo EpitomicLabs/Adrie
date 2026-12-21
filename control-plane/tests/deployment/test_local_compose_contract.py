@@ -118,7 +118,7 @@ def test_local_stage1_creator_studio_uses_a_separate_editor_database() -> None:
     assert "editor-postgresql:5432/thoth_editor" in api
     assert "editor-postgresql:" in api
     assert (
-        "COPY --chown=thoth:thoth control-plane/migrations/ /opt/thoth/python/migrations/"
+        "COPY --chown=adrie:adrie control-plane/migrations/ /opt/adrie/control-plane/migrations/"
         in dockerfile
     )
     workflow = _repo_text(".github/workflows/container-image.yml")
@@ -453,7 +453,7 @@ def test_renderer_receives_its_supported_settings_and_nothing_else() -> None:
         "${ADRIE_RENDERER_INTERNAL_CREDENTIAL:-"
         "${THOTH_RENDERER_INTERNAL_CREDENTIAL:?set ADRIE_RENDERER_INTERNAL_CREDENTIAL}}" in renderer
     )
-    assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/thoth-renderer" in renderer
+    assert "ADRIE_CONTROL_PLANE_ARTIFACT_ROOT: /tmp/adrie-renderer" in renderer
     assert _environment_names(renderer) == RENDERER_ENVIRONMENT
 
 
@@ -672,3 +672,16 @@ def test_make_and_deploy_pick_env_local_then_the_old_name() -> None:
     assert 'echo "using $env_file" >&2' in script
     # The deploy runs the preflight inside the image it deploys; older images know only this name.
     assert "adrie-control operations stage1-local-preflight" in script
+
+
+def test_compose_and_scripts_call_the_image_by_program_name() -> None:
+    """One set of files runs the images from before and after the path rename (PR 3): a rollback
+    needs only the old pins, and DAST on a pull request runs the master images."""
+    for name in (
+        "compose.local.yml",
+        "compose.local.renderer.yml",
+        "scripts/ops/deploy-local.sh",
+        "docker/test-browser-offline.sh",
+        "docker/test-renderer-offline.sh",
+    ):
+        assert ".venv/bin/" not in _repo_text(name), name

@@ -123,7 +123,7 @@ async (targets) => {
     idle = threads().length > before ? 0 : idle + 1;
   }
   const head = (thread) => thread.querySelector("ytd-comment-view-model, #comment") || thread;
-  const free = (thread) => !head(thread).hasAttribute("data-thoth-comment");
+  const free = (thread) => !head(thread).hasAttribute("data-adrie-comment");
   // `@ann` must not match inside `@anna` (handles also allow `.` and `-`).
   const mentions = (text, handle) => {
     for (let at = text.indexOf(handle); at !== -1; at = text.indexOf(handle, at + 1)) {
@@ -142,7 +142,7 @@ async (targets) => {
       return free(thread) && mentions(text.toLowerCase(), handle) && text.includes(target.prefix);
     });
     if (!row) continue;
-    head(row).setAttribute("data-thoth-comment", id);
+    head(row).setAttribute("data-adrie-comment", id);
     tagged.push(id);
   }
   return tagged;

@@ -64,7 +64,7 @@ class MediaScratch:
     async def __aenter__(self) -> MediaScratch:
         if self._parent is not None:
             await asyncio.to_thread(self._parent.mkdir, parents=True, exist_ok=True)
-        made = await asyncio.to_thread(tempfile.mkdtemp, prefix="thoth-media-", dir=self._parent)
+        made = await asyncio.to_thread(tempfile.mkdtemp, prefix="adrie-media-", dir=self._parent)
         self.root = Path(made)
         return self
 

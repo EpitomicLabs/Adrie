@@ -355,12 +355,9 @@ def test_the_media_store_check_returns_the_checked_store(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
-async def test_run_worker_serves_the_prompt_proposal_queue(monkeypatch) -> None:
-    """Prompt Lab proposals and Story Assist wait on this queue; without it they time out."""
+async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monkeypatch) -> None:
+    """Work waits on these queues; without a poller it times out, or never starts."""
     from contextlib import asynccontextmanager
-
-    from adrie_control_plane.activities.prompt_proposal import PROMPT_PROPOSAL_TASK_QUEUE
-    from adrie_control_plane.domain.style_harness import STYLE_HARNESS_TASK_QUEUE
 
     queues: list[str] = []
 
@@ -375,7 +372,8 @@ async def test_run_worker_serves_the_prompt_proposal_queue(monkeypatch) -> None:
             return None
 
     @asynccontextmanager
-    async def source_worker(*args: object, **kwargs: object):
+    async def source_worker(*args: object, task_queue: str, **kwargs: object):
+        queues.append(task_queue)
         yield None
 
     async def connect(*args: object, **kwargs: object) -> object:
@@ -408,7 +406,14 @@ async def test_run_worker_serves_the_prompt_proposal_queue(monkeypatch) -> None:
             timeout=0.5,
         )
     # No legacy Scout adapter queue: Scout is retired (operator, 2026-10-30).
-    assert queues == [PROMPT_PROPOSAL_TASK_QUEUE, STYLE_HARNESS_TASK_QUEUE]
+    assert sorted(queues) == [
+        "adrie-control-plane",
+        "adrie-prompt-proposals",
+        "adrie-style-harness",
+        "thoth-control-plane",
+        "thoth-prompt-proposals",
+        "thoth-style-harness",
+    ]
 
 
 def test_the_narration_registers_its_workflows_and_splits_its_activities_by_queue() -> None:

@@ -309,7 +309,7 @@ def test_the_harness_has_its_own_worker_and_queue(monkeypatch) -> None:
         client=None, settings=Settings(ADRIE_CONTROL_PLANE_API_KEY="k")
     )
 
-    assert STYLE_HARNESS_TASK_QUEUE == "thoth-style-harness"
+    assert STYLE_HARNESS_TASK_QUEUE == "adrie-style-harness"
     assert built["task_queue"] == STYLE_HARNESS_TASK_QUEUE
     assert built["workflows"] == [StyleHarnessWorkflow]
     assert built["max_concurrent_activities"] == 2

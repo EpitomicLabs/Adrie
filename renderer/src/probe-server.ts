@@ -154,7 +154,7 @@ export function createProbeHandler(deps: ProbeDeps): (request: Request) => Promi
     );
 
     const controller = new AbortController();
-    const dir = await mkdtemp(join(tmpdir(), "thoth-probe-"));
+    const dir = await mkdtemp(join(tmpdir(), "adrie-probe-"));
     const rendering = renderFixture(dir, modules, sha256, controller.signal);
     const stopped = rendering.then(
       () => undefined,

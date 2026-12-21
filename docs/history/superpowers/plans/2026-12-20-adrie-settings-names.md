@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12 with pydantic-settings 2.16.3 (`EnvSettingsSource`), TypeScript renderer on Node, Docker Compose interpolation, bash.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, sections "PR 2" (settings part only) and "PR 4" (the `THOTH_STAGE1_*` settings, called 4b).
+**Spec:** `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, sections "PR 2" (settings part only) and "PR 4" (the `THOTH_STAGE1_*` settings, called 4b).
 
 **Split from the spec:** this plan covers the settings and the `THOTH_STAGE1_*` → `ADRIE_LOCAL_*` names. The HTTP headers, cookies, browser storage keys, drag types and the composition font follow as PR 2b with their own plan. They carry the sign-out risk and touch none of these files.
 

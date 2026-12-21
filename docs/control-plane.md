@@ -12,7 +12,7 @@ Run each process from its indicated directory in a separate terminal.
 | --- | --- | --- | --- |
 | Temporal development server | gRPC `127.0.0.1:7233`, UI `127.0.0.1:8233` | `temporal server start-dev --ip 127.0.0.1 --port 7233 --ui-port 8233` | `Ctrl+C` in its terminal |
 | FastAPI | `127.0.0.1:8000` | From `control-plane/`: `uv run uvicorn adrie_control_plane.api:create_app --factory --host 127.0.0.1 --port 8000` | `Ctrl+C`; Uvicorn drains in-flight HTTP requests |
-| Temporal Python worker | `thoth-control-plane` task queue | From `control-plane/`: `uv run python -m adrie_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
+| Temporal Python worker | `adrie-control-plane` task queue | From `control-plane/`: `uv run python -m adrie_control_plane.worker` | `Ctrl+C`; the worker asks Temporal to reschedule unfinished work |
 | React dashboard | `127.0.0.1:5173` | From `dashboard/`: `bun run dev --host 127.0.0.1` | `Ctrl+C` |
 
 Use Temporal's development server only for local work.
@@ -87,9 +87,9 @@ docker pull $Image
 docker image inspect $Image --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}'
 ```
 
-The image defaults to `/opt/thoth/python/.venv/bin/python -m adrie_control_plane.worker`. Run the
+The image defaults to `/opt/adrie/control-plane/.venv/bin/python -m adrie_control_plane.worker`. Run the
 FastAPI process from the exact same digest by overriding the command with
-`/opt/thoth/python/.venv/bin/uvicorn adrie_control_plane.api.app:create_app --factory --host
+`/opt/adrie/control-plane/.venv/bin/uvicorn adrie_control_plane.api.app:create_app --factory --host
 0.0.0.0 --port 8000`.
 
 Scout and its CDP sidecar are retired (operator, 2026-10-30), so the API and the worker are the

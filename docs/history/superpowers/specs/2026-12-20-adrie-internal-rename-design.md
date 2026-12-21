@@ -1,6 +1,6 @@
 # Adrie internal rename: design
 
-Status: draft for operator review, 2026-12-20.
+Status: complete on 2026-12-21 with PR 3; only the removal of the fallbacks is left (section "Removing the fallback").
 
 ## Intent
 
@@ -96,7 +96,7 @@ full test suite, `make lint`, the dashboard checks and the offline browser suite
 ### PR 2: settings, headers, cookies and browser names
 
 Split on 2026-12-20: **2a** (settings, with 4b) lands first, with its own plan
-`docs/superpowers/plans/2026-12-20-adrie-settings-names.md`; **2b** (headers, cookies, browser storage,
+`docs/history/superpowers/plans/2026-12-20-adrie-settings-names.md`; **2b** (headers, cookies, browser storage,
 drag types and the font) follows with its own plan.
 
 - Settings: each `THOTH_X` field becomes `ADRIE_X` and accepts `THOTH_X` as a second name. When both
@@ -123,16 +123,20 @@ drag types and the font) follows with its own plan.
 
 - Task queues become `adrie-control-plane`, `adrie-prompt-proposals` and `adrie-style-harness`. For
   the transition the worker polls both the old and the new names; clients start new work on the new
-  names. New workflow IDs use `adrie-` prefixes.
+  names. Workflow IDs stay as they are: none carries `thoth`, and the `wf_` ID is also the
+  idempotency check, so a new prefix would let a retry across the deploy start a run twice.
 - Container code paths move from `/opt/thoth` to `/opt/adrie` and the user from `thoth` to `adrie`
-  with the same UID and GID (10001), so file ownership on mounted volumes is unchanged. Data paths
-  follow the "Kept names" rule.
+  with the same UID and GID (10001), so file ownership on mounted volumes is unchanged. The control
+  plane's code is in `/opt/adrie/control-plane`. Compose and the scripts call `uvicorn`, `python` and
+  `adrie-control` by name, so the same files run the images from before and after the move.
+- Data paths stay under `/var/lib/thoth/`. No stored row names them, so they could move, but that
+  would only change a name and would tie the images and the Compose files together again.
 - Check: the stack smoke, and on stage1 a worker that shows pollers on both the old and new queues.
 
 ### PR 4: the local stack is no longer "stage1"
 
 Split by the operator on 2026-12-20: **4a** (files, Compose and env file names, the preflight
-command, docs) lands first, with its own plan `docs/superpowers/plans/2026-12-20-local-stack-names.md`;
+command, docs) lands first, with its own plan `docs/history/superpowers/plans/2026-12-20-local-stack-names.md`;
 **4b** (the `THOTH_STAGE1_*` settings) lands with PR 2, which brings the settings fallback. The
 deploy script keeps the hidden `stage1-local-preflight` name, because it runs the preflight inside
 the image it deploys.

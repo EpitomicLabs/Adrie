@@ -374,7 +374,7 @@ function applyRewrites(js: string, rewrites: Rewrite[]): string {
  */
 export async function typecheckModule(slot: SlotName, source: string): Promise<GateError[]> {
   if (!existsSync(TSC)) return [{ rule: "type_error", line: 0, message: "the type checker is not installed" }];
-  const dir = await mkdtemp(join(tmpdir(), "thoth-style-gate-"));
+  const dir = await mkdtemp(join(tmpdir(), "adrie-style-gate-"));
   try {
     const renderer = (path: string) => join(RENDERER_DIR, "node_modules", path);
     const tsconfig = {

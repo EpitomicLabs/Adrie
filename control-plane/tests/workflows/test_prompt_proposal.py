@@ -14,7 +14,7 @@ from adrie_control_plane.workflows.prompt_proposal import (
 
 
 def test_task_queue_is_dedicated() -> None:
-    assert PROMPT_PROPOSAL_TASK_QUEUE == "thoth-prompt-proposals"
+    assert PROMPT_PROPOSAL_TASK_QUEUE == "adrie-prompt-proposals"
 
 
 def test_workflow_input_and_result_carry_only_safe_fields() -> None:
@@ -80,7 +80,7 @@ def test_a_provider_without_its_worker_secret_warns_and_keeps_the_worker(
     with caplog.at_level(logging.WARNING, logger="adrie_control_plane.worker"):
         worker.build_prompt_proposal_worker(client=None, settings=settings)
 
-    assert built["task_queue"] == "thoth-prompt-proposals"
+    assert built["task_queue"] == "adrie-prompt-proposals"
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert "novita" not in warnings[0]  # never name the provider or its credential

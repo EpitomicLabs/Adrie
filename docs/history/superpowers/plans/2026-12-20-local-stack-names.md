@@ -8,7 +8,7 @@
 
 **Tech Stack:** Docker Compose, GNU Make, Bash, Typer, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 4". The operator split PR 4 on 2026-12-20: 4a (this plan: files, commands, docs) now; 4b (`THOTH_STAGE1_*` to `ADRIE_LOCAL_*`) with PR 2, which brings the settings fallback.
+**Spec:** `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md`, section "PR 4". The operator split PR 4 on 2026-12-20: 4a (this plan: files, commands, docs) now; 4b (`THOTH_STAGE1_*` to `ADRIE_LOCAL_*`) with PR 2, which brings the settings fallback.
 
 ## Global Constraints
 
@@ -108,7 +108,7 @@ Expected: PASS.
 ### Task 4: Docs and records
 
 **Files:**
-- Modify: `docs/RUNNING.md`, `docs/control-plane.md`, `docs/operations/local-docker.md`, `README.md`, `BLUEPRINT.md`, `dashboard/README.md` (where they say Stage 1 for the local stack), `docs/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (PR 4 split into 4a and 4b), `CHANGELOG.md`.
+- Modify: `docs/RUNNING.md`, `docs/control-plane.md`, `docs/operations/local-docker.md`, `README.md`, `BLUEPRINT.md`, `dashboard/README.md` (where they say Stage 1 for the local stack), `docs/history/superpowers/specs/2026-12-20-adrie-internal-rename-design.md` (PR 4 split into 4a and 4b), `CHANGELOG.md`.
 - Not modified: `AGENTS.md`, which holds the operator's uncommitted edits; its "Stage 1 Docker stack" line is listed as a follow-up.
 
 - [ ] **Step 1:** Replace "Stage 1 local stack" and similar with "local stack" (and "VPS" where the server is meant) in the files above. Leave historical sentences that date an event.

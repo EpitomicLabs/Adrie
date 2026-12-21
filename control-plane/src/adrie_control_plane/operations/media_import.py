@@ -73,7 +73,7 @@ def _candidates(root: Path, *, archive: bool = False) -> Iterator[tuple[Path, st
 
 def _matches(store: MediaStore, location: str, size: int, digest: str) -> bool:
     """True when a fetched copy of the object has this size and sha256."""
-    with tempfile.TemporaryDirectory(prefix="thoth-media-verify-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="adrie-media-verify-") as scratch:
         copy = Path(scratch) / "object"
         store.fetch(location, copy)
         return copy.stat().st_size == size and sha256_file(copy) == digest

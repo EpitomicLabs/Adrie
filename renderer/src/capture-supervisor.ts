@@ -75,7 +75,7 @@ export function superviseCapture(options: {
   graceMs?: number;
 }): SupervisedCapture {
   const grace = options.graceMs ?? TERMINATION_GRACE_MS;
-  const workDir = mkdtempSync(join(tmpdir(), "thoth-release-capture-"));
+  const workDir = mkdtempSync(join(tmpdir(), "adrie-release-capture-"));
   const request = join(workDir, "request.json");
   const answer = join(workDir, "frames.json");
   const asked: readonly CapturedFrame[] = options.capsule.frames.map((frame) => ({

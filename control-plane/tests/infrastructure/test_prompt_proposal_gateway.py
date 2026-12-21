@@ -57,7 +57,7 @@ async def test_gateway_starts_id_only_workflow_without_retrying_start() -> None:
 
     assert client.calls == 1
     assert client.input == PromptProposalWorkflowInput(proposal_id="proposal_1")
-    assert client.task_queue == "thoth-prompt-proposals"
+    assert client.task_queue == "adrie-prompt-proposals"
     assert client.workflow_id == "prompt-proposal/proposal_1"
 
 

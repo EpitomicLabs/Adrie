@@ -97,7 +97,7 @@ POST_CARD_SELECTOR = 'article:has(a[href$="/status/{post_id}"])'
 # The 2026 X DOM has no test ids and moves its blocks around, so the profile header is found by
 # shape (spec 2026-10-23 G5): the tallest full-width block above the first post that names the
 # owner. The script tags it; the crop then uses the tag.
-PROFILE_CARD_SELECTOR = '[data-thoth-profile-card="1"]'
+PROFILE_CARD_SELECTOR = '[data-adrie-profile-card="1"]'
 # A signed-out page lays fixed and sticky bars over its posts: the "Continue to X" bar at the
 # bottom (an <aside class="fixed bottom-0">) and the column's sticky header. An element
 # screenshot paints whatever covers the element, so one comment card came out as a picture of
@@ -112,8 +112,8 @@ HIDE_OVERLAYS_JS = """() => {
   }
 }"""
 TAG_PROFILE_JS = """(owner) => {
-  document.querySelectorAll('[data-thoth-profile-card]')
-    .forEach((el) => el.removeAttribute('data-thoth-profile-card'));
+  document.querySelectorAll('[data-adrie-profile-card]')
+    .forEach((el) => el.removeAttribute('data-adrie-profile-card'));
   const main = document.querySelector('main');
   if (!main) return false;
   const first = main.querySelector('article');
@@ -134,14 +134,14 @@ TAG_PROFILE_JS = """(owner) => {
     }
   }
   if (!best) return false;
-  best.setAttribute('data-thoth-profile-card', '1');
+  best.setAttribute('data-adrie-profile-card', '1');
   return true;
 }"""
 # The profile page card (spec 5c-2): X lists posts, not a grid, so the header and the first
 # post. Checked against the page recorded on 2026-10-22, whose 2026 DOM has no test ids.
 PROFILE_PAGE_ITEMS = "main article"
 # A tag no page uses: an unreadable URL crops nothing.
-NO_MATCH = "thoth-no-card"
+NO_MATCH = "adrie-no-card"
 # Spec 2026-10-24 D3: a signed-out post page shows only a few top replies, then a "See all the
 # replies" gate. X's own embed widget renders any reply, dark and without its parent; it is a
 # real X render, so it may stand in for a page card. Its host is not x.com, so the 30 s page
@@ -210,17 +210,17 @@ TAG_REPLIES_JS = """
   };
   for (const target of targets) {
     // A row linking to the reply's own status is exact; text matching is the fallback.
-    const linked = rows.find((article) => !article.hasAttribute("data-thoth-comment")
+    const linked = rows.find((article) => !article.hasAttribute("data-adrie-comment")
       && article.querySelector('a[href$="/status/' + target.comment_id + '"]'));
     const handle = "@" + target.author.toLowerCase();
     const row = linked || rows.find((article) => {
       const text = own(article);
-      return !article.hasAttribute("data-thoth-comment")
+      return !article.hasAttribute("data-adrie-comment")
         && mentions(text.toLowerCase(), handle)
         && text.includes(target.prefix);
     });
     if (!row) continue;
-    row.setAttribute("data-thoth-comment", target.comment_id);
+    row.setAttribute("data-adrie-comment", target.comment_id);
     tagged.push(target.comment_id);
   }
   return tagged;

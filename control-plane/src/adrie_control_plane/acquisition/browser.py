@@ -95,7 +95,7 @@ COMMENT_CARDS_JS = """() => [...document.querySelectorAll('[data-e2e="comment-le
       w = w.parentElement;
       if (w.querySelectorAll('[data-e2e="comment-level-1"]').length > 1) return null;
       if (w.querySelector('[data-e2e="comment-username-1"]') && w.querySelector('img')) {
-        w.setAttribute('data-thoth-card', String(i));
+        w.setAttribute('data-adrie-card', String(i));
         return [i, t.innerText];
       }
     }
@@ -118,7 +118,7 @@ PROFILE_CARD_JS = """() => {
   [...col.children].forEach(c => {
     if (c.getBoundingClientRect().top >= keepBottom) c.style.visibility = 'hidden';
   });
-  window.__thothCard = {title, col, keepBottom};
+  window.__adrieCard = {title, col, keepBottom};
   rects.push(av.getBoundingClientRect());
   const x1 = Math.min(...rects.map(r => r.left)), y1 = Math.min(...rects.map(r => r.top));
   const x2 = Math.max(...rects.map(r => r.right)), y2 = Math.max(...rects.map(r => r.bottom));
@@ -131,7 +131,7 @@ PROFILE_CARD_JS = """() => {
 # the screenshot so only a final, fully rendered header is kept.
 PROFILE_CARD_CHECK_JS = r"""() => {
   const q = k => document.querySelector(`[data-e2e="${k}"]`);
-  const s = window.__thothCard;
+  const s = window.__adrieCard;
   if (document.querySelector('[class*="ButtonPlaceholder"], [class*="TabsPlaceholder"]')) {
     return false;
   }
@@ -452,7 +452,7 @@ async def _crop_comment_cards(page: Any, cards: list[tuple[str, bytes]]) -> None
     tagged = [(tag, text) for tag, text in tagged if not _sticker_only(text)]
     for tag, text in tagged[:MAX_COMMENT_CARDS]:
         with contextlib.suppress(Exception):
-            card = page.locator(f'[data-thoth-card="{tag}"]')
+            card = page.locator(f'[data-adrie-card="{tag}"]')
             await card.scroll_into_view_if_needed(timeout=5_000)
             cards.append((str(text), await card.screenshot(timeout=10_000)))
 

@@ -55,7 +55,7 @@ class UsageSink(Protocol):
     def workspace_of_project(self, project_id: str) -> str | None: ...
 
 
-_scope: ContextVar[MeterScope | None] = ContextVar("thoth_meter_scope", default=None)
+_scope: ContextVar[MeterScope | None] = ContextVar("adrie_meter_scope", default=None)
 # ponytail: one process-wide sink; the API and the worker each install the editor database's.
 _sink: UsageSink | None = None
 

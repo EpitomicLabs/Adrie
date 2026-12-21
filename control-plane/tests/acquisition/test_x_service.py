@@ -129,7 +129,7 @@ async def test_cards_use_the_x_layout_with_no_dialog() -> None:
         (card_browser.COVERED_JS, f'[{COMMENT_ROW_ATTRIBUTE}="{C1}"]'),
     ]
     # The header is tagged by shape for this owner first, then cropped by the tag (G5).
-    assert PROFILE_CARD_SELECTOR == '[data-thoth-profile-card="1"]'
+    assert PROFILE_CARD_SELECTOR == '[data-adrie-profile-card="1"]'
     assert profile_page.shots == [PROFILE_CARD_SELECTOR]
     assert profile_page.evaluated == [
         (HIDE_OVERLAYS_JS, None),

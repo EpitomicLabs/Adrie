@@ -183,6 +183,6 @@ class YtDlpClipDownloader:
 @contextmanager
 def _scratch(target: Path) -> Iterator[Path]:
     with tempfile.TemporaryDirectory(
-        prefix="thoth-footage-", dir=target.parent, ignore_cleanup_errors=True
+        prefix="adrie-footage-", dir=target.parent, ignore_cleanup_errors=True
     ) as scratch:
         yield Path(scratch)

@@ -608,7 +608,7 @@ async def test_a_retry_redoes_pending_and_keeps_admitted(
     (tmp_path / first[0].media_location).unlink()
     stale = tmp_path / "reports" / "wf_a" / "footage" / "stale.mp4.part"
     stale.write_bytes(b"x")
-    scratch = tmp_path / "reports" / "wf_a" / "footage" / "thoth-footage-abc123"
+    scratch = tmp_path / "reports" / "wf_a" / "footage" / "adrie-footage-abc123"
     scratch.mkdir()
     (scratch / "clip.mp4.part").write_bytes(b"x")
 

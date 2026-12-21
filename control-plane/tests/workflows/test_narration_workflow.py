@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
 from temporalio import activity
+from temporalio.client import WorkflowHistory
 from temporalio.contrib.pydantic import pydantic_data_converter
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Worker
+from temporalio.worker import Replayer, Worker
 
+from adrie_control_plane.config import Settings
 from adrie_control_plane.domain.narration import (
     NarrationDecision,
     NarrationMark,
@@ -21,6 +24,8 @@ from adrie_control_plane.domain.narration import (
     NarrationStepResult,
     NarrationWriteInput,
 )
+from adrie_control_plane.infrastructure.temporal_gateway import TASK_QUEUE
+from adrie_control_plane.worker import build_source_investigation_worker, old_queue_name
 from adrie_control_plane.workflows.narration import NarrationRevoiceWorkflow, NarrationWorkflow
 from adrie_control_plane.workflows.prompt_proposal import PROMPT_PROPOSAL_TASK_QUEUE
 
@@ -206,3 +211,47 @@ async def test_a_re_voice_voices_one_beat_then_writes_the_draft(env: WorkflowEnv
         )
     assert result == "completed"
     assert calls.names == ["revoice:main", "write:keep_sfx"]
+
+
+@pytest.mark.asyncio
+async def test_a_run_from_before_the_queue_rename_finishes_and_replays(
+    env: WorkflowEnvironment,
+) -> None:
+    """Such a run lives on the old queue, and its history names the old queues. The worker must
+    still serve it, and the new code must not call that history non-deterministic."""
+    calls = Calls()
+    transcribe, voice, write, revoice, mark, script = calls.activities()
+    narration = SimpleNamespace(
+        transcribe=transcribe,
+        voice=voice,
+        write_draft=write,
+        revoice=revoice,
+        mark=mark,
+        write_script=script,
+    )
+    old_queue = old_queue_name(TASK_QUEUE)
+    async with (
+        build_source_investigation_worker(
+            env.client,
+            Settings(ADRIE_CONTROL_PLANE_API_KEY="k"),
+            reports=object(),  # type: ignore[arg-type]
+            media=object(),  # type: ignore[arg-type]
+            narration=narration,
+            task_queue=old_queue,
+        ),
+        Worker(env.client, task_queue=PROMPT_PROPOSAL_TASK_QUEUE, activities=[script]),
+    ):
+        handle = await env.client.start_workflow(
+            NarrationWorkflow.run, STEP, id="narration/edoc_1/9", task_queue=old_queue
+        )
+        await wait_scripted(calls)
+        await handle.signal(NarrationWorkflow.decide, NarrationDecision(decision="approve"))
+        assert await handle.result() == "completed"
+        history = (await handle.fetch_history()).to_json()
+
+    assert '"thoth-control-plane"' in history
+    assert '"adrie-prompt-proposals"' in history
+    recorded = history.replace("adrie-prompt-proposals", "thoth-prompt-proposals")
+    await Replayer(
+        workflows=[NarrationWorkflow], data_converter=pydantic_data_converter
+    ).replay_workflow(WorkflowHistory.from_json(handle.id, recorded))

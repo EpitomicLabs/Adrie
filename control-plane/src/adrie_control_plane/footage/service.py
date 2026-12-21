@@ -156,7 +156,7 @@ MEDIA_FAILURES = frozenset(
 )
 HEADLINE_PREFIX = "headline: "
 DEFAULT_VISUAL = "the scene the post is about"
-SCRATCH_GLOB = "thoth-footage-*"  # the clip downloader's scratch directories
+SCRATCH_GLOB = "adrie-footage-*"  # the clip downloader's scratch directories
 # Spec 5c-2: profile listings exist for these; photo posts come from all but YouTube. TikTok is
 # back (operator, 2026-10-22): its listing page now solves the drag captchas TikTok raises over
 # the grid (`acquisition/captcha.py`), so a main lists its creator like the other platforms.

@@ -25,7 +25,7 @@ type ReleasePreviewProps = {
 };
 
 /** Where the page publishes its own readiness, and the only thing it publishes. */
-const STATE = "__thothPreviewState";
+const STATE = "__adriePreviewState";
 const READY_TIMEOUT_MS = 60_000;
 const POLL_MS = 25;
 

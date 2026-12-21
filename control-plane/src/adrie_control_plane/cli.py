@@ -791,7 +791,7 @@ def assets_import(
     workspace: Annotated[str, typer.Option("--workspace")],
     directory: Annotated[Path, typer.Option("--dir")],
     catalog: Annotated[Path, typer.Option("--catalog")] = Path(
-        "/opt/thoth/assets/asset_catalog.json"
+        "/opt/adrie/assets/asset_catalog.json"
     ),
 ) -> None:
     """Load every media file of one directory into a workspace's asset library (idempotent)."""

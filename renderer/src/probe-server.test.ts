@@ -100,7 +100,7 @@ function fileOf(assetId: string): string {
 
 describe("the probe image", () => {
   test("the service loads no package source at run time, where no node_modules sits beside it", async () => {
-    // In the image the packages live in /opt/thoth/packages, beside no node_modules, so a
+    // In the image the packages live in /opt/adrie/packages, beside no node_modules, so a
     // package file that imports `remotion` cannot be loaded by the service itself.
     const transpiler = new Bun.Transpiler({ loader: "tsx" });
     const seen = new Set<string>();
@@ -342,7 +342,7 @@ describe("the probe surface", () => {
       credential: CREDENTIAL,
       engine,
       check: async () => {
-        throw new Error("EMFILE: too many open files, open '/opt/thoth/renderer/src/style-gate.ts'");
+        throw new Error("EMFILE: too many open files, open '/opt/adrie/renderer/src/style-gate.ts'");
       },
       log: (code, error) => logged.push(`${code} ${String(error)}`),
     });

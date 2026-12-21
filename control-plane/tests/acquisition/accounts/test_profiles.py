@@ -215,8 +215,8 @@ def test_a_reset_during_an_open_lease_never_seals_the_old_device(tmp_path: Path)
 def test_profiles_left_by_a_killed_worker_are_swept(tmp_path: Path) -> None:
     from adrie_control_plane.acquisition.accounts.profiles import sweep_unsealed
 
-    (tmp_path / "thoth-profile-abc" / "Default").mkdir(parents=True)
-    (tmp_path / "thoth-profile-abc" / "Default" / "Cookies").write_bytes(b"decrypted")
+    (tmp_path / "adrie-profile-abc" / "Default").mkdir(parents=True)
+    (tmp_path / "adrie-profile-abc" / "Default" / "Cookies").write_bytes(b"decrypted")
     (tmp_path / "other").mkdir()
 
     sweep_unsealed(tmp_path)

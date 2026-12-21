@@ -131,7 +131,7 @@ export async function captureReleaseFrames(options: {
 }): Promise<readonly CapturedFrame[]> {
   const { capsule, run, deps = remotionCaptureDeps() } = options;
   const signal = options.signal ?? new AbortController().signal;
-  const publicDir = await mkdtemp(join(tmpdir(), "thoth-release-public-"));
+  const publicDir = await mkdtemp(join(tmpdir(), "adrie-release-public-"));
   const opened: CaptureSurface[] = [];
 
   try {
@@ -311,7 +311,7 @@ async function openRender(request: SurfaceRequest, signal: AbortSignal): Promise
   const { renderStill, selectComposition } = await import("@remotion/renderer");
 
   return assembleSurface(async (keep) => {
-    const outDir = await mkdtemp(join(tmpdir(), "thoth-release-render-"));
+    const outDir = await mkdtemp(join(tmpdir(), "adrie-release-render-"));
     keep(() => rm(outDir, { recursive: true, force: true }));
 
     const serveUrl = await bundle({
@@ -352,7 +352,7 @@ async function openPreview(request: SurfaceRequest, signal: AbortSignal): Promis
   const { openBrowser } = await import("@remotion/renderer");
 
   return assembleSurface(async (keep) => {
-    const outDir = await mkdtemp(join(tmpdir(), "thoth-release-preview-"));
+    const outDir = await mkdtemp(join(tmpdir(), "adrie-release-preview-"));
     keep(() => rm(outDir, { recursive: true, force: true }));
 
     await buildPreviewPage(outDir);
@@ -439,7 +439,7 @@ async function waitForPreview(
   for (;;) {
     signal.throwIfAborted();
     const state = await page.evaluate(() => {
-      return (window as unknown as Record<string, string | undefined>).__thothPreviewState;
+      return (window as unknown as Record<string, string | undefined>).__adriePreviewState;
     });
     if (state === "ready") return;
     if (typeof state === "string") {

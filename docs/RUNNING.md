@@ -60,7 +60,7 @@ Temporal server on ports already held by Docker.
 
 1. Start the Temporal development server on `7233`.
 2. Start FastAPI and the Python worker in separate terminals inside `control-plane/`.
-3. Start [Vite](#dashboard-with-hot-reload). The worker polls `thoth-control-plane`.
+3. Start [Vite](#dashboard-with-hot-reload). The worker polls `adrie-control-plane`.
 4. Stop Vite, FastAPI, the worker, and then Temporal with `Ctrl+C` in each terminal.
 
 ### The `adrie-control` client
