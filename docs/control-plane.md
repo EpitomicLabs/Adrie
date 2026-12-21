@@ -424,10 +424,13 @@ Every variable is optional, and an empty value means not configured:
 
 | Cookie | Path | Holds |
 | --- | --- | --- |
-| `thoth_session` | `/` | The session token: HttpOnly, SameSite=Lax, Secure on HTTPS |
-| `thoth_device` | `/auth` | The trusted-browser token, for 30 days |
-| `thoth_challenge` | `/auth` | The pending email code, for 10 minutes |
-| `thoth_oauth` | `/auth` | Authlib's signed state and PKCE verifier, for 10 minutes |
+| `adrie_session` | `/` | The session token: HttpOnly, SameSite=Lax, Secure on HTTPS |
+| `adrie_device` | `/auth` | The trusted-browser token, for 30 days |
+| `adrie_challenge` | `/auth` | The pending email code, for 10 minutes |
+| `adrie_oauth` | `/auth` | Authlib's signed state and PKCE verifier, for 10 minutes |
+
+The API still reads the `thoth_` session, device and challenge cookies, and `GET /auth/me` sets the new
+names for a browser that holds only the old ones. Both stop when the rename's fallback is removed.
 
 The server stores only hashes of the tokens and an HMAC of each code.
 

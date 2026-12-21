@@ -131,13 +131,13 @@ async def test_a_refused_identity_returns_to_login_with_its_code(api, provider) 
     provider.identity_or_error = "not_allowed"
     response = await callback(api)
     assert response.headers["location"] == "/login?error=not_allowed"
-    assert "thoth_session" not in response.cookies
+    assert "adrie_session" not in response.cookies
 
 
 async def test_the_first_sign_in_asks_for_the_emailed_code(api, mailer) -> None:
     response = await callback(api)
     assert response.headers["location"] == "/login/verify?next=/studio"
-    assert "thoth_challenge" in response.cookies and len(mailer.bodies) == 1
+    assert "adrie_challenge" in response.cookies and len(mailer.bodies) == 1
     assert (await api.get("/auth/me")).status_code == 401
 
 
@@ -147,7 +147,7 @@ async def test_the_code_signs_in_and_the_browser_is_then_trusted(api, mailer) ->
     assert (me["email"], me["display_name"]) == ("alice@acme.test", "Alice")
     # A sign-in gets its own workspace; only the bootstrap CLI claims ws_bootstrap (audit A2).
     assert me["workspace_id"] != BOOTSTRAP_WORKSPACE_ID
-    api.cookies.delete("thoth_session")
+    api.cookies.delete("adrie_session")
     again = await callback(api)
     assert again.headers["location"] == "/studio" and len(mailer.bodies) == 1
 
@@ -161,7 +161,7 @@ async def test_a_wrong_code_a_cross_site_verify_and_a_missing_challenge_are_refu
     assert (bad.status_code, bad.json()) == (400, {"detail": "wrong_code"})
     cross = await api.post("/auth/verify", json={"code": mailer.code})
     assert (cross.status_code, cross.json()) == (403, {"detail": "cross_site_request"})
-    api.cookies.delete("thoth_challenge", path="/auth")
+    api.cookies.delete("adrie_challenge", path="/auth")
     gone = await api.post("/auth/verify", json={"code": mailer.code}, headers=SAME_SITE)
     assert (gone.status_code, gone.json()) == (400, {"detail": "expired"})
 
@@ -242,7 +242,7 @@ async def test_the_env_username_and_password_sign_in_without_a_code(api, mailer,
     assert (await api.get("/auth/providers")).json() == {"providers": ["google", "password"]}
     response = await password(api)
     assert (response.status_code, response.json()) == (200, {"next": "/studio"})
-    assert "thoth_session" in response.cookies and mailer.bodies == []
+    assert "adrie_session" in response.cookies and mailer.bodies == []
     me = (await api.get("/auth/me")).json()
     assert me["email"] == "dev@local.test"
 
@@ -254,7 +254,7 @@ async def test_the_env_username_and_password_sign_in_without_a_code(api, mailer,
 async def test_a_wrong_username_or_password_is_refused(api, dev_login, username, secret) -> None:
     response = await password(api, username, secret)
     assert (response.status_code, response.json()) == (401, {"detail": "bad_credentials"})
-    assert "thoth_session" not in response.cookies
+    assert "adrie_session" not in response.cookies
     assert (await api.get("/auth/me")).status_code == 401
 
 
@@ -262,3 +262,79 @@ async def test_a_wrong_username_or_password_is_refused(api, dev_login, username,
 async def test_a_cross_site_password_sign_in_is_refused(api, dev_login) -> None:
     response = await password(api, headers={"Origin": "https://evil.test"})
     assert (response.status_code, response.json()) == (403, {"detail": "cross_site_request"})
+
+
+def as_old_browser(api) -> dict[str, str]:
+    """Rename the signed-in browser's cookies to the names it held before the rename."""
+    held = {cookie.name: (cookie.value, cookie.path) for cookie in api.cookies.jar}
+    api.cookies.clear()
+    for name, (value, path) in held.items():
+        api.cookies.set(name.replace("adrie_", "thoth_"), value, domain="localhost.local", path=path)
+    return {name: value for name, (value, _) in held.items()}
+
+
+async def test_an_old_session_cookie_still_works_and_me_renews_it(api, mailer) -> None:
+    await sign_in(api, mailer)
+    held = as_old_browser(api)
+    me = await api.get("/auth/me")
+    assert me.status_code == 200
+    assert me.cookies["adrie_session"] == held["adrie_session"]
+    renewed = me.headers.get_list("set-cookie")
+    device = next(line for line in renewed if line.startswith("adrie_device="))
+    assert held["adrie_device"] in device and "Path=/auth" in device
+    assert all("HttpOnly" in line and "SameSite=lax" in line for line in renewed)
+    assert not any(line.startswith("thoth_") for line in renewed)  # a rollback keeps them signed in
+    assert "set-cookie" not in (await api.get("/auth/me")).headers
+
+
+async def test_an_old_trusted_browser_skips_the_code(api, mailer) -> None:
+    await sign_in(api, mailer)
+    as_old_browser(api)
+    api.cookies.delete("thoth_session")
+    again = await callback(api)
+    assert again.headers["location"] == "/studio" and len(mailer.bodies) == 1
+
+
+async def test_a_code_started_before_the_rename_still_verifies(api, mailer) -> None:
+    await callback(api)
+    as_old_browser(api)
+    done = await api.post("/auth/verify", json={"code": mailer.code}, headers=SAME_SITE)
+    assert done.status_code == 200 and "adrie_session" in done.cookies
+
+
+async def test_the_new_session_cookie_wins_over_the_old_one(api, mailer) -> None:
+    await sign_in(api, mailer)
+    api.cookies.set("thoth_session", "stale", domain="localhost.local", path="/")
+    me = await api.get("/auth/me")
+    assert me.status_code == 200 and "set-cookie" not in me.headers
+
+
+async def test_logout_with_an_old_cookie_ends_the_session_for_both_names(api, mailer) -> None:
+    await sign_in(api, mailer)
+    held = as_old_browser(api)
+    out = await api.post("/auth/logout", json={"forget_device": True}, headers=SAME_SITE)
+    cleared = {line.split("=", 1)[0] for line in out.headers.get_list("set-cookie")}
+    assert cleared == {"adrie_session", "thoth_session", "adrie_device", "thoth_device"}
+    api.cookies.clear()
+    api.cookies.set("thoth_session", held["adrie_session"], domain="localhost.local", path="/")
+    assert (await api.get("/auth/me")).status_code == 401
+
+
+async def test_a_refused_old_cookie_is_not_renewed(api) -> None:
+    api.cookies.set("thoth_session", "unknown", domain="localhost.local", path="/")
+    me = await api.get("/auth/me")
+    assert me.status_code == 401 and "set-cookie" not in me.headers
+
+
+async def test_a_developer_token_call_renews_nothing(api) -> None:
+    api.cookies.set("thoth_session", "unknown", domain="localhost.local", path="/")
+    me = await api.get("/auth/me", headers={"Authorization": "Bearer test-key"})
+    assert me.status_code == 200 and "set-cookie" not in me.headers
+
+
+async def test_a_new_sign_in_deletes_the_old_session_cookie(api, mailer) -> None:
+    api.cookies.set("thoth_session", "stale", domain="localhost.local", path="/")
+    await callback(api)
+    done = await api.post("/auth/verify", json={"code": mailer.code}, headers=SAME_SITE)
+    lines = done.headers.get_list("set-cookie")
+    assert any(line.startswith('thoth_session=""') and "Max-Age=0" in line for line in lines)

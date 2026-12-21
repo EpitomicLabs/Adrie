@@ -70,7 +70,7 @@ def session_for(accounts: AccountStore, email: str = "alice@acme.test") -> dict[
         token_hash("ses-" + email),
         datetime.now(UTC) + timedelta(hours=1),
     )
-    return {"thoth_session": "ses-" + email}
+    return {"adrie_session": "ses-" + email}
 
 
 def token_for(

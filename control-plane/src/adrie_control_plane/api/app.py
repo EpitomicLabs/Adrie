@@ -597,7 +597,7 @@ def create_app(
         app.add_middleware(
             SessionMiddleware,
             secret_key=auth_secret,
-            session_cookie="thoth_oauth",
+            session_cookie="adrie_oauth",
             max_age=600,
             path="/auth",
             same_site="lax",

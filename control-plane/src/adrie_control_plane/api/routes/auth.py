@@ -17,7 +17,12 @@ from fastapi import APIRouter, Header, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 
-from adrie_control_plane.api.dependencies import SESSION_COOKIE, resolve_principal
+from adrie_control_plane.api.dependencies import (
+    SESSION_COOKIE,
+    old_cookie_name,
+    read_cookie,
+    resolve_principal,
+)
 from adrie_control_plane.auth.models import MeView, SignInRefused, accountless_me
 from adrie_control_plane.auth.providers import PROVIDER_FAILURES
 from adrie_control_plane.auth.service import (
@@ -34,9 +39,9 @@ from adrie_control_plane.domain.models import StrictModel
 router = APIRouter(prefix="/auth", include_in_schema=False)
 logger = logging.getLogger(__name__)
 
-DEVICE_COOKIE = "thoth_device"
-CHALLENGE_COOKIE = "thoth_challenge"
-NEXT_KEY = "thoth_next"
+DEVICE_COOKIE = "adrie_device"
+CHALLENGE_COOKIE = "adrie_challenge"
+NEXT_KEY = "adrie_next"
 DEFAULT_NEXT = "/workflows"
 
 
@@ -103,24 +108,40 @@ def _set_cookie(
     )
 
 
+def _delete_cookie(response: Response, name: str, *, path: str) -> None:
+    """Delete the old name too, or an ended session would come back through it."""
+    response.delete_cookie(name, path=path)
+    response.delete_cookie(old_cookie_name(name), path=path)
+
+
+def _set_session(response: Response, request: Request, token: str) -> None:
+    max_age = int(SESSION_MAX.total_seconds())
+    _set_cookie(response, request, SESSION_COOKIE, token, max_age=max_age, path="/")
+
+
+def _set_device(response: Response, request: Request, token: str) -> None:
+    max_age = int(DEVICE_TTL.total_seconds())
+    _set_cookie(response, request, DEVICE_COOKIE, token, max_age=max_age, path="/auth")
+
+
 def _signed_in(response: Response, request: Request, done: SignedIn) -> None:
-    _set_cookie(
-        response,
-        request,
-        SESSION_COOKIE,
-        done.session_token,
-        max_age=int(SESSION_MAX.total_seconds()),
-        path="/",
-    )
+    response.delete_cookie(old_cookie_name(SESSION_COOKIE), path="/")
+    _set_session(response, request, done.session_token)
     if done.device_token is not None:
-        _set_cookie(
-            response,
-            request,
-            DEVICE_COOKIE,
-            done.device_token,
-            max_age=int(DEVICE_TTL.total_seconds()),
-            path="/auth",
-        )
+        response.delete_cookie(old_cookie_name(DEVICE_COOKIE), path="/auth")
+        _set_device(response, request, done.device_token)
+
+
+def _renew_old_cookies(response: Response, request: Request) -> None:
+    """Give a signed-in browser its cookies under the new names (rename PR 2b).
+
+    The old ones stay until the next sign-in or sign-out, so a rollback signs nobody out. Only
+    `/auth/me` calls this: the dashboard opens with it, and the device cookie is sent only here.
+    """
+    for name, renew in ((SESSION_COOKIE, _set_session), (DEVICE_COOKIE, _set_device)):
+        held = read_cookie(request, name)
+        if held and not request.cookies.get(name):
+            renew(response, request, held)
 
 
 @router.get("/providers")
@@ -154,7 +175,7 @@ async def password(body: PasswordBody, request: Request) -> Response:
     email = settings.ADRIE_AUTH_DEV_EMAIL.strip().lower()
     try:
         done = await sign_in.sign_in_password(
-            email, settings.ADRIE_AUTH_DEV_USERNAME, request.cookies.get(SESSION_COOKIE)
+            email, settings.ADRIE_AUTH_DEV_USERNAME, read_cookie(request, SESSION_COOKIE)
         )
     except SignInRefused as refused:
         return _detail(refused.code, 403)
@@ -189,8 +210,8 @@ async def callback(provider: str, request: Request) -> Response:
         identity = await found.identity(request)
         step = await sign_in.begin(
             identity,
-            request.cookies.get(DEVICE_COOKIE),
-            previous_session=request.cookies.get(SESSION_COOKIE),
+            read_cookie(request, DEVICE_COOKIE),
+            previous_session=read_cookie(request, SESSION_COOKIE),
         )
     except SignInRefused as refused:
         return _to_login(refused.code)
@@ -216,7 +237,7 @@ async def verify(body: VerifyBody, request: Request) -> Response:
     if not _same_site(request):
         return _detail("cross_site_request", 403)
     sign_in = request.app.state.sign_in
-    challenge = request.cookies.get(CHALLENGE_COOKIE)
+    challenge = read_cookie(request, CHALLENGE_COOKIE)
     if sign_in is None:
         return _detail("not_configured", 503)
     if not challenge:
@@ -226,7 +247,7 @@ async def verify(body: VerifyBody, request: Request) -> Response:
             challenge,
             body.code,
             trust_device=body.trust_device,
-            previous_session=request.cookies.get(SESSION_COOKIE),
+            previous_session=read_cookie(request, SESSION_COOKIE),
         )
     except CodeRejected as rejected:
         return _detail(rejected.code, 400)
@@ -236,7 +257,7 @@ async def verify(body: VerifyBody, request: Request) -> Response:
         return _detail("unavailable", 503)
     response = JSONResponse({"next": safe_next(body.next)})
     _signed_in(response, request, done)
-    response.delete_cookie(CHALLENGE_COOKIE, path="/auth")
+    _delete_cookie(response, CHALLENGE_COOKIE, path="/auth")
     return response
 
 
@@ -245,7 +266,7 @@ async def resend(request: Request) -> Response:
     if not _same_site(request):
         return _detail("cross_site_request", 403)
     sign_in = request.app.state.sign_in
-    challenge = request.cookies.get(CHALLENGE_COOKIE)
+    challenge = read_cookie(request, CHALLENGE_COOKIE)
     if sign_in is None or not challenge:
         return _detail("expired", 400)
     try:
@@ -275,27 +296,30 @@ async def logout(body: LogoutBody, request: Request) -> Response:
     if sign_in is not None:
         try:
             await sign_in.logout(
-                request.cookies.get(SESSION_COOKIE),
-                request.cookies.get(DEVICE_COOKIE),
+                read_cookie(request, SESSION_COOKIE),
+                read_cookie(request, DEVICE_COOKIE),
                 forget_device=body.forget_device,
             )
         except AuthUnavailable:
             return _detail("unavailable", 503)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    _delete_cookie(response, SESSION_COOKIE, path="/")
     if body.forget_device:
-        response.delete_cookie(DEVICE_COOKIE, path="/auth")
+        _delete_cookie(response, DEVICE_COOKIE, path="/auth")
     return response
 
 
 @router.get("/me", response_model=MeView)
 async def me(
     request: Request,
+    response: Response,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> Response | MeView:
     principal = await resolve_principal(request, authorization)
     if principal is None:
         return _detail("signed_out", 401)
+    if principal.via == "session":
+        _renew_old_cookies(response, request)
     sign_in = request.app.state.sign_in
     if sign_in is None:
         return accountless_me(principal)
