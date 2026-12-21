@@ -4,7 +4,7 @@ export const MIN_TIMELINE_HEIGHT = 150;
 export const MIN_TOP_ROW = 240;
 export const DIVIDER_HEIGHT = 8;
 
-const KEY = "thoth.studio.timelineHeight";
+const KEY = "adrie.studio.timelineHeight";
 
 /** The tallest timeline a workstation of this height can give. */
 export function maxTimelineHeight(workstation: number): number {

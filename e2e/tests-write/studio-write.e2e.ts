@@ -13,7 +13,7 @@ type Fixtures = { app: any; browser: any; screen: any };
 async function useThrowawayProject({ app, browser }: Fixtures) {
   await app.open('/studio');
   await browser.evaluate((project: string) => {
-    localStorage.setItem('thoth.activeProject', project);
+    localStorage.setItem('adrie.activeProject', project);
     return null;
   }, PROJECT);
 }

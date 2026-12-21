@@ -38,7 +38,7 @@ async function clipOnTimeline({ app, browser, screen }: Fixtures) {
   await browser.setViewport({ width: 1440, height: 900 });
   await app.open('/studio');
   await browser.evaluate((project: string) => {
-    localStorage.setItem('thoth.activeProject', project);
+    localStorage.setItem('adrie.activeProject', project);
     return null;
   }, PROJECT);
   await app.open('/studio');

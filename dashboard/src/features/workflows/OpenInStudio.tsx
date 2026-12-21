@@ -42,7 +42,7 @@ function failure(error: unknown): MessageKey {
 // Inventory entries with no media and a reason are the fields Studio leaves out.
 type Unfinished = { key: string; leftOut: boolean };
 const KEY_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
-const storageKey = (project: string, workflow: string) => `thoth.studioImport.${project}.${workflow}`;
+const storageKey = (project: string, workflow: string) => `adrie.studioImport.${project}.${workflow}`;
 
 // The key of an import the server never confirmed, kept per project and run so a reload or a
 // return to the page still replays it. Storage may be absent or full; memory then carries it.

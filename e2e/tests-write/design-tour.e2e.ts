@@ -8,7 +8,7 @@ test('1440 tour', async ({ app, browser, screen }) => {
   await browser.setViewport({ width: 1440, height: 900 });
   await app.open('/studio');
   await browser.evaluate((project: string) => {
-    localStorage.setItem('thoth.activeProject', project);
+    localStorage.setItem('adrie.activeProject', project);
     return null;
   }, DRAFT.split('/')[2]);
   await app.open('/studio');

@@ -254,8 +254,8 @@ test("a cut-off import is finished after a page reload", async () => {
 });
 
 test("an unfinished import belongs to its own project and run", async () => {
-  localStorage.setItem("thoth.studioImport.p1.wf_other", JSON.stringify({ key: "k-other", leftOut: false }));
-  localStorage.setItem("thoth.studioImport.p1.wf_1", "not json");
+  localStorage.setItem("adrie.studioImport.p1.wf_other", JSON.stringify({ key: "k-other", leftOut: false }));
+  localStorage.setItem("adrie.studioImport.p1.wf_1", "not json");
   const c = client();
   render(<OpenInStudio client={c} projectId="p1" workflowId="wf_1" summary={done()} onOpen={() => {}} />);
   await open();

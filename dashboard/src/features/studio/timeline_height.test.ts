@@ -10,7 +10,7 @@ import {
   timelineRows,
 } from "./timeline_height";
 
-afterEach(() => localStorage.removeItem("thoth.studio.timelineHeight"));
+afterEach(() => localStorage.removeItem("adrie.studio.timelineHeight"));
 
 test("the timeline keeps its limits", () => {
   expect(clampTimelineHeight(100, 844)).toBe(150);
@@ -26,7 +26,7 @@ test("a stored height is read back, and anything unusable is the default", () =>
   saveTimelineHeight(300);
   expect(readTimelineHeight()).toBe(300);
   for (const bad of ["abc", "-5", "0", "NaN"]) {
-    localStorage.setItem("thoth.studio.timelineHeight", bad);
+    localStorage.setItem("adrie.studio.timelineHeight", bad);
     expect(readTimelineHeight()).toBe(392);
   }
 });

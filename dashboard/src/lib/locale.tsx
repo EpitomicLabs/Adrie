@@ -16,7 +16,7 @@ import {
 } from "./i18n";
 
 /** This browser's last choice, for callers without a user and when the server is away. */
-export const STORAGE_KEY = "thoth.locale";
+export const STORAGE_KEY = "adrie.locale";
 
 export type LocaleState = {
   locale: Locale;

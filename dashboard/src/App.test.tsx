@@ -155,10 +155,10 @@ test("a reloaded Studio deep link renders without Content Set state", async () =
 
 test("a stored project that no longer exists falls back to the first project", async () => {
   stubFetch();
-  localStorage.setItem("thoth.activeProject", "deleted_project");
+  localStorage.setItem("adrie.activeProject", "deleted_project");
   const { default: App } = await import("./App");
   render(<App />);
-  await waitFor(() => expect(localStorage.getItem("thoth.activeProject")).toBe("project_001"));
+  await waitFor(() => expect(localStorage.getItem("adrie.activeProject")).toBe("project_001"));
 });
 
 test("an unknown path lands on Workflows", async () => {

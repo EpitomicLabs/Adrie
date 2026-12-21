@@ -42,7 +42,7 @@ export const NAV: NavItem[] = [
 /** Half of the handle's bar. */
 const HALF = "h-2 w-0.5 bg-ink/40 transition-transform duration-150 group-hover/handle:bg-ink/60 motion-reduce:transition-none";
 
-const COLLAPSED_KEY = "thoth.sidebarCollapsed";
+const COLLAPSED_KEY = "adrie.sidebarCollapsed";
 
 function storedCollapsed(): boolean {
   try {

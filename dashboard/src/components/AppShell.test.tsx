@@ -100,7 +100,7 @@ test("the collapsed sidebar keeps every page reachable by name, and remembers it
   await user.click(screen.getByRole("button", { name: "Collapse the sidebar" }));
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   expect(within(nav).getByText("Billing").className).toContain("sr-only");
-  expect(localStorage.getItem("thoth.sidebarCollapsed")).toBe("1");
+  expect(localStorage.getItem("adrie.sidebarCollapsed")).toBe("1");
   expect(screen.getByRole("button", { name: "Expand the sidebar" })).toBeDefined();
 });
 
@@ -139,7 +139,7 @@ test("the sidebar names its groups and keeps Settings apart at the bottom", () =
 });
 
 test("a collapsed row still names its page and its count", async () => {
-  localStorage.setItem("thoth.sidebarCollapsed", "1");
+  localStorage.setItem("adrie.sidebarCollapsed", "1");
   shell(undefined, undefined, 2);
   const nav = screen.getByRole("navigation", { name: "Main navigation" });
   expect(await within(nav).findByRole("link", { name: /^Inbox.*2 waiting$/ })).toBeDefined();

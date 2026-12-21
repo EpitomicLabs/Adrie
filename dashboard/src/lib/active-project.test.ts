@@ -17,7 +17,7 @@ test("clearing the active project forgets it", () => {
   const hook = renderHook(() => useActiveProject());
   act(() => hook.result.current[1]("p1"));
   act(() => hook.result.current[1](null));
-  expect(localStorage.getItem("thoth.activeProject")).toBeNull();
+  expect(localStorage.getItem("adrie.activeProject")).toBeNull();
 });
 
 test("a storage that throws still works in memory", () => {
