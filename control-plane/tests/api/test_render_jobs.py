@@ -538,7 +538,8 @@ async def test_output_streams_the_authenticated_file_with_fixed_media_facts(
     assert response.headers["content-type"] == "video/mp4"
     assert response.headers["content-disposition"] == 'attachment; filename="rj_001.mp4"'
     assert response.headers["content-length"] == str(len(payload))
-    assert response.headers["x-thoth-render-checksum"] == CHECKSUM
+    assert response.headers["x-adrie-render-checksum"] == CHECKSUM
+    assert response.headers["x-thoth-render-checksum"] == CHECKSUM  # until the fallback goes
     assert response.headers["cache-control"] == "private, no-store"
     assert "location" not in response.headers
     assert response.content == payload

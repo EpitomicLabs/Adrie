@@ -88,16 +88,18 @@ jobs:
           value() { grep -E "^$1=" local.dast.env | cut -d= -f2-; }
           body="$(printf '{"username":"%s","password":"%s"}' "$(value ADRIE_AUTH_DEV_USERNAME)" "$(value ADRIE_AUTH_DEV_PASSWORD)")"
           curl -fsS -c jar.txt -H "Origin: ${SITE}" -H "Content-Type: application/json" -d "${body}" "${SITE}/auth/password" >/dev/null
-          session="$(awk '$6 == "thoth_session" {print $7}' jar.txt)"
+          # Either name: a pull request scans the master images, which may predate the rename.
+          cookie="$(awk '$6 ~ /^(adrie|thoth)_session$/ {print $6 "=" $7; exit}' jar.txt)"
           rm -f jar.txt
+          session="${cookie#*=}"
           test -n "${session}"
           echo "::add-mask::${session}"
-          curl -fsS -o /dev/null -H "Cookie: thoth_session=${session}" "${SITE}/auth/me"
+          curl -fsS -o /dev/null -H "Cookie: ${cookie}" "${SITE}/auth/me"
           key="$(value ADRIE_CONTROL_PLANE_API_KEY)"
           echo "::add-mask::${key}"
           curl -fsS -o /dev/null -H "Authorization: Bearer ${key}" "${SITE}/auth/me"
           umask 077
-          echo "thoth_session=${session}" > "${RUNNER_TEMP}/zap-cookie"
+          echo "${cookie}" > "${RUNNER_TEMP}/zap-cookie"
           echo "Bearer ${key}" > "${RUNNER_TEMP}/zap-bearer"
 
       - name: Baseline, signed in, with the AJAX spider

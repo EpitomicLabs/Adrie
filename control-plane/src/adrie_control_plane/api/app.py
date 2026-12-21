@@ -155,6 +155,8 @@ from adrie_control_plane.infrastructure.xendit import XenditInvoices
 from adrie_control_plane.observability import configure_provider_logging
 
 CONTRACT_VERSION = "1"
+#: Both names until the Adrie rename's fallback goes (PR 2b).
+CONTRACT_VERSION_HEADERS = ("X-Adrie-Contract-Version", "X-Thoth-Contract-Version")
 
 #: One staged clip is bounded well below this; the renderer never streams.
 RENDER_ASSET_MAX_BYTES = 1024 * 1024 * 1024
@@ -616,7 +618,7 @@ def create_app(
             "Idempotency-Key",
             "Last-Event-ID",
         ],
-        expose_headers=["X-Thoth-Contract-Version"],
+        expose_headers=list(CONTRACT_VERSION_HEADERS),
     )
 
     exception_statuses = {
@@ -738,7 +740,8 @@ def create_app(
     @app.middleware("http")
     async def add_contract_version(request: Request, call_next) -> Response:
         response = await call_next(request)
-        response.headers["X-Thoth-Contract-Version"] = CONTRACT_VERSION
+        for name in CONTRACT_VERSION_HEADERS:
+            response.headers[name] = CONTRACT_VERSION
         return response
 
     app.include_router(auth_router)

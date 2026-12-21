@@ -9169,7 +9169,7 @@ export interface operations {
                 asset_id: string;
             };
             cookie?: {
-                thoth_editor_preview?: string | null;
+                adrie_editor_preview?: string | null;
             };
         };
         requestBody?: never;
@@ -9237,7 +9237,7 @@ export interface operations {
                 asset_id: string;
             };
             cookie?: {
-                thoth_editor_preview?: string | null;
+                adrie_editor_preview?: string | null;
             };
         };
         requestBody?: never;

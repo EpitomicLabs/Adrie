@@ -17621,7 +17621,7 @@
           },
           {
             "in": "cookie",
-            "name": "thoth_editor_preview",
+            "name": "adrie_editor_preview",
             "required": false,
             "schema": {
               "anyOf": [
@@ -17633,7 +17633,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Thoth Editor Preview"
+              "title": "Adrie Editor Preview"
             }
           }
         ],
@@ -17748,7 +17748,7 @@
           },
           {
             "in": "cookie",
-            "name": "thoth_editor_preview",
+            "name": "adrie_editor_preview",
             "required": false,
             "schema": {
               "anyOf": [
@@ -17760,7 +17760,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Thoth Editor Preview"
+              "title": "Adrie Editor Preview"
             }
           }
         ],

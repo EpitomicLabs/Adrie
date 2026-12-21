@@ -48,6 +48,8 @@ def test_dast_scans_behind_the_sign_in_on_a_throwaway_stack() -> None:
     assert "zap-baseline.py" in dast and " -j " in dast  # the AJAX spider runs the SPA
     assert "zap-api-scan.py" in dast and "openapi.json" in dast
     assert "::add-mask::" in dast
+    # A pull request scans the master images, which may still set the session's old name.
+    assert "$6 ~ /^(adrie|thoth)_session$/" in dast and "thoth_session=" not in dast
     # Proven on the pull request that changes it, not only after a merge.
     assert ".github/workflows/dast.yml" in dast.split("jobs:", 1)[0]
 

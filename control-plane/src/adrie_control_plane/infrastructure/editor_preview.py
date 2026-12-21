@@ -19,7 +19,7 @@ from hashlib import sha256
 CAPABILITY_VERSION = 2
 
 #: Fixed cookie name; isolation comes from the exact preview path, not the name.
-PREVIEW_COOKIE_NAME = "thoth_editor_preview"
+PREVIEW_COOKIE_NAME = "adrie_editor_preview"
 
 #: Tolerance for a small clock difference between issuing and serving.
 CLOCK_SKEW_SECONDS = 30
