@@ -168,12 +168,12 @@ async def leased_access(
 
 def sweep_unsealed(root: Path | None = None) -> None:
     """Remove profiles a killed worker left decrypted; run before any lease opens."""
-    for directory in Path(root or tempfile.gettempdir()).glob("thoth-profile-*"):
+    for directory in Path(root or tempfile.gettempdir()).glob("adrie-profile-*"):
         shutil.rmtree(directory, ignore_errors=True)
 
 
 def _private_directory() -> Path:
-    directory = Path(tempfile.mkdtemp(prefix="thoth-profile-"))
+    directory = Path(tempfile.mkdtemp(prefix="adrie-profile-"))
     os.chmod(directory, 0o700)
     return directory
 

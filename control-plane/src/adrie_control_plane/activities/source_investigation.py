@@ -119,7 +119,7 @@ def build_production_acquisition_runner(settings: Settings) -> AcquisitionRunner
         with contextlib.ExitStack() as stack:
             # A private directory for yt-dlp's cookie file, removed with everything in it.
             scratch = (
-                Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="thoth-session-")))
+                Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="adrie-session-")))
                 if access is not None
                 else None
             )

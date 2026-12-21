@@ -38,7 +38,7 @@ from adrie_control_plane.acquisition.threads_service import exit_session, save_c
 
 logger = logging.getLogger(__name__)
 
-COMMENT_ROW_ATTRIBUTE = "data-thoth-comment"
+COMMENT_ROW_ATTRIBUTE = "data-adrie-comment"
 # True when something else lies over the row (live gate 2026-10-24: X's "See all the replies"
 # gate covered the last page replies, and their crops showed the gate). Checked by position, so
 # it holds in any page language; points outside the viewport are not checked.

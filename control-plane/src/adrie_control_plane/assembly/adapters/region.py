@@ -37,7 +37,7 @@ class FfmpegRegionTracker:
             f"crop=iw*{region.x1 - region.x0:.4f}:ih*{region.y1 - region.y0:.4f}"
             f":iw*{region.x0:.4f}:ih*{region.y0:.4f}"
         )
-        with tempfile.TemporaryDirectory(prefix="thoth-region-") as directory:
+        with tempfile.TemporaryDirectory(prefix="adrie-region-") as directory:
             code, _ = await _run(
                 [
                     self._ffmpeg,

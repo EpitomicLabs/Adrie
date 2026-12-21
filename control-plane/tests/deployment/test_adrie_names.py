@@ -127,6 +127,24 @@ def test_no_current_file_names_an_old_task_queue() -> None:
     assert hits == []
 
 
+def test_scratch_folders_and_page_markers_are_named_adrie() -> None:
+    # Folder prefixes like "thoth-media-" and markers a page script sets, like data-thoth-card.
+    old = re.compile(
+        r"data-thoth|__thoth|[\"']thoth-[a-z-]+-\*?[\"']|thoth-no-card|thoth_\w+_scope"
+    )
+    hits = []
+    for name in _files():
+        if not name.startswith(("control-plane/src/", "renderer/src/")) or _is_test(name):
+            continue
+        text = (ROOT / name).read_text(encoding="utf-8")
+        hits += [
+            f"{name}:{number}"
+            for number, line in enumerate(text.splitlines(), 1)
+            if old.search(line)
+        ]
+    assert hits == []
+
+
 def test_no_current_file_reads_a_thoth_setting() -> None:
     hits = []
     for name in _files():

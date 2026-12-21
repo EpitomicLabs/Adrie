@@ -104,7 +104,7 @@ TAG_COMMENTS_JS = """
     for (const span of spans) {
       if (!(span.textContent || "").trim().startsWith(target.prefix)) continue;
       // A span inside an already tagged row belongs to another comment.
-      if (span.closest("[data-thoth-comment]")) continue;
+      if (span.closest("[data-adrie-comment]")) continue;
       // The row is the smallest ancestor holding an avatar, and it must hold this author:
       // climbing further would reach the whole comment list.
       let row = span;
@@ -112,7 +112,7 @@ TAG_COMMENTS_JS = """
         row = row.parentElement;
       }
       if (!row || row === document.body || !row.querySelector(link)) continue;
-      row.setAttribute("data-thoth-comment", target.comment_id);
+      row.setAttribute("data-adrie-comment", target.comment_id);
       tagged.push(target.comment_id);
       break;
     }

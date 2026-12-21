@@ -302,6 +302,6 @@ class ProfileDiscoverer:
         access: SessionAccess | None,
     ) -> DiscoveryResult:
         # A private directory for yt-dlp's cookie file, removed with everything in it.
-        with tempfile.TemporaryDirectory(prefix="thoth-discovery-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="adrie-discovery-") as scratch:
             discovery = self._factories[platform](access, Path(scratch))
             return await discovery.discover(request)

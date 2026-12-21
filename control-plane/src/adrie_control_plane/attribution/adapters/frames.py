@@ -58,7 +58,7 @@ class FfmpegFrameSource:
         self._width = width
 
     async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> list[Frame]:
-        with tempfile.TemporaryDirectory(prefix="thoth-frames-") as directory:
+        with tempfile.TemporaryDirectory(prefix="adrie-frames-") as directory:
             pattern = Path(directory) / "f%05d.jpg"
             limit = ["-t", f"{seconds:g}"] if seconds else []
             argv = [
@@ -96,7 +96,7 @@ class FfmpegFrameSource:
 
     async def frame_at(self, video: Path, second: float, *, width: int) -> Frame:
         """One JPEG at `second`, `width` px wide; FrameError when nothing decodes there."""
-        with tempfile.TemporaryDirectory(prefix="thoth-frame-") as directory:
+        with tempfile.TemporaryDirectory(prefix="adrie-frame-") as directory:
             target = Path(directory) / "frame.jpg"
             code, _ = await _run(
                 [

@@ -698,7 +698,7 @@ async def test_real_comment_and_profile_cards_are_cropped_without_leaking(monkey
 
     assert page.context.routes == ["**/api/comment/list/**", "**/api/post/item_list/**"]
     cards = {c.comment_id: c.card_png for c in snapshot.comments}
-    assert cards == {"70000111": b'png:[data-thoth-card="0"]', "70000222": None}
+    assert cards == {"70000111": b'png:[data-adrie-card="0"]', "70000222": None}
     assert tab.visited == ["https://www.tiktok.com/@creator"] and tab.closed
     assert snapshot.profile_card_png == b"profile-png-1"
     assert "png" not in snapshot.model_dump_json()

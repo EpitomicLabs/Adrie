@@ -97,7 +97,7 @@ class StepSink(Protocol):
     def append(self, scope: StepScope, record: StepRecord) -> None: ...
 
 
-_scope: ContextVar[StepScope | None] = ContextVar("thoth_step_scope", default=None)
+_scope: ContextVar[StepScope | None] = ContextVar("adrie_step_scope", default=None)
 # Strong references to running timer writes, so they are not collected mid-flight.
 _flushes: set[asyncio.Task[None]] = set()
 # ponytail: one process-wide sink; the worker installs the editor database's.
