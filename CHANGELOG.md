@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-21 - Name the cookies, headers and browser storage Adrie
+
+- Rename design PR 2b (plan `docs/superpowers/plans/2026-12-21-adrie-browser-names.md`), on the local branch `chore/adrie-browser-names`. Not pushed.
+- Cookies are `adrie_session`, `adrie_device`, `adrie_challenge`, `adrie_oauth` and `adrie_editor_preview`. The API still reads the old session, device and challenge cookies, and `GET /auth/me` gives a signed-in browser the new names, so the deploy signs nobody out. The old cookies stay until the next sign-in or sign-out, so a rollback signs nobody out either, unless they signed in again after the deploy. A GitHub sign-in in progress during the restart has to start again.
+- The API sends `X-Adrie-Contract-Version` and `X-Adrie-Render-Checksum` next to the `X-Thoth-` names.
+- On start the dashboard moves each `thoth.*` storage key to `adrie.*`: project, language, sidebar, timeline height, notifications and unfinished Studio imports. After a rollback the old dashboard starts with its defaults for these.
+- The drag types are `application/x-adrie-*` and the composition font family is `AdrieComposition`.
+- The DAST sign-in accepts either session cookie name, because a pull request scans the master images.
+- Kept on purpose: the `thoth_pat_` token prefix, the account vault context, the `@thoth/*` package names and the design's other kept names.
+- Checks:
+  - `make test` 5,909 passed and 264 skipped; `make test-postgres` 242 passed; `make lint` clean; `actionlint` clean on the DAST workflow.
+  - Dashboard: 2,268 tests, `tsc -b` and the build. Renderer: 455 passed and 6 skipped, `tsc` clean.
+  - Offline browser suite: 232 of 232, plus a new test in all eight targets that a browser with an old key keeps its choice.
+  - The three golden releases rendered in the reference container with 0 changed pixels in every frame. The HTML digests of `effects-v1` match once the new font name is mapped back to the old one.
+  - Not tested: a real signed-in browser across a deploy, and DAST on this branch.
+
+**Next steps**
+
+- Operator gates: push and PR, merge, then deploy to the local stack and the VPS, each with its own approval. The VPS web deploy also recreates its edge proxy, so its sites are down for a few seconds.
+- After each deploy, reload a browser that was signed in before it: it must stay signed in with the same project, language and timeline height.
+- PR 3 (task queues, workflow IDs, container paths) with its own plan.
+- Once the operator has renamed the `THOTH_` lines in the env files and the browsers have moved, remove the fallbacks: old settings names, old cookies, `X-Thoth-` headers and `storage-names.ts`.
+
+## 2026-12-21 - Deploy d55aa88d to the local stack and the VPS
+
+- Both run master `d55aa88d`, the merge of PR #194. The Compose settings resolved the same as before, no workflow was running, every service came back healthy, and the logs showed no errors.
+- The VPS edge proxy now runs the project's own web image in place of the official Caddy image, so it carries the same rebuilt Caddy. Trivy reports 0 findings on it.
+- The VPS `COMPOSE_FILE` named files that no longer existed after the rename. It now names the current ones, and a plain `docker compose` works there again.
+- On master the image scan has 0 findings and DAST has 0 failures.
+- Not tested after the deploys: sign-in on the VPS, a render and a new run.
+
 ## 2026-12-21 - Fix the image findings from Trivy and widen the DAST scan
 
 - Trivy reported 33 high findings on the master images; none was critical.

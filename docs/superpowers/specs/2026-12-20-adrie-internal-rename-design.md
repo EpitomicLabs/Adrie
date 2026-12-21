@@ -108,10 +108,13 @@ drag types and the font) follows with its own plan.
 - Headers: the API sends `X-Adrie-Contract-Version` and `X-Adrie-Render-Checksum`, and keeps sending
   the `X-Thoth-` copies during the transition. Nothing in the dashboard reads them today.
 - Cookies: the API sets `adrie_session`, `adrie_device`, `adrie_challenge` and `adrie_oauth`, and
-  still accepts the `thoth_` cookies. A request that arrives with only an old cookie gets the new one
-  set, so nobody is signed out.
-- Browser storage: on start the dashboard copies each `thoth.*` key to its `adrie.*` name when the
-  new one is missing, then reads only the new names. Drag types become `application/x-adrie-*`; they
+  still accepts the old session, device and challenge cookies. `GET /auth/me`, which the dashboard
+  opens with, sets the new names for a browser that holds only the old ones, so nobody is signed
+  out. The old cookies stay until the next sign-in or sign-out, so a rollback signs nobody out
+  either. `adrie_oauth` and `adrie_editor_preview` are short-lived and have no fallback.
+- Browser storage: on start the dashboard moves each `thoth.*` key to its `adrie.*` name (an
+  existing new value wins), then reads only the new names. Moved, not copied: a kept old key would
+  bring back a value the dashboard has since removed. Drag types become `application/x-adrie-*`; they
   live only inside one page, so no fallback is needed.
 - Composition font family `ThothComposition` becomes `AdrieComposition`. A render of the
   `effects-v1` golden must stay pixel-identical, since only the family's name changes.
