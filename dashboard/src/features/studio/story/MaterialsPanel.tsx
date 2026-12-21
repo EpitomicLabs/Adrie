@@ -10,7 +10,7 @@ import { assetLabel, clipLabel, materialRowLabel, numberRepeats } from "../studi
 import type { Beat } from "./story_beats";
 
 /** What a dragged material carries: its item id, or `upload:<asset_id>` for a project upload. */
-export const MATERIAL_DRAG_TYPE = "application/x-thoth-material";
+export const MATERIAL_DRAG_TYPE = "application/x-adrie-material";
 const PAGE = 6;
 
 type GroupId = "main" | "cards" | "footage" | "photos" | "comments" | "uploads";

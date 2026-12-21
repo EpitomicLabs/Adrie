@@ -13,7 +13,7 @@ import regularFont from "./typeface/Poppins-Regular.ttf";
 import boldFont from "./typeface/Poppins-Bold.ttf";
 
 /** Private on purpose: a host font called Poppins is not this font. */
-export const COMPOSITION_FONT_FAMILY = "ThothComposition";
+export const COMPOSITION_FONT_FAMILY = "AdrieComposition";
 
 /** The weights the composition draws: the regular body and the heading bold. */
 const FONT_FACES = [

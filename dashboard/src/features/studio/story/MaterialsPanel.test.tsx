@@ -139,7 +139,7 @@ test("materials are draggable onto a beat", () => {
   const card = within(group(/^Cards/)).getAllByRole("listitem")[0]!;
   const data = new Map<string, string>();
   fireEvent.dragStart(card, { dataTransfer: { setData: (type: string, value: string) => data.set(type, value), effectAllowed: "" } });
-  expect(data.get("application/x-thoth-material")).toBe("comment_card_000");
+  expect(data.get("application/x-adrie-material")).toBe("comment_card_000");
 });
 
 test("the panel speaks Indonesian", () => {

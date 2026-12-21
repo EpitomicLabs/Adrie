@@ -90,7 +90,7 @@ test("pairs the trusted composition with the document and its preview sources", 
 test("draws with one private family both surfaces carry their own bytes for", async () => {
   const fonts = stubFontRegistry("loads");
   try {
-    expect(COMPOSITION_FONT_FAMILY).toBe("ThothComposition");
+    expect(COMPOSITION_FONT_FAMILY).toBe("AdrieComposition");
     await loadCompositionFonts();
 
     expect(fonts.registered.map((face) => face.weight)).toEqual(["400", "700"]);

@@ -380,7 +380,7 @@ test("a row carries its asset when dragged", async () => {
   expect(row.getAttribute("draggable")).toBe("true");
   const setData = mock((_type: string, _value: string) => {});
   fireEvent.dragStart(row, { dataTransfer: { setData, effectAllowed: "" } });
-  expect(setData).toHaveBeenCalledWith("application/x-thoth-asset", "asset_video");
+  expect(setData).toHaveBeenCalledWith("application/x-adrie-asset", "asset_video");
 });
 
 // Side-agent note 2026-11-09 (operator: "Pesan jujur + muat lagi"): search and the filter see the

@@ -70,7 +70,7 @@ test("a material dragged over a tile shows where it will land, and drops there",
     <BeatStrip beats={beats} fps={30} totalFrames={300} selected={null} onSelect={() => {}} onDropMaterial={onDrop} />,
   );
   const reactions = container.querySelector('[data-beat="reactions"]')!;
-  const material = { "application/x-thoth-material": "comment_card_003" };
+  const material = { "application/x-adrie-material": "comment_card_003" };
 
   fireEvent.dragOver(reactions, dragged(material));
   expect(reactions.className).toContain("border-dashed");
@@ -87,7 +87,7 @@ test("text beats take no dropped media", () => {
   );
   const hook = container.querySelector('[data-beat="hook"]')!;
 
-  fireEvent.dragOver(hook, dragged({ "application/x-thoth-material": "comment_card_003" }));
+  fireEvent.dragOver(hook, dragged({ "application/x-adrie-material": "comment_card_003" }));
   expect(hook.className).not.toContain("border-dashed");
 });
 

@@ -703,7 +703,7 @@ test("the composition root draws with the font family this package ships", () =>
   const { container } = render(<AdvancedTimelineComposition document={documentV2()} />);
 
   const root = container.firstElementChild as HTMLElement;
-  expect(root.style.fontFamily).toContain("ThothComposition");
+  expect(root.style.fontFamily).toContain("AdrieComposition");
 });
 
 test("the render waits until both font weights are registered", async () => {
@@ -1219,7 +1219,9 @@ test("without a provider every clip renders as today", async () => {
   for (const frame of Object.keys(EFFECTS_V1_DIGESTS).map(Number)) {
     currentFrame.value = frame;
     const { container, unmount } = render(<AdvancedTimelineComposition document={document} previewSources={sources} />);
-    digests[frame] = createHash("sha256").update(container.innerHTML).digest("hex");
+    // The digests hold the font's name from before the Adrie rename (PR 2b): only that may differ.
+    const html = container.innerHTML.replaceAll("AdrieComposition", "ThothComposition");
+    digests[frame] = createHash("sha256").update(html).digest("hex");
     unmount();
   }
   expect(digests).toEqual(EFFECTS_V1_DIGESTS);

@@ -203,7 +203,7 @@ test("a material dropped on a beat tile joins that beat", async () => {
   }));
   await mountStory("en", { attachStudioMaterial });
   const reactions = await screen.findByRole("button", { name: /^Reactions/ });
-  const dataTransfer = { types: ["application/x-thoth-material"], getData: () => "comment_card_003", dropEffect: "" };
+  const dataTransfer = { types: ["application/x-adrie-material"], getData: () => "comment_card_003", dropEffect: "" };
 
   fireEvent.dragOver(reactions, { dataTransfer });
   await act(async () => fireEvent.drop(reactions, { dataTransfer }));
