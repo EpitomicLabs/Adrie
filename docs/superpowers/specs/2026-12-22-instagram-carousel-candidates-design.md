@@ -59,7 +59,7 @@ carousel gap is real on its own.
   the same path checks as `_video` (inside the artifact root, file exists).
 - **Comparison** (`AttributionService._check`, measured path only): compare the first video as
   today. If it is not accepted, compare each of `other_videos` in turn, up to
-  `AttributionTuning.carousel_videos` (default 5, the first video included), and stop at the
+  `Tuning.carousel_videos` (default 5, the first video included), and stop at the
   first that is accepted.
   - The finalist keeps the accepted video's `matched_frames` and `inliers`. With none accepted,
     it keeps the best one's and is rejected `no_match`.
