@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Lock the env password sign-in
+
+- Plan `docs/superpowers/plans/2026-12-22-password-sign-in-lockout.md` (spec `docs/superpowers/specs/2026-12-22-password-sign-in-lockout-design.md`), on the local branch `fix/password-sign-in-lockout`. Not pushed.
+- Why: `app.adrie.ai.id` is public behind Cloudflare and its Caddy basic-auth gate was removed, so the env username and password sign-in is the only lock. A wrong guess waited 1 second, but parallel guesses did not queue and nothing locked.
+- A new in-memory `PasswordGuard` (one per api process) queues every guess behind the 1-second failure delay. An address that fails 5 times in 15 minutes is refused for 15 minutes. 50 failures in 1 hour, from any addresses, close password sign-in for 1 hour; the count starts over when it closes. Existing sessions keep working, and an api restart reopens it.
+- A locked address or a closed sign-in is refused before the password is compared, so a correct password from a locked address fails too: 429 `password_locked` or 429 `sign_in_paused`. A success clears only that address's failures.
+- The address is `CF-Connecting-IP`, which Cloudflare always overwrites and which only Cloudflare can reach since the host firewall below. An IPv6 visitor counts as its /64 block, since one connection holds the whole block. A missing or invalid header (the local stack) shares one key.
+- The api warns at start when the env password is shorter than 16 characters on an https origin.
+- The login page explains both codes in English and Indonesian.
+- Checks: `make test` 5,946 passed and 264 skipped (three parallel parts); `make lint` clean. Dashboard: build passes; 2,270 tests with 1 failure that comes from the worktree having no `renderer/node_modules` (the same suite passes 2,268 of 2,268 in a checkout with them, and this branch touches neither `renderer/` nor that test). Final review was a self-review; it found that one IPv6 connection could rotate through its /64 past the per-address lock, now fixed and tested. Not tested: a live sign-in through Cloudflare.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the local stack and the VPS.
+- Operator, in the Cloudflare dashboard: a rate-limiting rule for `POST /api/v1/auth/password`, and SSL/TLS mode Full (strict).
+- Make sure the env password on the VPS is long and random.
+- Reboot the VPS for kernel 7.0.0-56, at a quiet hour.
+- Hardening phase 4: `cap_drop`, `no-new-privileges` and read-only roots for the api, worker, renderer and database containers.
+- Later decision: replace the env password, which still calls itself "for development only", with emailed codes or a provider.
+
+## 2026-12-22 - Deploy 0010beba and harden the VPS
+
+- The local stack runs master `0010beba` (PR #199). Only the api and worker image moved; web and renderer keep their `6bc50bff` images because nothing in them changed. No migration. Rollback to `6bc50bff`: `D:/thoth-tmp/deploy-0010beba/rollback.sh`.
+- The VPS runs master `0010beba` too, coming from `7a61c6e0`, so it also took PR #198: new api, worker, renderer and sandbox images, `compose.local.yml`, `compose.local.renderer.yml` and the browser smoke script. Web and edge keep their `7a61c6e0` image. Rollback: `/root/adrie-0010beba/rollback.sh`; it refuses while a workflow runs.
+- The first VPS attempt stopped at the preflight and restored itself: the preflight mounted the host's `/opt/adrie` over the image's code, which now lives in `/opt/adrie`. The deploy script now mounts the release folder at `/release`.
+- At the operator's request, the Caddy basic-auth gate in front of `app.adrie.ai.id` was removed; the Adrie sign-in is the only login. The operator turned the Cloudflare proxy on for `app` and `preview`, which had been answering 403 to everyone because their DNS bypassed Cloudflare.
+- SSH takes keys only: no password login, root by key only, at most 3 tries, no X11 forwarding (`/etc/ssh/sshd_config.d/00-adrie-hardening.conf`). The journal showed 190 failed password tries in the 7 days before.
+- Package updates installed: bpftool, kernel 7.0.0-56 and linux-perf. The kernel needs a reboot, not done yet.
+- New connections to ports 80 and 443 are accepted only from Cloudflare's 15 published IPv4 ranges, through a chain in `DOCKER-USER` that `adrie-cf-firewall.service` restores at boot. Checked: the four sites answer through Cloudflare, a direct connection gets no answer, SSH and outbound traffic from the containers work. A Cloudflare range file left on the VPS on 2026-12-19 is missing five ranges and is not used.
+
 ## 2026-12-22 - Compare Instagram carousel videos in source attribution
 
 - Plan `docs/superpowers/plans/2026-12-22-instagram-carousel-candidates.md` (spec `docs/superpowers/specs/2026-12-22-instagram-carousel-candidates-design.md`), on the local branch `fix/instagram-carousel-videos`. Not pushed.
