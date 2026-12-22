@@ -76,6 +76,27 @@ test("the login page offers the configured providers and carries next", async ()
   expect(screen.getByRole("link", { name: "Continue with GitHub" })).toBeDefined();
 });
 
+test.each([
+  ["password_locked", "Too many attempts. Try again in 15 minutes."],
+  ["sign_in_paused", "Sign-in is paused for an hour after too many failed attempts."],
+])("a %s password sign-in explains itself", async (code, copy) => {
+  const password = mock(async (_username: string, _secret: string, _next: string): Promise<string> => {
+    throw new AuthRequestError(429, code);
+  });
+  render(
+    <MemoryRouter initialEntries={["/login"]}>
+      <LocaleProvider serverLocale="en">
+        <LoginPage client={{ providers: mock(async () => ["password"]), password }} onSignedIn={mock(() => {})} />
+      </LocaleProvider>
+    </MemoryRouter>,
+  );
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("Username"), "dev");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText(copy)).toBeDefined();
+});
+
 test("the env username and password sign in from the login page and report a wrong one", async () => {
   const password = mock(async (username: string, secret: string, _next: string) => {
     if (secret !== "correct horse") throw new AuthRequestError(401, "bad_credentials");

@@ -7,7 +7,6 @@ Every refusal returns to /login with a fixed code; no provider or server text re
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from hmac import compare_digest
 from typing import Annotated
@@ -24,6 +23,7 @@ from adrie_control_plane.api.dependencies import (
     resolve_principal,
 )
 from adrie_control_plane.auth.models import MeView, SignInRefused, accountless_me
+from adrie_control_plane.auth.password_guard import client_address
 from adrie_control_plane.auth.providers import PROVIDER_FAILURES
 from adrie_control_plane.auth.service import (
     DEVICE_TTL,
@@ -57,7 +57,7 @@ class PasswordBody(StrictModel):
     next: Annotated[str, Field(max_length=2048)] | None = None
 
 
-#: Slows guessing; ponytail: a per-request delay, not a lockout. Add one before exposing it.
+#: Slows guessing: the guard sleeps this long after a wrong guess, holding the queue.
 FAILED_PASSWORD_DELAY = 1.0
 
 
@@ -163,15 +163,23 @@ async def password(body: PasswordBody, request: Request) -> Response:
     sign_in = request.app.state.sign_in
     if sign_in is None or not settings.password_sign_in_enabled:
         return _detail("not_configured", 404)
-    # Both compared every time, in constant time, so neither half leaks which one was wrong.
-    username_ok = compare_digest(body.username.encode(), settings.ADRIE_AUTH_DEV_USERNAME.encode())
-    password_ok = compare_digest(
-        body.password.encode(), settings.ADRIE_AUTH_DEV_PASSWORD.get_secret_value().encode()
-    )
-    if not (username_ok and password_ok):
+
+    def matches() -> bool:
+        # Both compared every time, in constant time, so neither half leaks which one was wrong.
+        username_ok = compare_digest(
+            body.username.encode(), settings.ADRIE_AUTH_DEV_USERNAME.encode()
+        )
+        password_ok = compare_digest(
+            body.password.encode(), settings.ADRIE_AUTH_DEV_PASSWORD.get_secret_value().encode()
+        )
+        return username_ok and password_ok
+
+    verdict = await request.app.state.password_guard.attempt(client_address(request), matches)
+    if verdict == "bad_credentials":
         logger.warning("password sign-in refused")
-        await asyncio.sleep(FAILED_PASSWORD_DELAY)
         return _detail("bad_credentials", 401)
+    if verdict != "ok":
+        return _detail(verdict, 429)
     email = settings.ADRIE_AUTH_DEV_EMAIL.strip().lower()
     try:
         done = await sign_in.sign_in_password(

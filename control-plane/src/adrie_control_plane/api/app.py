@@ -21,6 +21,7 @@ from temporalio.service import RPCError
 from adrie_control_plane import metering
 from adrie_control_plane.acquisition.accounts.profiles import AccountProfiles
 from adrie_control_plane.acquisition.accounts.vault import Vault
+from adrie_control_plane.api.routes.auth import FAILED_PASSWORD_DELAY
 from adrie_control_plane.api.routes.auth import router as auth_router
 from adrie_control_plane.api.routes.billing import router as billing_router
 from adrie_control_plane.api.routes.billing_webhooks import router as billing_webhook_router
@@ -89,6 +90,7 @@ from adrie_control_plane.application.workflow_runs import ProjectNotFound, RunNo
 from adrie_control_plane.application.workflow_studio_imports import WorkflowStudioImportService
 from adrie_control_plane.application.workspace_library import WorkspaceLibraryService
 from adrie_control_plane.auth.mailer import Mailer, mailer_from
+from adrie_control_plane.auth.password_guard import PasswordGuard
 from adrie_control_plane.auth.providers import IdentityProvider, build_providers
 from adrie_control_plane.auth.service import SignInService
 from adrie_control_plane.billing import BillingUnavailable, PlanLimitReached
@@ -335,6 +337,10 @@ def _narration_service(app: FastAPI, settings: Settings, gateway: Any) -> Narrat
     )
 
 
+#: Below this, the env password warns at start on an https origin (spec 2026-12-22).
+MIN_PUBLIC_PASSWORD = 16
+
+
 def create_app(
     settings: Settings | None = None,
     gateway: WorkflowGateway | None = None,
@@ -358,6 +364,7 @@ def create_app(
     usage_store: UsageStore | None = None,
     step_store: StepStore | None = None,
     billing_store: BillingStore | None = None,
+    password_guard: PasswordGuard | None = None,
 ) -> FastAPI:
     """Create an isolated v1 API application for the supplied workflow gateway."""
     settings = settings or Settings()  # type: ignore[call-arg]
@@ -594,6 +601,13 @@ def create_app(
         logging.getLogger(__name__).warning(
             "the env username and password sign-in is on: for development only"
         )
+        secret = settings.ADRIE_AUTH_DEV_PASSWORD
+        short = secret is not None and len(secret.get_secret_value()) < MIN_PUBLIC_PASSWORD
+        if settings.cookie_secure and short:
+            logging.getLogger(__name__).warning(
+                "the env password is shorter than 16 characters on a public origin"
+            )
+    app.state.password_guard = password_guard or PasswordGuard(delay=FAILED_PASSWORD_DELAY)
     if auth_secret is not None:
         # Authlib keeps the OAuth state and PKCE verifier here, only on /auth, for 10 minutes.
         app.add_middleware(
