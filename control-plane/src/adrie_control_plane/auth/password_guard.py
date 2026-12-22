@@ -1,7 +1,7 @@
 """Queue, count and lock the env username and password sign-in (spec 2026-12-22).
 
-ponytail: counts live in this process and reset on restart; the api runs one uvicorn process. Move them
-to Postgres if it ever runs several.
+ponytail: counts live in this process and reset on restart; the api runs one uvicorn process.
+Move them to Postgres if it ever runs several.
 """
 
 from __future__ import annotations
