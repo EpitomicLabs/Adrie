@@ -1033,3 +1033,72 @@ async def test_repost_frames_without_text_boxes_skip_masked_preparation() -> Non
     )
     assert outcome.attribution.verdict == "unresolved"
     assert matcher.masked_calls == 0
+
+
+# Instagram carousels (spec 2026-12-22): a finalist's later videos are compared in turn.
+@pytest.mark.asyncio
+async def test_a_later_carousel_video_that_matches_resolves_the_original() -> None:
+    case = _case()
+    case["acquired"][_url(3)].update(frames="other", more_frames=["original"])
+
+    outcome, ports = await _identify(case, finalist_concurrency=1)
+
+    assert outcome.attribution.verdict == "replaced"
+    assert str(outcome.attribution.source.canonical_url) == _url(3)
+    assert ports.frames.calls.count("original") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_carousel_whose_videos_all_miss_is_no_match() -> None:
+    case = _case()
+    case["frames"]["other2"] = _frames(2)
+    case["matches"]["other2"] = [5, 0, 0]
+    case["acquired"][_url(3)].update(frames="other", more_frames=["other2"])
+
+    outcome, _ = await _identify(case)
+
+    assert (outcome.attribution.verdict, outcome.attribution.reason) == ("unresolved", "no_match")
+    assert outcome.attribution.candidates["no_match"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_first_video_that_fails_to_sample_falls_through_to_the_next() -> None:
+    case = _case()
+    case["acquired"][_url(3)].update(frames="unreadable", more_frames=["original"])
+
+    outcome, _ = await _identify(case, finalist_concurrency=1)
+
+    assert outcome.attribution.verdict == "replaced"
+    assert "frames_failed" not in outcome.attribution.candidates
+
+
+@pytest.mark.asyncio
+async def test_a_carousel_whose_every_video_fails_is_frames_failed() -> None:
+    case = _case()
+    case["acquired"][_url(3)].update(frames="unreadable", more_frames=["unreadable2"])
+
+    outcome, _ = await _identify(case)
+
+    assert outcome.attribution.candidates["frames_failed"] == 1
+
+
+@pytest.mark.asyncio
+async def test_carousel_videos_past_the_cap_are_never_sampled() -> None:
+    case = _case()
+    case["acquired"][_url(3)].update(frames="other", more_frames=["other", "other", "original"])
+
+    outcome, ports = await _identify(case, carousel_videos=3)
+
+    assert "original" not in ports.frames.calls
+    assert outcome.attribution.candidates["no_match"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_an_unmeasured_carousel_finalist_reads_only_its_first_video() -> None:
+    case = _photo_case(topics=[0.9])
+    case["acquired"][_url(3)]["more_frames"] = ["other"]
+
+    outcome, ports = await _identify_photos(case, KeywordEmbedder())
+
+    assert outcome.attribution.verdict == "replaced"
+    assert ports.transcriber.candidate_calls == ["original"]
