@@ -115,6 +115,18 @@ def _slides(report: SourceReport, artifact_root: Path, video: Path | None) -> li
     return slides
 
 
+def _videos(report: SourceReport, artifact_root: Path) -> list[Path]:
+    """Every video file of the report, in report order, kept inside the artifact root."""
+    root = artifact_root.resolve()
+    paths = []
+    for media in report.media:
+        if media.kind == "video":
+            path = (artifact_root / media.location).resolve()
+            if path.is_relative_to(root) and path.is_file():
+                paths.append(path)
+    return paths
+
+
 def _video(report: SourceReport, artifact_root: Path) -> Path | None:
     root = artifact_root.resolve()
     for media in report.media:
@@ -144,7 +156,13 @@ class RunnerAcquirer:
         result = await self._runner(candidate_id, url, root)
         if result.report is None:
             return None
-        return AcquiredCandidate(candidate_id, result.report, _video(result.report, root))
+        videos = _videos(result.report, root)
+        return AcquiredCandidate(
+            candidate_id,
+            result.report,
+            videos[0] if videos else None,
+            other_videos=tuple(videos[1:]),
+        )
 
     async def discard(self, candidate_id: str) -> None:
         if not re.fullmatch(OPAQUE_ID_PATTERN, candidate_id):
