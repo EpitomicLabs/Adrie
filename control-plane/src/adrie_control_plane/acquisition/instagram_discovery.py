@@ -145,7 +145,8 @@ def _video(node: dict[str, Any], owner: str) -> DiscoveredVideo | None:
 
 
 def _photo(node: dict[str, Any], owner: str) -> DiscoveredPhoto | None:
-    """A photo or carousel post with its images (spec 5c-2, G4); its videos are left out."""
+    """A photo or carousel post with its images (spec 5c-2, G4); a carousel's videos are
+    candidates through `_video`."""
     code = node.get("code")
     pk = numeric_id(node.get("pk"))
     media = _media_of(node)
@@ -182,10 +183,12 @@ def parse_profile(roots: Iterable[object], handle: str, limit: int) -> Discovery
             invalid += 1
             continue
         if media_type != VIDEO_MEDIA_TYPE:
-            photo_posts += 1
             if (photo := _photo(node, owner)) is not None:
                 photos.setdefault(photo.post_id, photo)
-            continue
+            # A carousel holding a video is a candidate too: its clip can be the original.
+            if not any(item.kind == "video" for item in _media_of(node)):
+                photo_posts += 1
+                continue
         video = _video(node, owner)
         if video is None:
             invalid += 1

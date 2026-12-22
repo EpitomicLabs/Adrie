@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-22 - Compare Instagram carousel videos in source attribution
+
+- Plan `docs/superpowers/plans/2026-12-22-instagram-carousel-candidates.md` (spec `docs/superpowers/specs/2026-12-22-instagram-carousel-candidates-design.md`), on the local branch `fix/instagram-carousel-videos`. Not pushed.
+- Gap: anonymous Instagram profile discovery treated every carousel as a photo post and dropped its videos, and an acquired candidate was compared through its first video only. A repost of a carousel clip therefore always ended `unresolved` / `no_match`.
+- Found while diagnosing run `wf_608d5ee480a4406235b24488` (credit `@desta80s`). That run's original was most likely an Instagram Story, which is not on the profile grid, so this change would not have resolved it. Its `unresolved` verdict was right: the three videos in the window were compared, and the best scored 10 inliers against the 40 needed.
+- A carousel on the profile grid that holds a video is now a candidate. It still feeds the photo slides, and is no longer counted as a dropped photo post. A carousel without a video is never a candidate.
+- An acquired candidate carries its later videos (`AcquiredCandidate.other_videos`). When repost frames exist, the first video is compared, then the later ones in turn, up to `Tuning.carousel_videos` (5, the first included). The first accepted one ends the search. A video whose frames fail is skipped, and `frames_failed` is the reason only when every video failed. The acceptance thresholds did not change. With no repost frames, the topic check still reads the first video only.
+- Checks: `make test` 5,922 passed and 264 skipped; `make lint` clean. Not tested: a live profile read that proves the anonymous grid carries `carousel_media` with videos. The photo slides already rely on it, but the sanitized fixture holds single videos only.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the local stack and the VPS.
+- One anonymous live read of a profile with a video carousel, to prove the grid shape.
+- Deploy `6bc50bff` to the VPS (it still runs `7a61c6e0`).
+- Instagram Story and Highlights discovery stays parked: it needs a signed-in account, and a Story is gone after 24 hours.
+
+## 2026-12-22 - Deploy 6bc50bff to the local stack
+
+- The local stack runs master `6bc50bff`, the merge of PR #198: task queues `adrie-*`, code in `/opt/adrie`, user `adrie`. No migration.
+- Rollback to `7a61c6e0`: `D:/thoth-tmp/deploy-6bc50bff/rollback.sh`. It refuses while a workflow runs.
+- The main checkout was moved to `6bc50bff`. Its Compose files are now `compose.local.*.yml`, and their settings resolve to the running stack.
+- Not tested after the deploy: a real run on the new queues.
+- The VPS still runs `7a61c6e0` until its own approval.
+
 ## 2026-12-21 - Name the task queues and the image paths Adrie
 
 - Rename design PR 3 (plan `docs/history/superpowers/plans/2026-12-21-adrie-runtime-names.md`), on the local branch `chore/adrie-runtime-names`. Not pushed.

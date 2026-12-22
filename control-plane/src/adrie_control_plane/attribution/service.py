@@ -101,6 +101,9 @@ class Tuning:
     # Four finalists at concurrency 2 still take two batches (spec 2026-12-06).
     max_finalists: int = 4
     finalist_concurrency: int = 2
+    # The most videos of one finalist compared, the first included: an Instagram carousel can
+    # hold its matching clip after the first (spec 2026-12-22).
+    carousel_videos: int = 5
     # Reactions (spec 2026-10-13): only the first minutes are transcribed; the thresholds are
     # calibrated on the reaction goldens.
     transcript_seconds: float = 180.0
@@ -596,28 +599,14 @@ class SourceAttributor:
             finalist.rejected = "acquisition_failed"
             return
         finalist.acquired = acquired
+        if repost:
+            # Matched footage is the source whatever its genre: vision calls talking-head
+            # originals "commentary", so the genre checks below run only when unmeasured.
+            await self._compare_videos(finalist, acquired, repost, masked)
+            return
         frames = await self._frames(acquired.video, self._tuning.candidate_seconds)
         if acquired.video is not None and not frames:
             finalist.rejected = "frames_failed"
-            return
-        if repost:
-            candidate = await self._prepare(frames)
-            scores = (
-                await self._guard(self._ports.matcher.compare(repost, candidate), "match")
-                if candidate
-                else None
-            )
-            summary = summarize_matches(scores or [], min_inliers=self._tuning.min_inliers)
-            if summary is None:
-                finalist.rejected = "no_video"
-                return
-            finalist.matched_frames, finalist.inliers = summary
-            if finalist.matched_frames < self._tuning.min_matched_frames and not (
-                await self._masked_match(finalist, frames, masked)
-            ):
-                finalist.rejected = "no_match"
-            # Matched footage is the source whatever its genre: vision calls talking-head
-            # originals "commentary", so the genre checks below run only when unmeasured.
             return
         if frames:
             await progress.step("attribution.ask_vision")
@@ -633,6 +622,55 @@ class SourceAttributor:
             return
         if not await self._on_topic(finalist, acquired, topic):
             finalist.rejected = "off_topic"
+
+    async def _compare_videos(
+        self,
+        finalist: _Finalist,
+        acquired: AcquiredCandidate,
+        repost: object,
+        masked: _MaskedRepost | None,
+    ) -> None:
+        """The finalist's first video, then a carousel's later ones (spec 2026-12-22), up to
+        `carousel_videos`: the first accepted one ends the search; with none, the best one's
+        numbers stay on the rejected finalist."""
+        videos = [video for video in (acquired.video, *acquired.other_videos) if video is not None]
+        videos = videos[: self._tuning.carousel_videos]
+        failed = 0
+        best: tuple[int, int] | None = None
+        for item, video in enumerate(videos, start=1):
+            frames = await self._frames(video, self._tuning.candidate_seconds)
+            if not frames:
+                failed += 1
+                continue
+            candidate = await self._prepare(frames)
+            scores = (
+                await self._guard(self._ports.matcher.compare(repost, candidate), "match")
+                if candidate
+                else None
+            )
+            summary = summarize_matches(scores or [], min_inliers=self._tuning.min_inliers)
+            if summary is None:
+                continue
+            finalist.matched_frames, finalist.inliers = summary
+            if summary[0] >= self._tuning.min_matched_frames or await self._masked_match(
+                finalist, frames, masked
+            ):
+                if item > 1:
+                    logger.info(
+                        "attribution matched carousel video candidate=%s item=%d",
+                        finalist.candidate_id,
+                        item,
+                    )
+                return
+            if best is None or summary[1] > best[1]:
+                best = summary
+        if videos and failed == len(videos):
+            finalist.rejected = "frames_failed"
+        elif best is None:
+            finalist.rejected = "no_video"
+        else:
+            finalist.matched_frames, finalist.inliers = best
+            finalist.rejected = "no_match"
 
     async def _masked_match(
         self, finalist: _Finalist, frames: list[Frame], masked: _MaskedRepost | None

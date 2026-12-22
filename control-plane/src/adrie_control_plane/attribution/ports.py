@@ -139,6 +139,8 @@ class AcquiredCandidate:
     candidate_id: str
     report: SourceReport
     video: Path | None
+    # A carousel's later videos, in report order: compared when the first does not match.
+    other_videos: tuple[Path, ...] = ()
 
 
 class FrameSource(Protocol):

@@ -232,7 +232,9 @@ class ReplayAcquirer:
         if entry is None:
             return None
         video = Path(f"{entry['frames']}.mp4") if entry.get("frames") else None
-        return AcquiredCandidate(candidate_id, parse_report(entry["report"]), video)
+        more = tuple(Path(f"{key}.mp4") for key in entry.get("more_frames", []))
+        report = parse_report(entry["report"])
+        return AcquiredCandidate(candidate_id, report, video, other_videos=more)
 
     async def discard(self, candidate_id: str) -> None:
         self.discarded.append(candidate_id)

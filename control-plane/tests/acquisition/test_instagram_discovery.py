@@ -333,4 +333,26 @@ async def test_photo_posts_are_listed_with_their_images() -> None:
     ]
     assert [str(url) for url in result.photos[0].image_urls] == ["https://cdn.example/1.jpg"]
     assert str(result.photos[1].canonical_url) == "https://www.instagram.com/p/code_003/"
-    assert result.drops.photo_posts == 2
+    assert result.drops.photo_posts == 1
+    assert "3100000000000000003" in [video.post_id for video in result.videos]
+
+
+@pytest.mark.asyncio
+async def test_a_carousel_with_a_video_is_a_candidate_and_one_without_is_not() -> None:
+    image = {"image_versions2": {"candidates": [{"url": "https://cdn.example/1.jpg", "width": 9}]}}
+    video = {"video_versions": [{"url": "https://cdn.example/v"}]}
+    nodes = [
+        _node(1),
+        _node(2, media_type=8, carousel_media=[image, image]),
+        _node(3, media_type=8, carousel_media=[image, video]),
+    ]
+    result = await _discover(FakeFetcher(_page(nodes)))
+    assert sorted(v.post_id for v in result.videos) == [
+        "3100000000000000001",
+        "3100000000000000003",
+    ]
+    assert sorted(p.post_id for p in result.photos) == [
+        "3100000000000000002",
+        "3100000000000000003",
+    ]
+    assert result.drops.photo_posts == 1

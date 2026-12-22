@@ -201,6 +201,42 @@ async def test_the_runner_acquirer_returns_the_candidate_and_its_video(tmp_path:
 
     assert acquired is not None and acquired.candidate_id == candidate
     assert acquired.video == (tmp_path / report.media[0].location).resolve()
+    assert acquired.other_videos == ()
+
+
+@pytest.mark.asyncio
+async def test_the_runner_acquirer_returns_every_video_of_a_carousel(tmp_path: Path) -> None:
+    # A carousel's later clips are compared too; a missing file is left out. A location
+    # outside the root cannot be built: the report model refuses "..".
+    candidate = f"{WORKFLOW}-c1"
+    data = json.loads(_report(candidate).model_dump_json())
+    first = data["media"][0]
+    folder = f"reports/{candidate}/media"
+    items = [("image", "cover.jpg"), ("video", "a.mp4"), ("video", "b.mp4"), ("video", "gone.mp4")]
+    data["media"] = [
+        {
+            **first,
+            "media_id": f"media_{n}",
+            "index": n,
+            "kind": kind,
+            "media_type": "image/jpeg" if kind == "image" else "video/mp4",
+            "location": f"{folder}/{name}",
+        }
+        for n, (kind, name) in enumerate(items, start=1)
+    ]
+    report = SourceReport.model_validate_json(json.dumps(data))
+    (tmp_path / folder).mkdir(parents=True)
+    for name in ("cover.jpg", "a.mp4", "b.mp4"):
+        (tmp_path / folder / name).write_bytes(b"\x00" * 2000)
+
+    async def runner(*_: Any) -> AcquisitionResult:
+        return AcquisitionResult(report=report)
+
+    acquired = await RunnerAcquirer(runner, tmp_path).acquire(candidate, ORIGINAL)
+
+    assert acquired is not None
+    assert acquired.video == (tmp_path / folder / "a.mp4").resolve()
+    assert acquired.other_videos == ((tmp_path / folder / "b.mp4").resolve(),)
 
 
 @pytest.mark.asyncio
