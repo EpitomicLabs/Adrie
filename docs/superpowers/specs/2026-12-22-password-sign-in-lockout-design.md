@@ -52,7 +52,7 @@ before the route is exposed. This change adds that lockout.
   (Caddy `@outside` plus the host firewall). On the local stack the header is absent, so every attempt
   shares one key.
 - **Order in the route.** Same-site check and `not_configured` as today, then: if the sign-in is closed,
-  answer 429 `sign_in_paused`; if the address is locked, answer 429 `too_many_attempts`. Only then take the
+  answer 429 `sign_in_paused`; if the address is locked, answer 429 `password_locked` (not `too_many_attempts`, which the emailed-code page already uses with other copy). Only then take the
   guard's lock, compare in constant time, and on failure record it and sleep `FAILED_PASSWORD_DELAY` while
   still holding the lock, so parallel guesses wait in line. On success clear that address's failures
   (not the global count).
