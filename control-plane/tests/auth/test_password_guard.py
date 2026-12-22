@@ -3,7 +3,10 @@
 import asyncio
 import time
 
-from adrie_control_plane.auth.password_guard import PasswordGuard
+import pytest
+from starlette.requests import Request
+
+from adrie_control_plane.auth.password_guard import SHARED_ADDRESS, PasswordGuard, client_address
 
 
 class Check:
@@ -109,3 +112,24 @@ async def test_the_address_map_is_capped() -> None:
     for n in range(5):
         await fail(subject, f"198.51.100.{n}")
     assert len(subject._failures) <= 3
+
+
+def request_from(value: str | None) -> Request:
+    headers = [] if value is None else [(b"cf-connecting-ip", value.encode())]
+    return Request({"type": "http", "headers": headers})
+
+
+@pytest.mark.parametrize(
+    ("value", "key"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("abc", SHARED_ADDRESS),
+        (None, SHARED_ADDRESS),
+    ],
+)
+def test_an_ipv6_host_counts_as_its_64_block(value, key) -> None:
+    """One IPv6 connection holds a whole /64 and could rotate through it."""
+    assert client_address(request_from(value)) == key

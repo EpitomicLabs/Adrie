@@ -24,12 +24,18 @@ Verdict = Literal["ok", "bad_credentials", "password_locked", "sign_in_paused"]
 
 
 def client_address(request: Request) -> str:
-    """The visitor's address as Cloudflare saw it; only Cloudflare can reach the public stack."""
+    """The visitor's address as Cloudflare saw it; only Cloudflare can reach the public stack.
+
+    An IPv6 visitor counts as its /64 block: one connection holds the whole block and could rotate.
+    """
     value = request.headers.get("cf-connecting-ip", "").strip()
     try:
-        return str(ipaddress.ip_address(value))
+        address = ipaddress.ip_address(value)
     except ValueError:
         return SHARED_ADDRESS
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
 
 
 class PasswordGuard:
