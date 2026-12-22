@@ -15,7 +15,7 @@ import { AuthCard } from "./AuthCard";
 import { sameSite } from "./VerifyPage";
 
 /** Every /login?error= code has fixed copy (spec 2026-10-19, section 2); others read as a failed sign-in. */
-const ERRORS = new Set(["unverified_email", "not_allowed", "provider_error", "not_configured", "too_many_codes", "too_soon", "code_not_sent", "unavailable", "bad_credentials", "cross_site_request"]);
+const ERRORS = new Set(["unverified_email", "not_allowed", "provider_error", "not_configured", "too_many_codes", "too_soon", "code_not_sent", "unavailable", "bad_credentials", "password_locked", "sign_in_paused", "cross_site_request"]);
 const LABELS: Record<string, MessageKey> = { google: "signin.google", github: "signin.github" };
 /** The env username and password: a form, not a provider link (operator 2026-11-25). */
 const PASSWORD = "password";
