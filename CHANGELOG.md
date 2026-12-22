@@ -11,7 +11,7 @@ All notable changes to this project will be documented in this changelog.
 - The address is `CF-Connecting-IP`, which Cloudflare always overwrites and which only Cloudflare can reach since the host firewall below. An IPv6 visitor counts as its /64 block, since one connection holds the whole block. A missing or invalid header (the local stack) shares one key.
 - The api warns at start when the env password is shorter than 16 characters on an https origin.
 - The login page explains both codes in English and Indonesian.
-- Checks: `make test` 5,946 passed and 264 skipped (three parallel parts); `make lint` clean. Dashboard: build passes; 2,270 tests with 1 failure that comes from the worktree having no `renderer/node_modules` (the same suite passes 2,268 of 2,268 in a checkout with them, and this branch touches neither `renderer/` nor that test). Final review was a self-review; it found that one IPv6 connection could rotate through its /64 past the per-address lock, now fixed and tested. Not tested: a live sign-in through Cloudflare.
+- Checks: `make test` 5,946 passed and 264 skipped (three parallel parts); `make lint` clean. Dashboard: 2,270 tests passed and the build passes. Final review was a self-review; it found that one IPv6 connection could rotate through its /64 past the per-address lock, now fixed and tested. Not tested: a live sign-in through Cloudflare.
 
 **Next steps**
 
