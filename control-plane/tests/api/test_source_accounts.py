@@ -221,6 +221,10 @@ async def test_the_proxy_pool_assigns_one_proxy_per_account() -> None:
             json={"platform": "instagram", "label": "b", "cookies": COOKIES, "proxy_id": first},
         )
         assert (taken.status_code, taken.json()["detail"]["code"]) == (409, "proxy_in_use")
+        (shared, _) = _clean(await api.get("/source-proxies", headers=AUTH)).json()
+        assert shared["accounts"] == [
+            {"id": account["id"], "platform": "instagram", "label": "a"},
+        ]
         held = await api.delete(f"/source-proxies/{first}", headers=AUTH)
         assert (held.status_code, held.json()["detail"]["code"]) == (409, "proxy_in_use")
         moved = await api.patch(
@@ -318,7 +322,7 @@ async def test_a_proxy_taken_between_the_check_and_the_write_is_a_conflict(
         body = {"platform": "instagram", "cookies": COOKIES, "proxy_id": proxy["id"]}
         await api.post("/source-accounts", headers=AUTH, json={**body, "label": "a"})
         # The check sees a free proxy; the unique constraint catches the race instead.
-        monkeypatch.setattr(store, "_holder", lambda session, proxy_id: None)
+        monkeypatch.setattr(store, "_holder", lambda *args: None)
         raced = await api.post("/source-accounts", headers=AUTH, json={**body, "label": "b"})
         assert (raced.status_code, raced.json()["detail"]["code"]) == (409, "proxy_in_use")
 

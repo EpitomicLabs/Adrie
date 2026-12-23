@@ -16,6 +16,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     TypeDecorator,
+    UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -75,6 +76,8 @@ class SourceProxyRow(Base):
 
 class SourceAccountRow(Base):
     __tablename__ = "source_accounts"
+    # A proxy serves one account per platform (editor migration 0041).
+    __table_args__ = (UniqueConstraint("platform", "proxy_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     platform: Mapped[str] = mapped_column(String)
@@ -92,7 +95,7 @@ class SourceAccountRow(Base):
     cookie_names: Mapped[list[str]] = mapped_column(JSON)
     cookies_earliest_expiry: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     proxy_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid, ForeignKey("source_proxies.id", ondelete="RESTRICT"), unique=True, nullable=True
+        Uuid, ForeignKey("source_proxies.id", ondelete="RESTRICT"), nullable=True
     )
     locale: Mapped[str] = mapped_column(String, default="id-ID")
     timezone: Mapped[str] = mapped_column(String, default="Asia/Jakarta")

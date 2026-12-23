@@ -5940,6 +5940,37 @@
         "title": "PromptTemplateRevision",
         "type": "object"
       },
+      "ProxyAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "tiktok",
+              "threads",
+              "instagram",
+              "x",
+              "youtube"
+            ],
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "label"
+        ],
+        "title": "ProxyAccount",
+        "type": "object"
+      },
       "ProxyCheck": {
         "additionalProperties": false,
         "properties": {
@@ -9313,6 +9344,7 @@
       },
       "SourceProxy": {
         "additionalProperties": false,
+        "description": "`accounts` is every account behind the proxy, one per platform; the `account_*` fields\nname the first, for older clients.",
         "properties": {
           "account_id": {
             "anyOf": [
@@ -9353,6 +9385,13 @@
               }
             ],
             "title": "Account Platform"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ProxyAccount"
+            },
+            "title": "Accounts",
+            "type": "array"
           },
           "display": {
             "title": "Display",

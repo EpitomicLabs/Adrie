@@ -11,6 +11,8 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import {
   errorKey,
   platformLabel,
+  proxyPlatforms,
+  proxyRival,
   type SourceAccount,
   type SourceAccountsClient,
   type SourceProxy,
@@ -119,11 +121,13 @@ export function AccountRow({ account, proxies, budget, now, client, onChanged, n
         <option value="">{t("sa.direct")}</option>
         {!listed && account.proxy_id && <option value={account.proxy_id}>{account.proxy_display ?? t("sa.unlisted")}</option>}
         {proxies.map((proxy) => {
-          const held = proxy.account_id != null && proxy.account_id !== account.id;
+          const rival = proxyRival(proxy, account.platform, account.id);
+          const shared = proxyPlatforms(proxy, account.id);
           const failing = proxy.last_check_result != null && proxy.last_check_result !== "ok";
-          return <option key={proxy.id} value={proxy.id} disabled={held}>
+          return <option key={proxy.id} value={proxy.id} disabled={rival !== undefined}>
             {proxy.display}
-            {held ? ` · ${t("sa.inUse", { platform: platformLabel(proxy.account_platform ?? ""), label: proxy.account_label ?? "" })}` : ""}
+            {rival ? ` · ${t("sa.inUse", { platform: platformLabel(rival.platform), label: rival.label })}`
+              : shared ? ` · ${t("sa.alsoServes", { platforms: shared })}` : ""}
             {failing ? ` · ${t("sa.proxyFailing")}` : ""}
           </option>;
         })}

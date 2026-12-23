@@ -16,6 +16,8 @@ import {
   SourceAccountsRequestError,
   errorKey,
   platformLabel,
+  proxyPlatforms,
+  proxyRival,
   type CookieValidation,
   type SourceAccount,
   type SourceAccountsClient,
@@ -121,8 +123,10 @@ function CookieInput({ platform, client, onChange }: {
   </div>;
 }
 
-/** Direct, or one pool proxy; a proxy another account holds is shown but cannot be chosen. */
-function ProxySelect({ proxies, value, onChange, currentProxyId, currentDisplay, onImportProxies }: {
+/** Direct, or one pool proxy; one that serves another account of `platform` cannot be chosen. */
+function ProxySelect({ platform, accountId, proxies, value, onChange, currentProxyId, currentDisplay, onImportProxies }: {
+  platform: SourcePlatform;
+  accountId?: string;
   proxies: SourceProxy[];
   value: string | null;
   onChange: (proxyId: string | null) => void;
@@ -141,10 +145,12 @@ function ProxySelect({ proxies, value, onChange, currentProxyId, currentDisplay,
       <SelectContent><SelectGroup>
         <SelectItem value={DIRECT}><span className="flex flex-col"><strong className="font-medium">{t("sa.direct")}</strong><span className="text-xs text-muted-ink">{t("sa.noProxy")}</span></span></SelectItem>
         {proxies.map((proxy) => {
-          const held = proxy.account_label !== null && proxy.id !== currentProxyId;
-          return <SelectItem key={proxy.id} value={proxy.id} disabled={held}>
+          const rival = proxyRival(proxy, platform, accountId);
+          const shared = proxyPlatforms(proxy, accountId);
+          return <SelectItem key={proxy.id} value={proxy.id} disabled={rival !== undefined}>
             <span className="flex flex-col"><strong className="font-medium">{proxy.display}</strong>
-              <span className="text-xs text-muted-ink">{held ? t("sa.inUse", { platform: platformLabel(proxy.account_platform ?? ""), label: proxy.account_label ?? "" }) : t("sa.available")}</span></span>
+              <span className="text-xs text-muted-ink">{rival ? t("sa.inUse", { platform: platformLabel(rival.platform), label: rival.label })
+                : shared ? t("sa.alsoServes", { platforms: shared }) : t("sa.available")}</span></span>
           </SelectItem>;
         })}
       </SelectGroup></SelectContent>
@@ -181,6 +187,12 @@ export function AddAccountDialog({ open, onOpenChange, client, platform: initial
     }
   }, [open, initialPlatform]);
 
+  function choosePlatform(next: SourcePlatform) {
+    setPlatform(next);
+    const chosen = proxies.find((proxy) => proxy.id === proxyId);
+    if (chosen && proxyRival(chosen, next)) setProxyId(null);
+  }
+
   async function save() {
     setSaving(true);
     setError("");
@@ -199,7 +211,7 @@ export function AddAccountDialog({ open, onOpenChange, client, platform: initial
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <label className={LABEL} htmlFor="sa-platform">{t("sa.platform")}</label>
-        <Select value={platform} onValueChange={(next) => setPlatform(next as SourcePlatform)}>
+        <Select value={platform} onValueChange={(next) => choosePlatform(next as SourcePlatform)}>
           <SelectTrigger id="sa-platform" aria-label={t("sa.platform")} className="w-full"><SelectValue>{platformLabel(platform)}</SelectValue></SelectTrigger>
           <SelectContent><SelectGroup>{PLATFORMS.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.label}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
@@ -207,7 +219,7 @@ export function AddAccountDialog({ open, onOpenChange, client, platform: initial
       <Field label={t("sa.label")}>
         <Input maxLength={64} placeholder={t("sa.labelPlaceholder")} value={label} onChange={(event) => setLabel(event.target.value)} />
       </Field>
-      <ProxySelect proxies={proxies} value={proxyId} onChange={setProxyId} onImportProxies={onImportProxies} />
+      <ProxySelect platform={platform} proxies={proxies} value={proxyId} onChange={setProxyId} onImportProxies={onImportProxies} />
       <div className="flex flex-col gap-1.5">
         <span className={LABEL}>{t("sa.cookieExport")}</span>
         <CookieInput key={`${open}`} platform={platform} client={client} onChange={(text, valid) => setCookies({ text, valid })} />
@@ -349,7 +361,7 @@ export function EditAccountDialog({ account, onOpenChange, client, proxies, onSa
       <Field label={t("sa.label")}>
         <Input maxLength={64} value={label} onChange={(event) => setLabel(event.target.value)} />
       </Field>
-      <ProxySelect proxies={proxies} value={proxyId} onChange={setProxyId} currentProxyId={account.proxy_id}
+      <ProxySelect platform={account.platform} accountId={account.id} proxies={proxies} value={proxyId} onChange={setProxyId} currentProxyId={account.proxy_id}
         currentDisplay={account.proxy_display} onImportProxies={onImportProxies} />
       <p className="text-xs text-muted-ink">{t("sa.oneProxy")}</p>
       <Field label={t("sa.locale")}>

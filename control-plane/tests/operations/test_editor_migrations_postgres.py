@@ -39,7 +39,7 @@ def _tables() -> set[str]:
 
 
 def test_fresh_database_applies_every_revision_and_a_rerun_applies_none() -> None:
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 40
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 41
     assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 0
     assert {"alembic_version", "studio_import_drafts", "studio_import_decisions"} <= _tables()
     assert {"source_account_policies", "source_proxies", "source_accounts"} <= _tables()
@@ -92,7 +92,7 @@ def test_database_migrated_before_alembic_is_adopted_and_only_the_rest_applied()
         for migration in sorted(MIGRATIONS.glob("*.sql"))[:6]:
             connection.execute(migration.read_text(encoding="utf-8"))
 
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 34  # 40 minus the 6 applied by hand
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 35  # 41 minus the 6 applied by hand
     assert {"studio_import_drafts", "studio_import_decisions"} <= _tables()
 
 
@@ -412,10 +412,12 @@ def test_existing_projects_move_to_the_bootstrap_workspace(tmp_path: Path) -> No
     (before / "alembic" / "versions" / "0039_style_harness_runs.py").unlink()
     (before / "0040_adrie_bootstrap_workspace.sql").unlink()
     (before / "alembic" / "versions" / "0040_adrie_bootstrap_workspace.py").unlink()
+    (before / "0041_source_proxy_per_platform.sql").unlink()
+    (before / "alembic" / "versions" / "0041_source_proxy_per_platform.py").unlink()
     assert apply_editor_migrations(DATABASE_URL, before) == 13
     with psycopg.connect(DATABASE_URL) as connection:
         connection.execute("INSERT INTO projects (project_id, name) VALUES ('p-legacy', 'Legacy')")
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 27
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 28
     with psycopg.connect(DATABASE_URL) as connection:
         assert connection.execute(
             "SELECT workspace_id FROM projects WHERE project_id = 'p-legacy'"
@@ -591,9 +593,9 @@ def test_migration_0036_upgrades_default_v2_presets_only(tmp_path: Path) -> None
     shutil.copytree(MIGRATIONS, upto)
     later_files = [
         *upto.glob("003[789]_*.sql"),
-        *upto.glob("0040_*.sql"),
+        *upto.glob("004[01]_*.sql"),
         *(upto / "alembic" / "versions").glob("003[789]_*.py"),
-        *(upto / "alembic" / "versions").glob("0040_*.py"),
+        *(upto / "alembic" / "versions").glob("004[01]_*.py"),
     ]
     for later in later_files:
         later.unlink()
@@ -642,4 +644,4 @@ def test_migration_0036_upgrades_default_v2_presets_only(tmp_path: Path) -> None
 
     assert apply_editor_migrations(DATABASE_URL, upto) == 0
     assert rows()["proj_a"][1] == 14
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 4  # 0037 to 0040 on top
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 5  # 0037 to 0041 on top

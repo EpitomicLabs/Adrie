@@ -29,6 +29,16 @@ export function platformLabel(platform: string): string {
   return PLATFORMS.find((entry) => entry.id === platform)?.label ?? platform;
 }
 
+/** The other account of this platform behind the proxy; a proxy serves one account per platform. */
+export function proxyRival(proxy: SourceProxy, platform: SourcePlatform, accountId?: string) {
+  return proxy.accounts?.find((held) => held.platform === platform && held.id !== accountId);
+}
+
+/** The platforms of the accounts behind the proxy, for a picker: "TikTok, X". */
+export function proxyPlatforms(proxy: SourceProxy, accountId?: string): string {
+  return (proxy.accounts ?? []).filter((held) => held.id !== accountId).map((held) => platformLabel(held.platform)).join(", ");
+}
+
 export const REQUIRED_COOKIES: Record<SourcePlatform, string[]> = {
   tiktok: ["sessionid"],
   threads: ["sessionid"],

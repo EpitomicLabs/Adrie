@@ -185,11 +185,12 @@ export function ProxySection({ client, proxies, onChanged, importing, onImportin
     {proxies.length ? <Table className={STACKED.table} aria-label={t("px.pool")}>
       <TableHeader className={STACKED.head}><TableRow>{columns.map((name) => <TableHead key={name}>{t(name)}</TableHead>)}</TableRow></TableHeader>
       <TableBody className={STACKED.body}>{proxies.map((proxy) => {
-        const held = proxy.account_label !== null;
+        const holders = (proxy.accounts ?? []).map((account) => `${platformLabel(account.platform)} · ${account.label}`).join(", ");
+        const held = holders !== "";
         const name = nameOf(proxy);
         return <TableRow key={proxy.id} className={STACKED.row}>
           <TableCell className={cn(STACKED.cell, STACKED.wide, "font-medium text-ink [overflow-wrap:anywhere]")}>{proxy.display}</TableCell>
-          <TableCell data-label={t("px.col.assigned")} className={cn(STACKED.cell, held ? "text-ink [overflow-wrap:anywhere]" : "text-muted-ink")}>{held ? `${platformLabel(proxy.account_platform ?? "")} · ${proxy.account_label}` : t("px.free")}</TableCell>
+          <TableCell data-label={t("px.col.assigned")} className={cn(STACKED.cell, held ? "text-ink [overflow-wrap:anywhere]" : "text-muted-ink")}>{holders || t("px.free")}</TableCell>
           <TableCell data-label={t("px.col.check")} className={STACKED.cell}>{check(proxy)}</TableCell>
           <TableCell className={cn(STACKED.cell, STACKED.wide)}><div className="flex flex-wrap gap-1.5">
             <Button variant="outline" size="sm" disabled={testing !== null} aria-label={t("px.testLabel", { name })}
