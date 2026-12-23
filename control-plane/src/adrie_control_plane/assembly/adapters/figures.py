@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import httpx
@@ -12,7 +13,10 @@ from adrie_control_plane.assembly.figures import FigureAnswer
 logger = logging.getLogger(__name__)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-TIMEOUT_SECONDS = 60.0
+TIMEOUT_SECONDS = 60.0  # the wait for the next byte, not the whole call
+# Twice the longest real answer (11,598 tokens, thinking included), and above the slowest one.
+MAX_TOKENS = 24_000
+TOTAL_SECONDS = 240.0
 
 
 class AgnoFigureModel:
@@ -35,6 +39,7 @@ class AgnoFigureModel:
                 base_url=self._base_url,
                 timeout=TIMEOUT_SECONDS,
                 max_retries=1,
+                max_tokens=MAX_TOKENS,
                 http_client=http,
                 temperature=0.0,
             ),
@@ -43,7 +48,8 @@ class AgnoFigureModel:
             telemetry=False,
         )
         try:
-            run = await agent.arun(input=prompt)
+            async with asyncio.timeout(TOTAL_SECONDS):
+                run = await agent.arun(input=prompt)
         except Exception:
             logger.warning("figures unavailable; the content set continues without them")
             return None

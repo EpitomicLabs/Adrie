@@ -695,6 +695,7 @@ async def _run_vision_agent(marked: bytes, key: str, model: str) -> Any:
                 base_url=OPENROUTER_BASE_URL,
                 timeout=60.0,
                 max_retries=1,
+                max_tokens=300,  # two numbers; a looping model must stop
                 http_client=http,
             ),
             output_schema=_VisionPick,
@@ -702,7 +703,8 @@ async def _run_vision_agent(marked: bytes, key: str, model: str) -> Any:
             telemetry=False,
         )
         images = [Image(content=marked, mime_type="image/png")]
-        return await agent.arun(input=VISION_PROMPT, images=images)
+        async with asyncio.timeout(90.0):
+            return await agent.arun(input=VISION_PROMPT, images=images)
     finally:
         await http.aclose()
 

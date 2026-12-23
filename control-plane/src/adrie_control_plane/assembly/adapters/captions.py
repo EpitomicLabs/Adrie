@@ -6,6 +6,7 @@ screens, and title cards read as captions would otherwise mute an original's aud
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Sequence
 
@@ -18,7 +19,9 @@ from adrie_control_plane.attribution.ports import Frame
 logger = logging.getLogger(__name__)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-TIMEOUT_SECONDS = 60.0
+TIMEOUT_SECONDS = 60.0  # the wait for the next byte, not the whole call
+TOTAL_SECONDS = 90.0
+MAX_TOKENS = 300  # the answer is one yes or no
 MAX_FRAMES = 3
 PROMPT = (
     "These are frames from a short video. Does the video carry burned-in speech captions: "
@@ -53,6 +56,7 @@ class AgnoCaptionJudge:
                 base_url=self._base_url,
                 timeout=TIMEOUT_SECONDS,
                 max_retries=1,
+                max_tokens=MAX_TOKENS,
                 http_client=http,
             ),
             output_schema=CaptionCheck,
@@ -61,7 +65,8 @@ class AgnoCaptionJudge:
         )
         images = [Image(content=f.jpeg, mime_type="image/jpeg") for f in frames[:MAX_FRAMES]]
         try:
-            run = await agent.arun(input=PROMPT, images=images)
+            async with asyncio.timeout(TOTAL_SECONDS):
+                run = await agent.arun(input=PROMPT, images=images)
         except Exception:
             logger.warning("caption check unavailable; the rule-based verdict stands")
             return None

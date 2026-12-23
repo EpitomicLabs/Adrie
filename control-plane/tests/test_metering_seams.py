@@ -103,7 +103,8 @@ async def test_an_agno_call_closes_the_http_client_it_used(monkeypatch) -> None:
     assert client.is_closed
 
 
-def test_every_agno_model_is_given_a_client_the_adapter_closes() -> None:
+def test_every_agno_model_has_a_client_the_adapter_closes_and_limits() -> None:
+    """The limits: on 2026-12-23 a looping model wrote 16,384 tokens for nine minutes."""
     from pathlib import Path
 
     import adrie_control_plane
@@ -112,6 +113,7 @@ def test_every_agno_model_is_given_a_client_the_adapter_closes() -> None:
     for path in root.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         for call in text.split("OpenAILike(")[1:]:
-            assert "http_client=" in call.split(")", 1)[0], (
-                f"{path.name} builds OpenAILike without http_client"
-            )
+            arguments = call.split(")", 1)[0]
+            for needed in ("http_client=", "max_tokens="):
+                assert needed in arguments, f"{path.name} builds OpenAILike without {needed}"
+            assert "asyncio.timeout(" in text, f"{path.name} has no limit on the whole call"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import io
 import json
 from typing import Any
@@ -320,6 +322,92 @@ async def test_vision_classifies_and_raises_when_down() -> None:
     with pytest.raises(AttributionError) as raised:
         await reader.classify(frames)
     assert raised.value.code == "vision_unavailable"
+
+
+QWEN, GEMINI = "qwen/qwen3-vl-30b-a3b-instruct", "google/gemini-3.1-flash-lite"
+READ = json.dumps({"headline": "BANJIR", "scene": "a flooded street"})
+#: What the provider sent on 2026-12-23: one text copied over and over, cut inside the string.
+LOOPED = '{"headline": "' + "banjir " * 200
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_an_answer_that_never_closes_is_read_by_the_fallback_model() -> None:
+    _require_module("openai")
+    from adrie_control_plane.attribution.adapters.vision import (
+        MAX_TOKENS,
+        OPENROUTER_BASE_URL,
+        AgnoVisionReader,
+    )
+
+    route = respx.post(f"{OPENROUTER_BASE_URL}/chat/completions")
+    route.side_effect = [_completion(LOOPED), _completion(READ)]
+    reader = AgnoVisionReader("synthetic-key", QWEN, fallback=GEMINI)
+
+    assert (await reader.read_cover([Frame(0.0, _tiny_jpeg())])).headline == "BANJIR"
+    asked = [json.loads(call.request.content) for call in route.calls]
+    assert [body["model"] for body in asked] == [QWEN, GEMINI]
+    assert [body["max_tokens"] for body in asked] == [MAX_TOKENS, MAX_TOKENS]
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(("fallback", "asked"), [(GEMINI, 2), (None, 1)])
+async def test_vision_is_unavailable_when_no_model_answers(
+    fallback: str | None, asked: int
+) -> None:
+    _require_module("openai")
+    from adrie_control_plane.attribution.adapters.vision import (
+        OPENROUTER_BASE_URL,
+        AgnoVisionReader,
+    )
+
+    route = respx.post(f"{OPENROUTER_BASE_URL}/chat/completions").mock(
+        return_value=_completion(LOOPED)
+    )
+    reader = AgnoVisionReader("synthetic-key", QWEN, fallback=fallback)
+
+    with pytest.raises(AttributionError) as raised:
+        await reader.read_cover([Frame(0.0, _tiny_jpeg())])
+    assert (raised.value.code, route.call_count) == ("vision_unavailable", asked)
+
+
+@pytest.mark.asyncio
+async def test_a_provider_that_drips_bytes_is_cut_at_the_total_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each byte resets the read timeout, so only a limit on the whole call ends it."""
+    _require_module("openai")
+    from adrie_control_plane.attribution.adapters import vision
+
+    asked: list[str] = []
+    answer = _completion(READ).content
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        head = (await reader.readuntil(b"\r\n\r\n")).decode().lower()
+        size = int(head.split("content-length:")[1].split("\r\n")[0])
+        asked.append(json.loads(await reader.readexactly(size))["model"])
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n")
+        writer.write(b"Connection: close\r\n\r\n")
+        with contextlib.suppress(ConnectionError):
+            while asked == [QWEN]:
+                writer.write(b"\n")
+                await writer.drain()
+                await asyncio.sleep(0.05)
+            writer.write(answer)
+            await writer.drain()
+        writer.close()
+
+    monkeypatch.setattr(vision, "TOTAL_SECONDS", 1.0)
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        reader = vision.AgnoVisionReader(
+            "synthetic-key", QWEN, fallback=GEMINI, base_url=f"http://127.0.0.1:{port}/v1"
+        )
+        async with asyncio.timeout(20):
+            reading = await reader.read_cover([Frame(0.0, _tiny_jpeg())])
+
+    assert (reading.headline, asked) == ("BANJIR", [QWEN, GEMINI])
 
 
 class _FakeDiscovery:

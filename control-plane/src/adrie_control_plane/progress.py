@@ -43,6 +43,9 @@ CATALOGUE: dict[str, StepKind] = {
     "attribution.search_candidates": "info",
     "attribution.compare_frames": "info",
     "attribution.verdict": "info",
+    "attribution.vision_failed": "error",
+    "attribution.decision_failed": "error",
+    "attribution.tool_failed": "error",
     "footage.plan_queries": "info",
     "footage.search_platforms": "info",
     "footage.search_failed": "warning",
@@ -129,11 +132,11 @@ def scoped(scope: StepScope | None) -> Iterator[None]:
 
 
 def _kind_of(code: str, *, n: int | None, wait_until: datetime | None) -> StepKind:
-    """The recorded kind (D2): a wait outranks a warning, which outranks progress."""
+    """The recorded kind (D2): a wait outranks a problem, which outranks progress."""
     if wait_until is not None:
         return "wait"
-    if CATALOGUE[code] == "warning":
-        return "warning"
+    if CATALOGUE[code] in ("warning", "error"):
+        return CATALOGUE[code]
     if n is not None:
         return "progress"
     return "info"
