@@ -17,6 +17,7 @@ from adrie_control_plane.attribution.adapters.discovery import (
     AccountLeases,
     DiscoveryFactory,
     ProfileDiscoverer,
+    SearchSilent,
     _tiktok,
 )
 from adrie_control_plane.attribution.adapters.frames import ToolMissing
@@ -82,6 +83,9 @@ class PlatformSearch:
                 )
             except ToolMissing:
                 raise
+            except SearchSilent:
+                # No entry, so a later run asks again: the run keeps each entry for a day.
+                logger.info("footage search unanswered platform=%s", platform)
             except Exception as error:
                 logger.warning(
                     "footage search stopped platform=%s reason=%s", platform, type(error).__name__
@@ -125,6 +129,11 @@ class PlatformSearch:
         )
         if batch.login_wall:
             logger.warning("footage search stopped platform=x reason=login_wall")
+        elif batch.unavailable:
+            logger.warning(
+                "footage search stopped platform=x reason=unavailable proxy_failed=%s",
+                batch.proxy_failed,
+            )
         failed = batch.login_wall or batch.refused or (batch.unavailable and not batch.found)
         return SearchBatch(found=batch.found, failed=failed)
 

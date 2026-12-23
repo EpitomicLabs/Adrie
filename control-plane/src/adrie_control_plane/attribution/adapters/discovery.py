@@ -189,6 +189,10 @@ class DiscoveryBlocked(RuntimeError):
     """A captcha or a block, not an empty profile: the attribution reports discovery_failed."""
 
 
+class SearchSilent(RuntimeError):
+    """A keyword search whose page sent no answer: not "no results", so nothing to remember."""
+
+
 def _videos(result: DiscoveryResult) -> list[DiscoveredVideo]:
     if not result.videos and result.reason in RETRY_REASONS:
         raise DiscoveryBlocked(str(result.reason))
@@ -217,7 +221,14 @@ class ProfileDiscoverer:
         self, platform: str, request: ProfileDiscovery | KeywordDiscovery
     ) -> list[DiscoveredVideo]:
         """One listing under the platform's access mode (profile or keyword)."""
-        return _videos(await self._listing(platform, request))
+        result = await self._listing(platform, request)
+        if (
+            isinstance(request, KeywordDiscovery)
+            and not result.videos
+            and result.reason is DiscoveryReason.NO_DATA
+        ):
+            raise SearchSilent(platform)
+        return _videos(result)
 
     async def creator(self, platform: str, handle: str, limit: int) -> CreatorListing:
         """A creator's videos, photo posts and page card under the same access policy.
@@ -237,21 +248,27 @@ class ProfileDiscoverer:
             else "anonymous"
         )
         anonymous: DiscoveryResult | None = None
+        silent = False  # a keyword page that sent no answer: neither videos nor "no results"
         if mode != "always":
             anonymous = await self._run(platform, request, None)
             # A thin listing only means something for a profile, which a login lengthens. A
-            # keyword search is capped by its own limit, so it leases only on a block (ruling P5).
+            # keyword search is capped by its own limit, so it leases only on a block (ruling P5)
+            # or when the page answered nothing at all (operator, 2026-12-23).
             thin = (
                 isinstance(request, ProfileDiscovery) and 0 < len(anonymous.videos) < THIN_LISTING
             )
             blocked = not anonymous.videos and anonymous.reason in RETRY_REASONS
-            if mode == "anonymous" or not (thin or blocked):
+            silent = (
+                isinstance(request, KeywordDiscovery)
+                and anonymous.reason is DiscoveryReason.NO_DATA
+            )
+            if mode == "anonymous" or not (thin or blocked or silent):
                 return anonymous
         assert self._leases is not None  # a leasing mode implies a lease source
         lease = await self._leases.lease(platform)  # type: ignore[arg-type]
         if lease is None:
             logger.info("no source account for discovery platform=%s mode=%s", platform, mode)
-            if anonymous is not None and anonymous.videos:
+            if anonymous is not None and (anonymous.videos or silent):
                 return anonymous
             if mode == "always":
                 return await self._run(platform, request, None)
@@ -273,7 +290,7 @@ class ProfileDiscoverer:
         except ToolMissing:
             raise
         except Exception:
-            if anonymous is None or not anonymous.videos:
+            if anonymous is None or not (anonymous.videos or silent):
                 raise
             logger.warning("signed-in discovery failed; keeping the anonymous listing")
             return anonymous
@@ -290,6 +307,8 @@ class ProfileDiscoverer:
             )
         if anonymous is not None and len(anonymous.videos) > len(result.videos):
             return anonymous
+        if anonymous is not None and silent and not result.videos:
+            return anonymous  # as before the second try: this query is empty, the next one runs
         if result.page_png is None and anonymous is not None and anonymous.page_png is not None:
             # A leased crop that missed must not drop the one the anonymous pass already took.
             return result.model_copy(update={"page_png": anonymous.page_png})

@@ -199,7 +199,10 @@ class XSearchDiscovery:
 
     async def search_many(self, queries: Sequence[str], limit: int) -> XSearchBatch:
         try:
-            session = self._session_factory(headless=True, max_pages=1, capture_xhr=XHR_PATTERN)
+            # One try a page: a run searches twice, and a page that never loads costs a minute.
+            session = self._session_factory(
+                headless=True, max_pages=1, capture_xhr=XHR_PATTERN, retries=1
+            )
             active = await session.__aenter__()
         except ToolMissing:
             raise  # a missing tool is an explicit error, not an unavailable platform

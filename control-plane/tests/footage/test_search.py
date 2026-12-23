@@ -385,6 +385,7 @@ async def test_youtube_search_details_the_five_most_viewed() -> None:
     [
         (3, None, []),  # a short search answer is complete: no lease (ruling P5)
         (0, DiscoveryReason.CAPTCHA, ["tiktok"]),  # a captcha still leases once under fallback
+        (0, None, []),  # an answer with no videos is an answer
     ],
 )
 async def test_a_keyword_search_leases_only_on_a_block(
@@ -542,3 +543,98 @@ async def test_an_x_proxy_failure_marks_the_proxy_not_the_account(
         check=check,  # type: ignore[arg-type]
     ).search("x", ["a"], 8)
     assert batch.failed and seen == [released] and checked == ["http://1.2.3.4:80"]
+
+
+async def test_an_x_search_page_is_tried_once() -> None:
+    """Scrapling tries a page three times: a page that never loads held a run for three minutes
+    a round (wf_52108d7e4944287a077f1726)."""
+    opened: list[dict[str, Any]] = []
+
+    def factory(**kwargs: Any) -> _Session:
+        opened.append(kwargs)
+        return _Session([[]], [])
+
+    await XSearchDiscovery(factory).search_many(["a"], 8)
+    assert opened[0]["retries"] == 1
+
+
+def _keyword_result(reason: DiscoveryReason | None, *videos: DiscoveredVideo) -> DiscoveryResult:
+    return DiscoveryResult(
+        kind="keyword",
+        videos=list(videos),
+        pages=0,
+        exhausted=False,
+        drops=DiscoveryDrops(),
+        reason=reason,
+    )
+
+
+def _found() -> DiscoveredVideo:
+    return DiscoveredVideo(
+        post_id="7400000000000000001",
+        owner_handle="warga",
+        canonical_url="https://www.tiktok.com/@warga/video/7400000000000000001",
+    )
+
+
+class _AccountLeases(_Leases):
+    async def lease(self, platform: str) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(access="signed in") if await super().lease(platform) else None
+
+
+async def _tiktok_searches(
+    signed_in: DiscoveryResult | Exception, leases: _Leases, queries: list[str]
+) -> tuple[Any, list[bool]]:
+    """Signed out, TikTok captures nothing; with an account it answers `signed_in`."""
+    runs: list[bool] = []
+
+    class Discovery:
+        def __init__(self, access: object) -> None:
+            self.access = access
+
+        async def discover(self, request: KeywordDiscovery) -> DiscoveryResult:
+            runs.append(self.access is not None)
+            if self.access is None:
+                return _keyword_result(DiscoveryReason.NO_DATA)
+            if isinstance(signed_in, Exception):
+                raise signed_in
+            return signed_in
+
+    discoverer = ProfileDiscoverer(
+        {"tiktok": lambda access, scratch: Discovery(access)},
+        leases=leases,  # type: ignore[arg-type]
+    )
+    return await PlatformSearch(discoverer, leases).search("tiktok", queries, 8), runs  # type: ignore[arg-type]
+
+
+async def test_a_tiktok_search_that_captured_nothing_asks_again_with_an_account() -> None:
+    leases = _AccountLeases()
+    batch, runs = await _tiktok_searches(_keyword_result(None, _found()), leases, ["a"])
+    assert runs == [False, True] and leases.outcomes == ["success"]
+    assert [video.owner_handle for video in batch.found["a"]] == ["warga"] and not batch.failed
+
+
+@pytest.mark.parametrize(
+    "signed_in",
+    [
+        _keyword_result(DiscoveryReason.NO_DATA),
+        _keyword_result(DiscoveryReason.CAPTCHA),
+        RuntimeError("the browser died"),
+    ],
+)
+async def test_a_search_no_one_answered_is_not_kept_and_the_next_query_runs(
+    signed_in: DiscoveryResult | Exception,
+) -> None:
+    batch, runs = await _tiktok_searches(signed_in, _AccountLeases(), ["a", "b"])
+    # No entry, since a run caches each for a day; not failed, since that ends a run early.
+    assert batch.found == {} and not batch.failed
+    assert runs == [False, True, False, True]
+
+
+async def test_a_silent_search_without_a_free_account_lets_the_next_query_run() -> None:
+    batch, runs = await _tiktok_searches(
+        _keyword_result(None, _found()), _AccountLeases(free=False), ["a", "b"]
+    )
+    assert batch.found == {} and not batch.failed and runs == [False, False]
