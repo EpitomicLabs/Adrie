@@ -16,6 +16,12 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+    # Spec 2026-12-23: the entrypoint fixes ownership as root, then drops to postgres with gosu.
+    read_only: true
+    tmpfs: ["/var/run/postgresql:uid=999,gid=999,mode=3775", "/tmp:size=256m"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [stage1-private]
 
@@ -35,6 +41,12 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+    # Spec 2026-12-23: the entrypoint fixes ownership as root, then drops to postgres with gosu.
+    read_only: true
+    tmpfs: ["/var/run/postgresql:uid=999,gid=999,mode=3775", "/tmp:size=256m"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [stage1-private]
 
@@ -95,6 +107,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 10s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [stage1-private]
 
@@ -160,6 +174,10 @@ services:
       - type: bind
         source: ${ADRIE_LOCAL_DATA_ROOT:-${THOTH_STAGE1_DATA_ROOT:?set ADRIE_LOCAL_DATA_ROOT}}/account-profiles
         target: /var/lib/thoth/account-profiles
+      # Upload and render-output staging (spec 2026-12-23): on disk, since the root is read-only.
+      - type: volume
+        source: api-artifacts
+        target: /var/lib/thoth/artifacts
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -173,6 +191,10 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    read_only: true
+    tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700,size=1g"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [stage1-private]
 
@@ -211,8 +233,14 @@ services:
       - type: bind
         source: ${ADRIE_LOCAL_DATA_ROOT:-${THOTH_STAGE1_DATA_ROOT:?set ADRIE_LOCAL_DATA_ROOT}}/account-profiles
         target: /var/lib/thoth/account-profiles
+    # The root stays writable until a live run maps every write path (spec 2026-12-23, part B).
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [stage1-private]
+
+volumes:
+  api-artifacts: {}
 
 networks:
   stage1-private:
