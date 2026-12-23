@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Stop a vision model that never ends, and say why a run failed
+
+- On the local branch `fix/vision-model-limits`, approved by the operator in chat. Not pushed.
+- **Record:** PR #203 merged as `9913ce44` and was deployed to the VPS at 10:57 UTC. Api, worker, web and both renderers were recreated; edge was not. No migration. One request failed while web was replaced. Rollback: `/root/adrie-9913ce44/rollback.sh`.
+- **Why:** run `wf_05b5f0292969c08c94af9d07` stopped after nine minutes with "Source attribution failed". Its page gave no reason and also said "No problems".
+- **Cause:** the vision model wrote 16,384 tokens, the provider's maximum, and the JSON was cut inside its first field. The longest of 964 other answers was 373 tokens. The 60 s limit did not help because it only limits the wait for the next byte. A local server that drips bytes showed this without a paid call.
+- **Limits:** every model call built with agno now has a limit on tokens and on the whole call. A test covers any new one.
+  - Vision: 1,500 tokens and 90 s. Caption check and captcha: 300 tokens and 90 s.
+  - Figures and footage queries: 24,000 tokens and 240 s. Their model thinks first, and real answers reached 11,598 tokens.
+- **Second model:** when the first gives no usable answer, `ADRIE_SOURCE_VISION_FALLBACK_MODEL` (Gemini 3.1 Flash Lite) is asked once. Only source attribution uses it, because only there does a missing answer stop the run. If both fail, the run still stops.
+- **Run page:** three new error steps say what stopped attribution: the vision model, the decision model or a local tool. A failed run shows that reason under its headline and never says "No problems". Older runs say that no reason was recorded.
+- **Paid trial, approved by the operator:** the failed run's three frames, ten calls to each model, about $0.02. The calls ran outside the worker's meter, so Usage does not show them.
+  - No call looped, so the loop is occasional. The trial does not show how often it happens.
+  - Qwen wrote ten different headlines, none of which is on the frames. Gemini read the text correctly each time, apart from the first line, which is hard to read on the small frame.
+  - Gemini costs about six times as much a read ($0.0013 against $0.0002) and answered in about half the time.
+- **Checks:** `make test` in three parallel parts, 5,993 passed and 264 skipped; `make lint` clean; dashboard 2,281 passed, typecheck and build clean; the offline e2e suite, 248 passed at four widths in both languages.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. The api, worker and web images change. No migration.
+- Decide whether Gemini should read covers first. One video is thin evidence, so compare both models on more stored covers before the change; that is another small paid trial.
+- After the deploy: retry the failed run.
+- Still open: why X does not load through the proxy; a missing profile card is not shown as a problem; hardening part B.
+
 ## 2026-12-23 - Say on the run page whether a run worked and what went wrong
 
 - On the same local branch as the entry below. Not pushed. Asked for by the operator about run `wf_52108d7e4944287a077f1726`: its page said "Done" and gave a tick to an X search that had failed.

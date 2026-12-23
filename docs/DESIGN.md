@@ -230,7 +230,7 @@ Each stage reports **steps**. A step is a short sentence, optionally with a coun
 ### 7.4 Activity log
 
 - **What it is:** each stage holds its own chronological, append-only list of step rows. A stage opens while it runs, waits or has failed, and collapses after it finishes.
-- **Problems:** a warning, an error, no original found and no footage kept count as problems. The stage carries their number, and the summary at the top of the page lists each once.
+- **Problems:** a warning, an error, no original found and no footage kept count as problems. The stage carries their number, and the summary at the top of the page lists each once. On a failed run, the last error is the reason: it stands under the headline instead of in the list. A failed run never says "No problems".
 - **Layout:** monospace timestamps on the left, plain sentences on the right. Warnings (`problems`, skipped embeds) are amber; errors are red, with the reason and a fix.
 - **Copy rules:**
   - say what happened in plain words;
