@@ -111,9 +111,7 @@ test("a row the log has moved past reads in the past tense; the current one does
   expect(screen.getByText("Fetching the post from TikTok")).toBeDefined();
 });
 
-test("the slot content sits inside its stage's row", () => {
-  inLocale("en", <StageStepper stages={stages} now={now} slot={{ stageId: "footage", content: <button>Decide</button> }} />);
-  const items = within(screen.getByRole("list", { name: "Run progress" })).getAllByRole("listitem");
-  expect(within(items[2]).getByRole("button", { name: "Decide" })).toBeDefined();
-  expect(screen.getAllByRole("button")).toHaveLength(1);
+test("an empty result reads as a problem, not as a tick", () => {
+  inLocale("en", <ul><StepRow step={step({ code: "footage.keep_clips", kind: "info", params: { count: 0 } })} now={now} /></ul>);
+  expect(screen.getByText("No extra footage found").className).toContain("text-status-waiting");
 });

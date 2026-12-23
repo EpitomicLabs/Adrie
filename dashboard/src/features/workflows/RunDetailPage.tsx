@@ -1,5 +1,5 @@
 // Run detail (DESIGN §8.3-8.6): a waiting decision first, then the plan and the activity; a finished run leads with its results.
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -7,7 +7,7 @@ import type { ArtifactRef, ControlPlaneClient, Project, WorkflowSummary } from "
 import { ConfirmDialog, EmptyState, Skeleton } from "@/components/Feedback";
 import { PlatformIcon } from "@/components/PlatformIcon";
 import { Panel } from "@/components/Panel";
-import { StageStepper, StatusPill } from "@/components/RunProgress";
+import { StatusPill } from "@/components/RunProgress";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { downloadName } from "@/lib/download-name";
 import { messages, type MessageKey } from "@/lib/i18n";
@@ -20,8 +20,9 @@ import { useActivity } from "@/features/activity/activity";
 
 import { OpenInStudio, type OpenInStudioClient } from "./OpenInStudio";
 import { RunDecision, type SourceReport } from "./RunDecision";
-import { RunFeed } from "./RunFeed";
+import { RunOutcome } from "./RunOutcome";
 import { RunResults, type ContentSet } from "./RunResults";
+import { RunTimeline } from "./RunTimeline";
 import { finished, useReport, useRun, type RunClient } from "./useRun";
 
 export type DetailClient = RunClient &
@@ -171,7 +172,6 @@ export function RunDetailPage({
   const title = summary.title || summary.source.display_url;
   // The stage a person holds: the review, or footage during the subject stop (spec 10.12).
   const review = summary.stages.find((stage) => stage.status === "waiting") ?? summary.stages.find((stage) => stage.id === "approval");
-  const failedStage = summary.stages.find((stage) => stage.status === "failed");
   const content = artifact(summary, "content_set");
   const kept = (summary.artifacts ?? []).map((item) => item.label);
   const totalSeconds = (new Date(summary.updated_at).getTime() - new Date(summary.created_at).getTime()) / 1_000;
@@ -185,8 +185,6 @@ export function RunDetailPage({
     statusLine = t("detail.waitingSince", { time: time((review!.waiting_since ?? review!.started_at)!) });
   } else if (status === "succeeded") {
     statusLine = t("detail.finishedIn", { duration: duration(totalSeconds) });
-  } else if (status === "failed" && kept.length > 0) {
-    statusLine = t("detail.kept", { items: kept.join(", ") });
   }
 
   const approval = status === "awaiting_approval" ? summary.approval : null;
@@ -205,30 +203,18 @@ export function RunDetailPage({
   const showResults = Boolean(content) || !summary.history_expired;
   const waitingStage = summary.stages.find((stage) => stage.status === "waiting");
   const plan = (
-    <Panel
-      title={t("detail.progress")}
-      footer={status === "succeeded" && <>{t("detail.total")}<span className="ml-auto font-mono text-ink">{duration(totalSeconds)}</span></>}
-    >
-      <StageStepper stages={summary.stages} now={now} slot={decision && waitingStage ? { stageId: waitingStage.id, content: decision } : undefined} />
-    </Panel>
+    <section aria-labelledby="run-progress" className="min-w-0">
+      <h2 id="run-progress" className="mb-3 text-sm font-semibold text-ink">{t("detail.progress")}</h2>
+      <RunTimeline
+        stages={summary.stages}
+        steps={steps}
+        now={now}
+        live={active && status !== "awaiting_approval"}
+        slot={decision && waitingStage ? { stageId: waitingStage.id, content: decision } : undefined}
+      />
+    </section>
   );
-  const feed = (
-    <RunFeed
-      title={t("detail.activity")}
-      steps={steps}
-      now={now}
-      active={active && status !== "awaiting_approval"}
-      failure={status === "failed" ? { stage: stageName(t, failedStage?.id ?? "", failedStage?.label ?? "") } : undefined}
-      footer={active && (
-        <>
-          {t("detail.stepCount", { count: steps.length })}
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)} className="ml-auto">
-            {t("detail.cancel")}
-          </Button>
-        </>
-      )}
-    />
-  );
+  const made = contentSet && contentSet !== "error" ? t("detail.made", { clips: contentSet.footage.length, comments: contentSet.comments.length }) : null;
 
   return (
     <div className="flex max-w-[1200px] flex-col gap-4">
@@ -268,11 +254,6 @@ export function RunDetailPage({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {status === "failed" && summary.project_id && (
-            <Button disabled={busy} onClick={() => void retry()}>
-              {t("detail.retry")}
-            </Button>
-          )}
           {status === "succeeded" && content && (
             <Button variant="outline" onClick={() => void download(content)}>
               {t("detail.download")}
@@ -301,6 +282,24 @@ export function RunDetailPage({
       {unreachable && !done && <p className="text-sm text-status-waiting">{t("detail.stale")}</p>}
       {summary.history_expired && <p className="text-sm text-muted-ink">{t("detail.expired")}</p>}
 
+      <RunOutcome
+        summary={summary}
+        steps={steps}
+        detail={made ?? (status === "failed" && kept.length > 0 ? t("detail.kept", { items: kept.join(", ") }) : null)}
+        action={
+          status === "failed" && summary.project_id ? (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void retry()}>
+              <RefreshCw aria-hidden="true" />
+              {t("detail.retry")}
+            </Button>
+          ) : active ? (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
+              {t("detail.cancel")}
+            </Button>
+          ) : undefined
+        }
+      />
+
       {decision && !waitingStage && <div className="rounded-xl border border-hairline bg-surface p-4 text-xs/5 text-muted-ink">{decision}</div>}
 
       {status === "succeeded" ? (
@@ -313,19 +312,10 @@ export function RunDetailPage({
               {contentSet && contentSet !== "error" && <RunResults set={contentSet} workflowId={workflowId} client={client} />}
             </div>
           </Panel>}
-          <div className="flex min-w-0 flex-col gap-4">
-            {plan}
-            {steps.length > 0 && <details>
-              <summary className="w-fit cursor-pointer rounded-md py-1 text-sm text-muted-ink hover:text-ink">{t("detail.showActivity", { count: steps.length })}</summary>
-              <div className="mt-3">{feed}</div>
-            </details>}
-          </div>
+          {plan}
         </div>
       ) : (
-        <div className={cn("grid items-start gap-4", !decision && "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]")}>
-          {plan}
-          {feed}
-        </div>
+        plan
       )}
 
       {offer && active && (

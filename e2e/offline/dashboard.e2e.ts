@@ -163,6 +163,7 @@ for (const [state, shows] of [
   ['subject', ['Who is this story about?', 'Siapa tokoh cerita ini?']],
   ['failed', ['Collect footage failed', 'Kumpulkan footage gagal']],
   ['finished', ['Harbor Authority', 'Harbor Authority']],
+  ['troubled', ['5 problems', '5 kendala']],
   ['bare', ['Original not found', 'Asli tidak ditemukan']],
   ['expired', ['Details expired: showing what was stored.', 'Detail kedaluwarsa: menampilkan yang tersimpan.']],
   ['long', ['No steps yet.', 'Belum ada langkah.']],

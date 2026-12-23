@@ -1,12 +1,13 @@
-// The run's activity feed (visual parity spec §4: agent-activity-2).
+// The run's stages as a pipeline, each opening to its steps (ReUI c-timeline-6).
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 
-import type { WorkflowStep } from "@/api/control-plane";
+import type { WorkflowStep, WorkflowSummary } from "@/api/control-plane";
 import { LocaleProvider } from "@/lib/locale";
 
-import { RunFeed } from "./RunFeed";
+import { RunTimeline } from "./RunTimeline";
 
 afterEach(cleanup);
 
@@ -20,61 +21,85 @@ const step = (seq: number, code: string, over: Partial<WorkflowStep> = {}): Work
   ...over,
 });
 const at = (seconds: number) => new Date(Date.parse("2026-10-25T14:05:12Z") + seconds * 1_000);
-const feed = (props: Partial<ComponentProps<typeof RunFeed>>) => (
+const stages: WorkflowSummary["stages"] = [
+  { id: "source", label: "Fetch the source", status: "completed", started_at: "2026-10-25T14:01:00Z", finished_at: "2026-10-25T14:03:24Z" },
+  { id: "approval", label: "Your review", status: "skipped", skip_reason: "not_in_this_version" },
+  { id: "footage", label: "Collect footage", status: "running", started_at: "2026-10-25T14:04:00Z" },
+  { id: "assembly", label: "Build the content set", status: "queued" },
+];
+const timeline = (props: Partial<ComponentProps<typeof RunTimeline>>) => (
   <LocaleProvider serverLocale="en">
-    <RunFeed title="Activity" steps={[]} active now={at(0)} {...props} />
+    <RunTimeline stages={stages} steps={[]} live now={at(0)} {...props} />
   </LocaleProvider>
 );
 const fetched = step(1, "source.fetch_post", { params: { platform: "x" } });
 const screened = step(2, "footage.screen_clips", { kind: "progress", n: 6, total: 12 });
+const stage = (name: string) => screen.getByRole("heading", { name }).closest("li")!;
 
-test("new steps appear when the props change", () => {
-  const view = render(feed({ steps: [fetched] }));
-  expect(screen.getByText("Fetching the post from X")).toBeDefined();
-  view.rerender(feed({ steps: [fetched, screened] }));
-  expect(screen.getByText("Fetched the post from X")).toBeDefined();
-  expect(screen.getByText("Screening the clips")).toBeDefined();
+test("each stage says its state and time, and the running one opens to its steps", async () => {
+  render(timeline({ steps: [fetched, screened] }));
+  expect(stage("Fetch the source").textContent).toContain("2m 24s");
+  expect(stage("Your review").textContent).toContain("Not part of this run's version");
+  expect(stage("Collect footage").textContent).toContain("1m 12s elapsed");
+  expect(stage("Build the content set").textContent).toContain("Not started");
+
+  expect(within(stage("Collect footage")).getByText("Screening the clips")).toBeDefined();
+  expect(screen.queryByText("Fetched the post from X")).toBeNull();
+  await userEvent.setup().click(within(stage("Fetch the source")).getByRole("button", { name: /1 step/ }));
+  expect(within(stage("Fetch the source")).getByText("Fetched the post from X")).toBeDefined();
+});
+
+test("a finished stage that met a problem says so, and shows it when opened", async () => {
+  render(timeline({ steps: [fetched, step(2, "source.login_wall", { kind: "warning" })], live: false }));
+  expect(within(stage("Fetch the source")).getByText("1 problem")).toBeDefined();
+  // The page's summary already names it; an open list would push the running stage out of view.
+  expect(screen.queryByText(/asked for a sign-in/)).toBeNull();
+  await userEvent.setup().click(within(stage("Fetch the source")).getByRole("button", { name: /2 steps/ }));
+  expect(within(stage("Fetch the source")).getByText(/asked for a sign-in/)).toBeDefined();
+  expect(within(stage("Collect footage")).queryByText(/problem/)).toBeNull();
+});
+
+test("what a person opened or closed stays that way when new steps arrive", async () => {
+  const view = render(timeline({ steps: [screened] }));
+  await userEvent.setup().click(within(stage("Collect footage")).getByRole("button", { name: /1 step/ }));
+  view.rerender(timeline({ steps: [screened, step(3, "footage.screen_clips")] }));
+  expect(screen.queryByText("Screening the clips")).toBeNull();
 });
 
 test("only the last step of a live run spins", () => {
-  const view = render(feed({ steps: [fetched, screened] }));
-  const spinning = () => [...view.container.querySelectorAll("li")].map((row) => Boolean(row.querySelector("[class*='animate-spin']")));
+  const steps = [step(1, "footage.plan_queries", { params: { count: 2 } }), screened];
+  const view = render(timeline({ steps }));
+  const spinning = () => [...stage("Collect footage").querySelectorAll("ul li")].map((row) => Boolean(row.querySelector("[class*='animate-spin']")));
   expect(spinning()).toEqual([false, true]);
-  view.rerender(feed({ steps: [fetched, screened], active: false }));
+  view.rerender(timeline({ steps, live: false }));
   expect(spinning()).toEqual([false, false]);
 });
 
-test("a wait shows its countdown and drops it at zero, and an hourglass never spins", () => {
+test("a wait shows its countdown and drops it at zero", () => {
+  const running = [{ ...stages[0], status: "running" as const, finished_at: null }];
   const wait = step(1, "source.page_gap", { kind: "wait", wait_until: "2026-10-25T14:05:42Z" });
-  const view = render(feed({ steps: [wait] }));
+  const view = render(timeline({ stages: running, steps: [wait] }));
   expect(screen.getByText("next in 30s")).toBeDefined();
-  expect(view.container.querySelector("[class*='animate-spin']")).toBeNull();
-  view.rerender(feed({ steps: [wait], now: at(30) }));
+  view.rerender(timeline({ stages: running, steps: [wait], now: at(30) }));
   expect(screen.queryByText(/next in/)).toBeNull();
 });
 
-test("the feed follows the newest step until the person scrolls up", () => {
-  const view = render(feed({ steps: [fetched] }));
-  const log = screen.getByRole("region", { name: "Activity" }).querySelector<HTMLElement>("[tabindex='0']")!;
+test("the steps follow the newest until the person scrolls up", () => {
+  const view = render(timeline({ steps: [screened] }));
+  const log = screen.getByRole("group", { name: "Collect footage" });
   Object.defineProperty(log, "clientHeight", { value: 100, configurable: true });
   Object.defineProperty(log, "scrollHeight", { value: 500, configurable: true });
-  view.rerender(feed({ steps: [fetched, screened] }));
+  view.rerender(timeline({ steps: [screened, step(3, "footage.screen_clips")] }));
   expect(log.scrollTop).toBe(500);
 
   log.scrollTop = 40;
   log.dispatchEvent(new Event("scroll"));
-  view.rerender(feed({ steps: [fetched, screened, step(3, "footage.screen_clips")] }));
+  view.rerender(timeline({ steps: [screened, step(3, "footage.screen_clips"), step(4, "footage.screen_clips")] }));
   expect(log.scrollTop).toBe(40);
 });
 
-test("a failed run ends its feed with the stage that failed and what to do", () => {
-  render(feed({ steps: [fetched], active: false, failure: { stage: "Collect footage" } }));
-  expect(screen.getByText("Collect footage failed")).toBeDefined();
-  expect(screen.getByText("What to do: retry the run")).toBeDefined();
-});
-
 test("a step that failed is not told as done", () => {
-  render(feed({ steps: [step(1, "footage.search_platforms", { kind: "error", params: { platform: "instagram" } })], active: false }));
+  render(timeline({ steps: [step(1, "footage.search_platforms", { kind: "error", params: { platform: "instagram" } })], live: false }));
   expect(screen.getByText("Searching Instagram")).toBeDefined();
   expect(screen.queryByText("Searched Instagram")).toBeNull();
 });
