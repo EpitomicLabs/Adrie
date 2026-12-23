@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from adrie_control_plane import progress
+from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.infrastructure.footage_store import FootageStore
 from adrie_control_plane.infrastructure.source_account_models import Base
 from adrie_control_plane.progress import StepRecord, StepScope
@@ -120,3 +121,47 @@ async def test_a_platform_that_finishes_first_reports_the_first_completion(
     # count, not the platform index.
     assert counts == {"x": 1, "youtube": 2, "tiktok": 3}
     assert searches[-1][1:3] == (3, 3)
+
+
+class TroubledSearch(StaggeredSearch):
+    """X refuses, TikTok leaves its queries unanswered, YouTube finds nothing."""
+
+    async def search(self, platform: str, queries: Any, limit: int) -> SearchBatch:
+        await asyncio.sleep(self.delays[platform])
+        if platform == "youtube":
+            return SearchBatch(found={query: [] for query in queries}, failed=False)
+        return SearchBatch(found={}, failed=platform == "x")
+
+
+@pytest.mark.asyncio
+async def test_a_platform_that_did_not_answer_is_a_warning_not_a_finished_search(
+    sink: StepSink, store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # wf_52108d7e4944287a077f1726: X never loaded and the run page still said "Searched X".
+    monkeypatch.setattr(progress, "COALESCE_SECONDS", 0.0)
+    ports = _creator(CreatorListing(videos=[_own(1, "banjir kemang dari sisi lain")], photos=[]))
+    with progress.scoped(FOOTAGE_SCOPE):
+        await _builder(store, search=TroubledSearch(), **ports).build(_inputs(tmp_path))
+
+    searched = [
+        (r.code, r.kind, (r.params or {})["platform"], r.n)
+        for r in sink.records
+        if "search" in r.code
+    ]
+    assert searched == [
+        ("footage.search_failed", "warning", "x", 1),
+        ("footage.search_platforms", "progress", "youtube", 2),
+        ("footage.search_failed", "warning", "tiktok", 3),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_creator_whose_videos_cannot_be_listed_is_a_warning(
+    sink: StepSink, store, tmp_path: Path
+) -> None:
+    with progress.scoped(FOOTAGE_SCOPE):
+        await _builder(store, search=Search(_hits(_video(1))), **_creator(None)).build(
+            _inputs(tmp_path)
+        )
+    failed = [(r.kind, r.params) for r in sink.records if r.code == "footage.listing_failed"]
+    assert failed == [("warning", {"platform": "tiktok"})]

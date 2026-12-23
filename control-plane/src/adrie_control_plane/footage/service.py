@@ -737,6 +737,7 @@ class FootageBuilder:
             listing = None
         if listing is None:
             logger.warning("footage creator listing unavailable platform=%s", platform)
+            await progress.step("footage.listing_failed", params={"platform": platform})
             return 0
         if listing.page_png is not None:
             await self._page_card(workflow, root, listing.page_png)
@@ -1271,8 +1272,11 @@ class FootageBuilder:
             raise
         except Exception as error:
             logger.warning("footage trace listing failed error=%s", type(error).__name__)
+            listing = None
+        if listing is None:
+            await progress.step("footage.listing_failed", params={"platform": platform})
             return []
-        return list(listing.videos) if listing else []
+        return list(listing.videos)
 
     async def _trace_search(self, query: str) -> list[DiscoveredVideo]:
         """One YouTube search for a credited channel, cached like every footage search."""
@@ -1585,7 +1589,7 @@ class FootageBuilder:
                     missing.append(obj.query)
                 else:
                     found[obj.query] = list(cached)
-            failed = False
+            failed = unanswered = False
             if missing:
                 # One call per platform: X serves every query from one lease (option A).
                 try:
@@ -1601,6 +1605,7 @@ class FootageBuilder:
                     await asyncio.to_thread(self._store.save_search, name, query, videos)
                     found[query] = list(videos)
                 failed = batch.failed
+                unanswered = failed or any(query not in batch.found for query in missing)
             logger.info(
                 "footage search platform=%s hits=%d failed=%s",
                 name,
@@ -1612,7 +1617,7 @@ class FootageBuilder:
             nonlocal searched
             searched += 1
             await progress.step(
-                "footage.search_platforms",
+                "footage.search_failed" if unanswered else "footage.search_platforms",
                 n=searched,
                 total=len(SEARCH_PLATFORMS),
                 params={"platform": name},
