@@ -381,8 +381,9 @@ test("a row counts its cooldown down and names its last outcome, in the chosen l
 
 const POOL = [
   { id: "p1", scheme: "http", display: "proxy.thoth.local:8080", account_platform: "tiktok", account_label: "Cedar · backup",
+    accounts: [{ id: ROWS[1].id, platform: "tiktok", label: "Cedar · backup" }],
     account_id: ROWS[1].id, last_check_at: null, last_check_result: null, last_check_source: null },
-  { id: "p2", scheme: "http", display: "gw.example:10000", account_platform: null, account_label: null,
+  { id: "p2", scheme: "http", display: "gw.example:10000", account_platform: null, account_label: null, accounts: [],
     account_id: null, last_check_at: null, last_check_result: null, last_check_source: null },
 ] as never;
 
@@ -424,6 +425,35 @@ test("a row assigns a free proxy and unassigns it again", async () => {
   expect(client.update).toHaveBeenCalledWith(ROWS[1].id, { proxy_id: null });
 });
 
+test("a proxy is closed to its own platform and open to the others", async () => {
+  const elsewhere = account({ id: "ig1", platform: "instagram", label: "ig main" });
+  const client = poolClient(overview(true, [...ROWS, elsewhere]));
+  render(<SourceAccounts client={client} />);
+  const optionIn = async (label: string) => {
+    const select = await screen.findByRole("combobox", { name: `Proxy for ${label}` });
+    return await within(select).findByRole("option", { name: /proxy.thoth.local:8080/ }) as HTMLOptionElement;
+  };
+  const same = await optionIn("Cedar · primary");
+  expect([same.disabled, same.textContent]).toEqual([true, "proxy.thoth.local:8080 · in use by TikTok · Cedar · backup"]);
+  const other = await optionIn("ig main");
+  expect([other.disabled, other.textContent]).toEqual([false, "proxy.thoth.local:8080 · also serves TikTok"]);
+});
+
+test("changing the platform drops a proxy that already serves it", async () => {
+  render(<SourceAccounts client={poolClient()} />);
+  const instagram = await screen.findByRole("region", { name: "Instagram" });
+  await userEvent.click(within(instagram).getByRole("button", { name: "Add Instagram account" }));
+  const dialog = await screen.findByRole("dialog");
+  const pick = async (field: string, option: RegExp) => {
+    await userEvent.click(within(dialog).getByRole("combobox", { name: field }));
+    await userEvent.click(await screen.findByRole("option", { name: option }));
+  };
+  await pick("Proxy", /proxy.thoth.local:8080/);
+  expect(within(dialog).getByRole("combobox", { name: "Proxy" }).textContent).toContain("proxy.thoth.local:8080");
+  await pick("Platform", /^TikTok$/);
+  expect(within(dialog).getByRole("combobox", { name: "Proxy" }).textContent).toContain("Direct");
+});
+
 test("restores the old proxy when assignment fails", async () => {
   const client = poolClient();
   client.update = mock(async () => { throw new SourceAccountsRequestError(409, "proxy_in_use"); });
@@ -431,7 +461,7 @@ test("restores the old proxy when assignment fails", async () => {
   const select = await screen.findByRole("combobox", { name: "Proxy for Cedar · backup" }) as HTMLSelectElement;
   await waitFor(() => expect(within(select).getByRole("option", { name: /gw.example:10000/ })).toBeDefined());
   await userEvent.selectOptions(select, "p2");
-  expect(await screen.findByText("That proxy already serves another account.")).toBeDefined();
+  expect(await screen.findByText("That proxy already serves another account on this platform.")).toBeDefined();
   expect(select.value).toBe("p1");
 });
 

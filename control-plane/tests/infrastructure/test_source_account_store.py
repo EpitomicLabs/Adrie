@@ -101,6 +101,39 @@ def test_labels_are_unique_per_platform(store: SourceAccountStore) -> None:
     assert caught.value.code == "label_taken"
 
 
+def test_one_proxy_serves_one_account_per_platform(store: SourceAccountStore) -> None:
+    (proxy, spare) = _proxies(store, "http://1.2.3.4:8080", "http://5.6.7.8:80")
+    first = store.add_account("instagram", "a", _cookies(), proxy)
+    second = store.add_account("x", "b", _cookies("x"), proxy)
+    assert (first.proxy_id, second.proxy_id) == (proxy, proxy)
+    other = store.add_account("x", "c", _cookies("x"), spare)
+    with pytest.raises(SourceAccountError) as caught:  # two X accounts never share an address
+        store.update_account(other.id, proxy_id=proxy)
+    assert caught.value.code == "proxy_in_use"
+    view = next(view for view in store.proxies() if view.id == proxy)
+    assert [(a.id, a.platform, a.label) for a in view.accounts] == [
+        (first.id, "instagram", "a"),
+        (second.id, "x", "b"),
+    ]
+    assert (view.account_id, view.account_platform) == (first.id, "instagram")
+    store.delete_account(first.id)
+    with pytest.raises(SourceAccountError) as caught:  # the X account still holds it
+        store.delete_proxy(proxy)
+    assert caught.value.code == "proxy_in_use"
+
+
+def test_a_shared_proxy_that_fails_pauses_every_account_behind_it(
+    store: SourceAccountStore,
+) -> None:
+    (proxy,) = _proxies(store, "http://1.2.3.4:8080")
+    store.add_account("instagram", "a", _cookies(), proxy)
+    store.add_account("x", "b", _cookies("x"), proxy)
+    store.record_proxy_check(proxy, "auth_failed", "test")
+    assert store.lease("instagram") is None and store.lease("x") is None
+    store.record_proxy_check(proxy, "ok", "test")
+    assert store.lease("instagram") is not None and store.lease("x") is not None
+
+
 def test_one_proxy_serves_one_account_and_returns_to_the_pool(store: SourceAccountStore) -> None:
     (proxy,) = _proxies(store, f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080")
     first = store.add_account("instagram", "a", _cookies(), proxy)

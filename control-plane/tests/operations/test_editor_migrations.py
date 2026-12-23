@@ -71,6 +71,7 @@ def test_editor_migrations_stay_explicit_forward_only_sql_files() -> None:
         "0038_source_proxy_health.sql",
         "0039_style_harness_runs.sql",
         "0040_adrie_bootstrap_workspace.sql",
+        "0041_source_proxy_per_platform.sql",
     ]
     for name in MIGRATION_FILES:
         sql = migration(name).lower()
@@ -644,3 +645,10 @@ def test_0040_renames_the_bootstrap_workspace_only_while_it_keeps_the_seeded_nam
         "where workspace_id = 'ws_bootstrap' and name = 'thoth';"
     ) in sql
     assert "delete" not in sql and "drop" not in sql and "alter" not in sql
+
+
+def test_0041_lets_a_proxy_serve_one_account_per_platform() -> None:
+    sql = " ".join(migration("0041_source_proxy_per_platform.sql").lower().split())
+    assert "drop constraint source_accounts_proxy_id_key" in sql
+    assert "add constraint source_accounts_platform_proxy_id_key unique (platform, proxy_id)" in sql
+    assert "drop column" not in sql and "delete" not in sql and "update " not in sql

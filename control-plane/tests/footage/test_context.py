@@ -6,6 +6,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from adrie_control_plane.acquisition.models import ReportComment
 from adrie_control_plane.footage.context import (
     CARD_PROMPT,
@@ -26,6 +28,7 @@ from adrie_control_plane.footage.context import (
     in_window,
     names_discussed_with_context,
     names_subject,
+    norm,
     same_event,
     strip_names,
     subject_names,
@@ -467,3 +470,29 @@ def test_the_reposter_account_never_counts_as_the_subject_account() -> None:
     assert (
         context_reason("ootd hari ini dubbers17", card, exclude_account="trendingbuzz.id") is None
     )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("tiktok.com/@sicontoh", ("tiktok", "sicontoh")),
+        ("https://www.instagram.com/contoh.s/", ("instagram", "contoh.s")),
+        ("https://www.tiktok.com/@contoh?lang=id", ("tiktok", "contoh")),
+        ("twitter.com/contoh", ("x", "contoh")),
+        ("youtube.com/@contoh", ("youtube", "contoh")),
+        ("@contoh.s", (None, "contoh.s")),
+        ("@contoh?", (None, "contoh")),
+        ("Si Contoh", (None, "Si Contoh")),
+    ],
+)
+def test_a_card_account_names_its_platform_and_handle(
+    raw: str, expected: tuple[str | None, str]
+) -> None:
+    from adrie_control_plane.footage.context import account_ref
+
+    assert account_ref(raw) == expected
+
+
+def test_an_account_written_as_a_url_still_names_the_subject() -> None:
+    card = ContextCard(people=[CardPerson(name="Contoh", accounts=["tiktok.com/@sicontoh"])])
+    assert names_subject(norm("hari pertama sicontoh"), card)

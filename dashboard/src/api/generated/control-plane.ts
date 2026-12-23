@@ -4418,6 +4418,18 @@ export interface components {
             /** Template Id */
             template_id: string;
         };
+        /** ProxyAccount */
+        ProxyAccount: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "tiktok" | "threads" | "instagram" | "x" | "youtube";
+        };
         /** ProxyCheck */
         ProxyCheck: {
             /**
@@ -5667,7 +5679,11 @@ export interface components {
              */
             url: string;
         };
-        /** SourceProxy */
+        /**
+         * SourceProxy
+         * @description `accounts` is every account behind the proxy, one per platform; the `account_*` fields
+         *     name the first, for older clients.
+         */
         SourceProxy: {
             /** Account Id */
             account_id?: string | null;
@@ -5675,6 +5691,8 @@ export interface components {
             account_label: string | null;
             /** Account Platform */
             account_platform: ("tiktok" | "threads" | "instagram" | "x" | "youtube") | null;
+            /** Accounts */
+            accounts?: components["schemas"]["ProxyAccount"][];
             /** Display */
             display: string;
             /** Id */

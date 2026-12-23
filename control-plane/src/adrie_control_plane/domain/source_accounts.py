@@ -137,7 +137,16 @@ class SourceAccountUpdate(StrictModel):
 ProxyCheckResult = Literal["ok", "auth_failed", "unreachable", "timeout"]
 
 
+class ProxyAccount(StrictModel):
+    id: str
+    platform: SourcePlatform
+    label: str
+
+
 class SourceProxy(StrictModel):
+    """`accounts` is every account behind the proxy, one per platform; the `account_*` fields
+    name the first, for older clients."""
+
     id: str
     scheme: Literal["http", "https", "socks5"]
     display: str
@@ -147,6 +156,7 @@ class SourceProxy(StrictModel):
     last_check_at: datetime | None = None
     last_check_result: ProxyCheckResult | None = None
     last_check_source: Literal["test", "acquisition"] | None = None
+    accounts: list[ProxyAccount] = Field(default_factory=list)
 
 
 class ProxyCheck(StrictModel):

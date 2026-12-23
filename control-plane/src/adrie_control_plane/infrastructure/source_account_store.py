@@ -116,7 +116,17 @@ class AccountView:
 
 
 @dataclass(frozen=True)
+class ProxyHolder:
+    id: str
+    platform: str
+    label: str
+
+
+@dataclass(frozen=True)
 class ProxyView:
+    """`accounts` is every account behind the proxy, one per platform; the `account_*` fields
+    name the first, for older clients."""
+
     id: str
     scheme: str
     display: str
@@ -126,6 +136,7 @@ class ProxyView:
     last_check_at: datetime | None = None
     last_check_result: str | None = None
     last_check_source: str | None = None
+    accounts: tuple[ProxyHolder, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -151,6 +162,23 @@ def _uuid(value: str) -> uuid.UUID:
         return uuid.UUID(value)
     except (TypeError, ValueError):
         raise SourceAccountError("not_found") from None
+
+
+def _proxy_of(row: SourceProxyRow, holders: list[SourceAccountRow]) -> ProxyView:
+    accounts = tuple(ProxyHolder(str(held.id), held.platform, held.label) for held in holders)
+    first = accounts[0] if accounts else None
+    return ProxyView(
+        id=str(row.id),
+        scheme=row.scheme,
+        display=row.display,
+        account_platform=first.platform if first else None,
+        account_label=first.label if first else None,
+        account_id=first.id if first else None,
+        last_check_at=row.last_check_at,
+        last_check_result=row.last_check_result,
+        last_check_source=row.last_check_source,
+        accounts=accounts,
+    )
 
 
 class SourceAccountStore:
@@ -262,7 +290,7 @@ class SourceAccountStore:
                 updated_at=now,
             )
             self._set_cookies(row, cookies)
-            row.proxy_id = self._free_proxy(session, proxy_id, None)
+            row.proxy_id = self._free_proxy(session, proxy_id, platform, None)
             session.add(row)
             session.flush()
             return self._account_view(session, row)
@@ -298,7 +326,7 @@ class SourceAccountStore:
                 self._require_free_label(session, row.platform, label)
                 row.label = label
             if proxy_id is not UNSET:
-                row.proxy_id = self._free_proxy(session, proxy_id, row.id)
+                row.proxy_id = self._free_proxy(session, proxy_id, row.platform, row.id)
             if disabled is True:
                 row.status = "disabled"
             elif disabled is False and row.status == "disabled":
@@ -557,27 +585,15 @@ class SourceAccountStore:
 
     def proxies(self) -> list[ProxyView]:
         with self._sessions() as session:
-            holders = {
-                row.proxy_id: row
-                for row in session.scalars(
-                    select(SourceAccountRow).where(SourceAccountRow.proxy_id.is_not(None))
-                )
-            }
+            holders: dict[uuid.UUID | None, list[SourceAccountRow]] = {}
+            for account in session.scalars(
+                select(SourceAccountRow)
+                .where(SourceAccountRow.proxy_id.is_not(None))
+                .order_by(SourceAccountRow.platform)
+            ):
+                holders.setdefault(account.proxy_id, []).append(account)
             rows = session.scalars(select(SourceProxyRow).order_by(SourceProxyRow.created_at))
-            return [
-                ProxyView(
-                    id=str(row.id),
-                    scheme=row.scheme,
-                    display=row.display,
-                    account_platform=holders[row.id].platform if row.id in holders else None,
-                    account_label=holders[row.id].label if row.id in holders else None,
-                    account_id=str(holders[row.id].id) if row.id in holders else None,
-                    last_check_at=row.last_check_at,
-                    last_check_result=row.last_check_result,
-                    last_check_source=row.last_check_source,
-                )
-                for row in rows
-            ]
+            return [_proxy_of(row, holders.get(row.id, [])) for row in rows]
 
     def import_proxies(self, parsed: ProxyImport) -> ProxyImportResult:
         added = duplicates = 0
@@ -619,7 +635,7 @@ class SourceAccountStore:
         return self._proxy_view(proxy_id)
 
     def replace_proxy(self, proxy_id: str, entry: ProxyEntry) -> ProxyView:
-        """New credentials or address for a proxy; its id and its account stay, its test clears."""
+        """New credentials or address for a proxy; its id and its accounts stay, its test clears."""
         with self._sessions.begin() as session:
             row = self._proxy_row(session, proxy_id)
             fingerprint = self._vault.fingerprint(entry.url)
@@ -679,10 +695,14 @@ class SourceAccountStore:
         return row
 
     @staticmethod
-    def _holder(session: Session, proxy_id: uuid.UUID) -> SourceAccountRow | None:
-        return session.scalars(
-            select(SourceAccountRow).where(SourceAccountRow.proxy_id == proxy_id)
-        ).first()
+    def _holder(
+        session: Session, proxy_id: uuid.UUID, platform: str | None = None
+    ) -> SourceAccountRow | None:
+        """An account behind the proxy: any, or the one of `platform`."""
+        query = select(SourceAccountRow).where(SourceAccountRow.proxy_id == proxy_id)
+        if platform is not None:
+            query = query.where(SourceAccountRow.platform == platform)
+        return session.scalars(query).first()
 
     def _require_free_label(self, session: Session, platform: str, label: str) -> None:
         taken = session.scalars(
@@ -694,14 +714,15 @@ class SourceAccountStore:
             raise SourceAccountError("label_taken")
 
     def _free_proxy(
-        self, session: Session, proxy_id: str | None, owner: uuid.UUID | None
+        self, session: Session, proxy_id: str | None, platform: str, owner: uuid.UUID | None
     ) -> uuid.UUID | None:
+        """The proxy's key, unless another account of `platform` is behind it."""
         if proxy_id is None:
             return None
         key = _uuid(proxy_id)
         if session.get(SourceProxyRow, key) is None:
             raise SourceAccountError("proxy_not_found")
-        holder = self._holder(session, key)
+        holder = self._holder(session, key, platform)
         if holder is not None and holder.id != owner:
             raise SourceAccountError("proxy_in_use")
         return key

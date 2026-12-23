@@ -13,8 +13,9 @@ import { SourceAccountsRequestError, type SourceAccountsClient, type SourceProxy
 const CHECKED = "2026-11-30T09:04:00Z";
 const POOL: SourceProxy[] = [
   { id: "p1", scheme: "http", display: "proxy.thoth.local:8080", account_platform: "tiktok", account_label: "Cedar · backup",
+    accounts: [{ id: "a1", platform: "tiktok", label: "Cedar · backup" }, { id: "a2", platform: "x", label: "main" }],
     account_id: "a1", last_check_at: CHECKED, last_check_result: "auth_failed", last_check_source: "acquisition" },
-  { id: "p2", scheme: "https", display: "eu-west.proxy.local:3128", account_platform: null, account_label: null,
+  { id: "p2", scheme: "https", display: "eu-west.proxy.local:3128", account_platform: null, account_label: null, accounts: [],
     account_id: null, last_check_at: null, last_check_result: null, last_check_source: null },
 ];
 
@@ -38,7 +39,7 @@ afterEach(cleanup);
 test("lists the pool by host and port and blocks deleting an assigned proxy", async () => {
   const { client } = section();
   const table = await screen.findByRole("table");
-  expect(within(table).getByText("TikTok · Cedar · backup")).toBeDefined();
+  expect(within(table).getByText("TikTok · Cedar · backup, X · main")).toBeDefined();
   expect(within(table).getByText("Unassigned")).toBeDefined();
   const held = within(table).getByRole("button", { name: "Delete proxy 1, proxy.thoth.local:8080" }) as HTMLButtonElement;
   expect(held.title).toBe("Assigned to an account");

@@ -42,6 +42,7 @@ from adrie_control_plane.domain.source_accounts import (
     CookieValidation,
     CookieValidationRequest,
     PlatformAccounts,
+    ProxyAccount,
     ProxyCheck,
     ProxyImportRequest,
     ProxyImportSummary,
@@ -305,6 +306,10 @@ def _proxy(view: ProxyView) -> SourceProxy:
         last_check_at=view.last_check_at,
         last_check_result=view.last_check_result,  # type: ignore[arg-type]
         last_check_source=view.last_check_source,  # type: ignore[arg-type]
+        accounts=[
+            ProxyAccount(id=held.id, platform=held.platform, label=held.label)  # type: ignore[arg-type]
+            for held in view.accounts
+        ],
     )
 
 

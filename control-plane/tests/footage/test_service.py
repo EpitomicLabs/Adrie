@@ -3999,3 +3999,56 @@ async def test_an_off_story_attributed_probe_stands_in_or_rejects_as_story_witho
     assert rows[str(off_story_volcano.canonical_url)].reason == "story"
     assert rows[str(on_story_pre.canonical_url)].status == "admitted"
     assert all(v == "a person on camera" for v in judge.calls)
+
+
+async def _subject_listing(
+    store: FootageStore, tmp_path: Path, accounts: list[str], *hits: DiscoveredVideo
+) -> tuple[AnyCreator, dict[str, Any]]:
+    card = _card()
+    card.people[0].accounts = accounts
+    upload = _video(9, caption="Mutant di podcast Densu", owner="orangnya")
+    creator = AnyCreator([upload])
+    await _builder(
+        store,
+        search=Search(_hits(*hits, query="Mutant USS Denny Sumargo")),
+        card=Cards(card),
+        creator=creator,
+        photos=Photos(),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    return creator, {c.url: c for c in store.candidates("wf_a")}
+
+
+async def test_the_subjects_known_account_is_opened_for_footage(
+    store: FootageStore, tmp_path: Path
+) -> None:  # wf_a68bd3d8822cbe6140089ddd knew the account and never listed it
+    creator, rows = await _subject_listing(store, tmp_path, ["instagram.com/orangnya"])
+    assert ("instagram", "orangnya") in creator.calls
+    (row,) = [row for row in rows.values() if row.owner_handle == "orangnya"]
+    assert row.source == "trace" and row.reason != "story"
+
+
+async def test_uncertain_and_already_listed_accounts_are_not_opened(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    main = _inputs(tmp_path).report
+    platform, owner = main.source.platform, main.post.owner_handle
+    creator, _ = await _subject_listing(
+        store, tmp_path, ["@tebakan?", f"@{owner}", "@orangnya", "@orangnya"]
+    )
+    traced = [handle for _, handle in creator.calls]
+    assert "tebakan" not in traced and traced.count(owner) == 1
+    assert creator.calls.count((platform, "orangnya")) == 1
+
+
+async def test_caption_credits_and_known_accounts_share_the_listing_limit(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    reposts = [
+        _video(n, caption=f"Mutant ngamuk di depan Densu cr: @sumber{n}", owner=f"repost{n}")
+        for n in range(1, 6)
+    ]
+    creator, _ = await _subject_listing(store, tmp_path, ["@orangnya"], *reposts)
+    traced = [handle for _, handle in creator.calls]
+    assert sum(handle.startswith("sumber") for handle in traced) == 3
+    assert "orangnya" not in traced

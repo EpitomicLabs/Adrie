@@ -240,3 +240,10 @@ def test_credited_in_attribution_reads_corrected_handle_and_platform() -> None:
     assert credited_in_attribution(verdict) == CreditRef(
         "vincentius.christ76", "vincentius.christ76", "tiktok"
     )
+
+
+def test_an_own_account_written_as_a_url_is_recognised() -> None:
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(people=[CardPerson(name="Al", accounts=["tiktok.com/@si.al"])])
+    assert is_own_account("si.al", card) and not is_own_account("orang.lain", card)
