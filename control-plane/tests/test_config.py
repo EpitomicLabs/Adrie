@@ -146,7 +146,7 @@ def test_attribution_settings_default_to_no_keys_and_an_enabled_feature(
     assert not hasattr(configured, "novita_api_key")
     assert configured.ADRIE_SOURCE_ATTRIBUTION_ENABLED is True
     assert configured.ADRIE_SOURCE_VISION_MODEL == "qwen/qwen3-vl-30b-a3b-instruct"
-    assert configured.ADRIE_SOURCE_VISION_FALLBACK_MODEL == "google/gemini-3.1-flash-lite"
+    assert configured.ADRIE_ATTRIBUTION_VISION_MODEL == "google/gemini-3.1-flash-lite"
     assert configured.ADRIE_FFMPEG == "ffmpeg"
 
 

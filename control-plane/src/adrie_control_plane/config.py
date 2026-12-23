@@ -215,9 +215,10 @@ class Settings(BaseSettings):
     ADRIE_ACCOUNT_PROFILE_DIR: Path = Path("/var/lib/thoth/account-profiles")
     # Stage 4 source attribution. Without a key, that half of the evidence is skipped.
     ADRIE_FFMPEG: str = "ffmpeg"
+    # Judges captions, footage and slides; attribution asks it only when its own model fails.
     ADRIE_SOURCE_VISION_MODEL: str = "qwen/qwen3-vl-30b-a3b-instruct"
-    # Asked once when the model above gives no usable answer (operator, 2026-12-23).
-    ADRIE_SOURCE_VISION_FALLBACK_MODEL: str = "google/gemini-3.1-flash-lite"
+    # Attribution's first vision model: read more headlines in full (operator, 2026-12-24).
+    ADRIE_ATTRIBUTION_VISION_MODEL: str = "google/gemini-3.1-flash-lite"
     # Planner stage 1 (spec 2026-11-13): what each narration phrase shows, one call per draft.
     ADRIE_PLANNER_MODEL: str = "qwen/qwen3.7-flash"
     # Kept the 3-shot cap and added no unpicked cards in the trial (operator, 2026-11-13).
