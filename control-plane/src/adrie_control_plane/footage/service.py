@@ -44,7 +44,7 @@ from adrie_control_plane.attribution.candidates import (
     parse_time,
     plausible,
 )
-from adrie_control_plane.attribution.credit import normalize
+from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import AttributionError, Frame
 from adrie_control_plane.footage.adapters.downloader import ClipError
@@ -1005,6 +1005,8 @@ class FootageBuilder:
             platform = ref.platform or ("youtube" if "youtube" in c.caption.lower() else c.platform)
             if platform not in CREATOR_PLATFORMS or (full and platform != "youtube"):
                 continue
+            if platform != "youtube" and not PLAIN_HANDLE.fullmatch(ref.account):
+                continue  # a name, not a handle: only YouTube can search for one
             key = (platform, normalize(ref.account))
             if key not in listings and len(listings) >= MAX_TRACE_LISTINGS:
                 continue
