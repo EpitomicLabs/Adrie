@@ -2,6 +2,70 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Harden the containers (phase 4, part A)
+
+- Plan `docs/superpowers/plans/2026-12-23-compose-hardening.md` (spec `docs/superpowers/specs/2026-12-23-compose-hardening-design.md`), on the local branch `chore/compose-hardening`. Not pushed.
+- Why: the VPS is public behind Cloudflare and now holds the only live copy of the data. web, edge, docs and the renderer sandbox already ran with no capabilities, `no-new-privileges` and a read-only root; the api, worker, renderer, both Postgres databases and MinIO did not.
+- api, worker, remotion-renderer, postgresql, editor-postgresql and minio now drop every Linux capability and run with `no-new-privileges`. Postgres takes back only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` and `SETUID`, which its entrypoint needs before it drops to the `postgres` user.
+- The api and both databases run with read-only roots.
+  - The api writes only to `/tmp` (a 1 GB tmpfs) and to `/var/lib/thoth/artifacts`, now the Compose volume `api-artifacts`. That volume is on disk because uploads (up to 512 MB) and render outputs (up to 2 GB) are staged there.
+  - The databases write only to their data directories, plus `/var/run/postgresql` and `/tmp` as tmpfs.
+- The worker and renderer roots stay writable (part B). The disposable check shows the worker writing `/home/adrie/.cache` and `/tmp/.ses` at start; a live run and a render will show the rest.
+- The offline browser smoke now runs with the worker's flags (`--cap-drop ALL --security-opt no-new-privileges:true`). It only checks that Chromium is installed, so the check below launched the browsers as well.
+- Checks:
+  - Contract tests pin every key, and `test_editor_preview_adds_no_service_port_or_mount` now allows exactly the api's private scratch volume.
+  - A disposable stack started from the real `compose.local.yml` and `compose.local.renderer.yml`, with its own project name, data, generated secrets and no published ports, on the local stack's images (adrie `98c55fc1`, renderer `ae328536`). The migration (alembic 0040) and the media bucket came up from the read-only api, and every service was healthy with no restarts.
+  - In the api, uid 10001 wrote `/tmp` and the artifacts volume (owner `10001:10001`), and `/opt` and `/home` were read-only. Both database roots were mounted read-only, both databases were healthy after a restart, and the api was ready after it.
+  - Headless Chromium and Camoufox launched offline under the worker's flags.
+  - Nothing was left afterwards.
+  - Like the VPS, that stack ran with source attribution off, so the worker needed no provider key.
+- `make test` 5,949 passed and 264 skipped; `make lint` clean; `make smoke-browser` passed on the local stack's adrie image.
+- Final review was a self-review.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. The local stack can follow, or stay as it is.
+- After the VPS deploy: every container healthy, the site answering, `docker diff` clean.
+- Part B: read-only roots for the worker and renderer, after one live workflow run and one render have mapped their write paths.
+
+## 2026-12-23 - Move the data to the VPS, back it up, deploy the lockout and reboot
+
+- At the operator's request, the VPS became the primary.
+  - The editor database (alembic 0040, all 56 tables) and the MinIO bucket `thoth-media` (2,915 objects, 4.6 GB) were copied from the local stack.
+  - Every table's row count matched, except sessions and access tokens, which were deleted on purpose.
+  - The checksums of all 4,391 media files matched, and 25 random assets read back through the app.
+  - Temporal history did not move.
+  - The single user's email was set to the VPS `.env` sign-in email, and the local vault key replaced the VPS one, after checking that the VPS held no encrypted data.
+  - All 11 sealed source-account and proxy values open on the VPS.
+  - Local developer tokens, the e2e token included, do not work on the VPS.
+  - Rollback: `/root/adrie-migrate/rollback.sh` with the backup in `/root/adrie-migrate-backup`. It discards any VPS data made since.
+  - The first media copy over rsync broke; a tar stream through the Windows ssh client worked.
+- A Windows scheduled task on the operator's laptop pulls a backup every day at 12:00 into `D:\adrie-backups`.
+  - The database dump runs every day and is kept 7 days.
+  - The media tar is refreshed when the newest copy is 7 or more days old; only the newest copy is kept. Media can therefore lag the database by up to 7 days.
+  - The media tar is built on the VPS and downloaded resumably with a checksum, because long single streams were reset.
+  - Scheduled runs need `exec </dev/null`; the task's own result is always 0, so `backup.log` is the record.
+  - The vault key is not in the backup.
+- The VPS runs master `b06aa66b` (PR #200, the password lockout).
+  - api and worker: CI image `adrie@a0b67a2d`. web and edge: `adrie-web:b06aa66b-7ce0a3473b40`, built on the host. The renderer keeps `df52488e`.
+  - There was no migration.
+  - Plain `git archive` on Windows wrote the web source with CRLF endings, so it was rebuilt with `core.autocrlf=false` and all 456 files compared with master.
+  - Checked: a wrong password on `POST /auth/password` returns 401 after 1.0 s, no short-password warning appeared, and the logs are clean.
+  - Rollback: `/root/adrie-b06aa66b/rollback.sh`.
+  - The local stack stays on `0010beba`.
+- The VPS was rebooted into kernel 7.0.0-56, after the 12:00 backup had finished, and everything came back by itself.
+  - The Cloudflare-only firewall chain is in place, and a direct connection to the origin is refused.
+  - SSH still takes keys only.
+  - Ports 80 and 443 listen on IPv4 only, so no IPv6 rule is needed.
+
+**Next steps**
+
+- Correction to the lockout entry below: the Cloudflare rate-limiting rule belongs on `POST /auth/password`, which has no `/api/v1` prefix.
+- Optional, each with its own approval:
+  - stop the local stack, which is no longer the source of truth;
+  - delete the VPS rollback backups;
+  - rename the `THOTH_` settings in the VPS `.env` to `ADRIE_`.
+
 ## 2026-12-23 - Lock the env password sign-in
 
 - Plan `docs/superpowers/plans/2026-12-22-password-sign-in-lockout.md` (spec `docs/superpowers/specs/2026-12-22-password-sign-in-lockout-design.md`), on the local branch `fix/password-sign-in-lockout`. Not pushed.
