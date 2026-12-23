@@ -12,7 +12,8 @@ if [ "$#" -ne 1 ]; then
     exit 64
 fi
 
-docker run --rm --network none \
+# The worker's own runtime flags (compose.local.yml), so the smoke fails where the worker would.
+docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
     --entrypoint python "$1" -c "
 import asyncio
 

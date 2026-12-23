@@ -735,3 +735,12 @@ def test_api_and_databases_have_read_only_roots() -> None:
     for name in ("worker", "minio"):
         assert "read_only" not in services[name], name
     assert "read_only" not in _services(RENDERER_OVERLAY)["remotion-renderer"]
+
+
+def test_browser_smoke_runs_with_the_worker_runtime_flags() -> None:
+    # Every deploy runs this smoke; it must fail where the worker's own flags would.
+    worker = _services("compose.local.yml")["worker"]
+    smoke = _repo_text("docker/test-browser-offline.sh")
+    assert worker["cap_drop"] == ["ALL"]
+    assert "--cap-drop ALL" in smoke
+    assert "--security-opt no-new-privileges:true" in smoke
