@@ -195,8 +195,8 @@ def build_production_ports(settings: Settings, artifact_root: Path) -> Attributi
         acquirer=RunnerAcquirer(build_production_acquisition_runner(settings), artifact_root),
         vision=AgnoVisionReader(
             openrouter,
-            settings.ADRIE_SOURCE_VISION_MODEL,
-            fallback=settings.ADRIE_SOURCE_VISION_FALLBACK_MODEL,
+            settings.ADRIE_ATTRIBUTION_VISION_MODEL,
+            fallback=settings.ADRIE_SOURCE_VISION_MODEL,
         ),
         decisions=JevDecisionModel(openrouter),
         scenes=FfmpegSceneDetector(settings.ADRIE_FFMPEG),

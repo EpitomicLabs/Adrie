@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-24 - Let Gemini read covers first in source attribution
+
+- On the local branch `fix/attribution-vision-order`, approved by the operator in chat. Not pushed.
+- **Record:** PR #204 merged as `9a1555b3` and was deployed to the VPS on 2026-12-23 at 13:28 UTC. Api, worker and web were recreated; the renderers and edge were not. No migration. One request failed (502) while web was replaced. Rollback: `/root/adrie-9a1555b3/rollback.sh`. No real run has reached the vision model since: the operator's retry, `wf_15431a501d36abe6e74b3835`, was rejected at the review step.
+- **Change:** source attribution asks Gemini 3.1 Flash Lite first, and Qwen3-VL when Gemini gives no usable answer. Before, it was the other way round, and a wrong but valid answer from Qwen never reached Gemini.
+  - `ADRIE_ATTRIBUTION_VISION_MODEL` replaces `ADRIE_SOURCE_VISION_FALLBACK_MODEL`, which was one day old and set in neither stack's environment file.
+  - `ADRIE_SOURCE_VISION_MODEL` stays Qwen. It also judges captions, footage and slides, which were not compared.
+- **Paid trial, approved by the operator:** the ten newest other stored videos, one call to each model, about $0.02, not shown in Usage. All 20 calls answered. The frames were read by eye before the answers.
+  - Headline read in full: Gemini 8 of 8, Qwen 4 of 8. Both left the video without text empty.
+  - An ordinary video taken for a reaction: Gemini 1, Qwen 3.
+  - Gemini missed a small credit in a corner and once listed "threads" as an account.
+  - Gemini costs about five times as much a call ($0.0016 against $0.0003) and took 2.6 s against 3.7 s.
+- **Not measured:** the same reader also tells raw footage from commentary for the finalists. That question now goes to Gemini first too, and the trial did not cover it.
+- **Checks:** `make test` in three parallel parts, 5,993 passed and 264 skipped; `make lint` clean. No dashboard change. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Only the api and worker image changes. No migration.
+- After the deploy: one real run, approved at the review step, to see the vision limits and the new order work.
+- Still open: why X does not load through the proxy; a missing profile card is not shown as a problem; hardening part B.
+
 ## 2026-12-23 - Stop a vision model that never ends, and say why a run failed
 
 - On the local branch `fix/vision-model-limits`, approved by the operator in chat. Not pushed.

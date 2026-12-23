@@ -312,6 +312,9 @@ def test_production_ports_follow_the_configured_keys(tmp_path: Path) -> None:
     )
 
     assert isinstance(ports.vision, AgnoVisionReader)
+    # Gemini read 8 of 8 printed headlines in full, Qwen 4 (operator, 2026-12-24).
+    assert ports.vision._model == "google/gemini-3.1-flash-lite"
+    assert ports.vision._fallback == "qwen/qwen3-vl-30b-a3b-instruct"
     assert isinstance(ports.decisions, JevDecisionModel)
     assert isinstance(ports.scenes, FfmpegSceneDetector)
     assert isinstance(ports.transcriber, WhisperTranscriber)
