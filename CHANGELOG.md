@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-24 - Read a caption's credit, and keep extra footage on the story
+
+- On the local branch `fix/attribution-caption-credit`, approved by the operator in chat. Not pushed.
+- **Record:** PR #205 merged as `2f6c9e3b` and was deployed to the VPS on 2026-12-23 at 19:26 UTC. Only api and worker were recreated. No migration. Two requests failed (502) while api was replaced. Rollback: `/root/adrie-2f6c9e3b/rollback.sh`.
+- **Why:** run `wf_0c3bcd468712e24429b06eed` succeeded, and Gemini read its cover in one call, but it found no original and kept two unrelated clips. The operator: "sangat tidak sesuai konteks".
+- **Caption credit:** attribution now reads "via: TikTok/name" and "Sumber IG: @name", as the footage step already did. A channel name or a bare handle still goes to the decision model.
+- **Age limit:** when the caption credits the account and the repost has frames to compare, attribution also compares its two most played uploads from before the 14 days, or up to four when there are few recent ones. The frames still decide. An upload from after the repost never counts.
+- **Off-story clips:** the subject's account name counted as naming the subject, so every upload of theirs from the last two years passed. The caption itself must now name the subject or say a word of the story. This narrows the 2026-12-06 rule; commentary posts already asked for a story word.
+- **A stranger in the search:** the prompt's own example, a real person, was copied into the card and searched. Both card prompts now use placeholders, and round two drops an added person whom neither the first card nor the found titles name.
+- **Wrong platform:** an account written as "tiktok/name" was opened on Instagram and reported as an Instagram failure. It now names TikTok.
+- **Not proven:** all tests use stored or invented data. Whether the credited upload matches this repost is only known after a real run.
+- **Checks:** `make test` in three parallel parts, 6,011 passed and 264 skipped; `make lint` clean. No dashboard change. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Only the api and worker image changes. No migration.
+- After the deploy: a new run of the same post. The old run keeps its two clips.
+- Still open: why X does not load through the proxy; a missing profile card is not shown as a problem; hardening part B.
+
 ## 2026-12-24 - Let Gemini read covers first in source attribution
 
 - On the local branch `fix/attribution-vision-order`, approved by the operator in chat. Not pushed.

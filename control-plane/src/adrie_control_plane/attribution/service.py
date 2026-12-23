@@ -22,7 +22,7 @@ from adrie_control_plane import progress
 from adrie_control_plane.acquisition.models import DiscoveredVideo, SourceReport
 from adrie_control_plane.attribution import credit
 from adrie_control_plane.attribution.adapters.frames import ToolMissing
-from adrie_control_plane.attribution.candidates import parse_time, shortlist
+from adrie_control_plane.attribution.candidates import parse_time, plausible, shortlist
 from adrie_control_plane.attribution.matching import (
     TextBox,
     looks_like_burned_in_speech,
@@ -100,6 +100,8 @@ class Tuning:
     handle_threshold: float = 0.5
     # Four finalists at concurrency 2 still take two batches (spec 2026-12-06).
     max_finalists: int = 4
+    # Uploads from before the window, tried after those four when the caption names the account.
+    older_finalists: int = 2
     finalist_concurrency: int = 2
     # The most videos of one finalist compared, the first included: an Instagram carousel can
     # hold its matching clip after the first (spec 2026-12-22).
@@ -316,13 +318,18 @@ class SourceAttributor:
         await progress.step("attribution.search_candidates", params={"count": len(videos)})
         headline = [cover.headline] if cover is not None and cover.headline else []
         rank_topic = "\n".join([report.post.text, *headline, *lines])[: self._tuning.topic_chars]
+        repost = await self._prepare([*frames, *slide_frames])
+        repost_time = parse_time(report.post.published_at)
         kept, dropped = shortlist(
             videos,
             repost_owner=owner,
             curated=self._curated,
-            repost_time=parse_time(report.post.published_at),
+            repost_time=repost_time,
             topic=rank_topic,
             credited_handle=target_handle,
+            # A post can credit an upload of months ago (wf_0c3bcd46: 142 days). Only the frames
+            # can tell it from the account's other uploads, so without them the window holds.
+            older=not decided.by_model and bool(repost),
         )
         counts.update(dropped)
         if not kept:
@@ -335,16 +342,20 @@ class SourceAttributor:
                 counts=counts,
             )
 
+        # A busy account's recent uploads never push out its older ones (`older` above).
+        limit = self._tuning.max_finalists
+        chosen = kept[:limit]
+        chosen += [video for video in kept[limit:] if not plausible(video, repost_time)][
+            : self._tuning.older_finalists
+        ]
         finalists = [
             _Finalist(video, f"{workflow_id}-c{index}")
-            for index, video in enumerate(kept[: self._tuning.max_finalists], start=1)
+            for index, video in enumerate(chosen, start=1)
         ]
         winner: _Finalist | None = None
         try:
             topic = "\n".join([report.post.text, *lines])[: self._tuning.topic_chars]
-            winner = await self._evaluate(
-                finalists, await self._prepare([*frames, *slide_frames]), topic, masked
-            )
+            winner = await self._evaluate(finalists, repost, topic, masked)
         finally:
             # Also on cancellation: an acquired finalist is a directory of media on disk.
             for finalist in finalists:
@@ -395,7 +406,7 @@ class SourceAttributor:
         evidence: list[AttributionEvidence],
     ) -> _Credit:
         owner_key = credit.normalize(report.post.owner_handle)
-        rule = credit.text_rule_credit(report.post.text)
+        rule = credit.explicit_credit(report.post.text)
         if rule is not None and credit.normalize(rule[0]) != owner_key:
             handle, platform = rule
             evidence.append(

@@ -1381,6 +1381,54 @@ async def test_sneakers_are_rejected_and_saiful_passes(store: FootageStore, tmp_
     assert (sneakers.status, sneakers.reason) == ("rejected", "story")
 
 
+async def test_round_two_never_searches_a_person_the_titles_do_not_name(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.footage.context import CardPerson
+
+    card = _card()
+    refined = card.model_copy(deep=True)
+    refined.people.append(CardPerson(name="Orang Luar", role="Tokoh terkait?"))
+    refined.queries = ["Orang Luar Mutant", "Mutant ngamuk"]
+    search = Search(
+        _hits(_video(1, caption="Mutant di depan Denny Sumargo"), query="Mutant USS Denny Sumargo")
+    )
+    await _builder(store, search=search, card=Cards(card, refined), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    assert "Mutant ngamuk" in _searched(search)
+    assert "Orang Luar Mutant" not in _searched(search)
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert "Orang Luar" not in [person["name"] for person in run.context["people"]]
+
+
+async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_0c3bcd46 kept two old uploads of the subject that say nothing of the story, because the
+    account's name alone counted as naming the subject."""
+    card = _card()
+    card.people[0].accounts = ["tiktok.com/@orangnya"]
+    search = Search(
+        _hits(
+            _video(1, caption="Joget dulu sebelum tidur", owner="orangnya"),
+            _video(2, caption="#CapCut #fyp", owner="orangnya"),
+            _video(3, caption="Cerita soal USS kemarin", owner="orangnya"),
+            _video(4, caption="Mutant jawab semuanya", owner="orangnya"),
+            query="Mutant USS Denny Sumargo",
+        )
+    )
+    await _builder(store, search=search, card=Cards(card), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    rows = {c.caption: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows["Joget dulu sebelum tidur"] == ("rejected", "story")
+    assert rows["#CapCut #fyp"] == ("rejected", "story")
+    assert rows["Cerita soal USS kemarin"][1] != "story"
+    assert rows["Mutant jawab semuanya"][1] != "story"
+
+
 async def test_round_two_adds_queries_from_titles(store: FootageStore, tmp_path: Path) -> None:
     card = _card()
     refined = card.model_copy(deep=True)

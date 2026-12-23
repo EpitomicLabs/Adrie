@@ -67,6 +67,8 @@ from adrie_control_plane.footage.context import (
     context_reason,
     discussed_names,
     event_terms,
+    grounded_card,
+    has_context_word,
     has_event_term,
     in_window,
     names_discussed_with_context,
@@ -867,8 +869,9 @@ class FootageBuilder:
         main: SourceReport,
         card: ContextCard,
         reposter: str = "",
+        owner: str = "",
     ) -> bool:
-        return self._off_story_at(text, published_at, main.post.published_at, card, reposter)
+        return self._off_story_at(text, published_at, main.post.published_at, card, reposter, owner)
 
     def _off_story_at(
         self,
@@ -877,7 +880,12 @@ class FootageBuilder:
         main_published: str | None,
         card: ContextCard,
         reposter: str = "",
+        owner: str = "",
     ) -> bool:
+        # The subject's account name is no word of the caption: alone it let through a song and a
+        # bare hashtag of theirs (wf_0c3bcd46), so such an upload must also say the story.
+        if card.main_kind == "commentary" or has_context_word(norm(text), card):
+            text = f"{text} {owner}"
         # Spec 10.5/10.12: naming the subject opens two years; event words alone keep 30 days.
         # A commentary's discussed figure with a context word opens two years too (2026-11-26).
         # On a commentary card the commentator's name alone opens nothing (wf_0c1e0f15).
@@ -906,8 +914,9 @@ class FootageBuilder:
             if c.story_score is not None:
                 passing += 1
                 continue
-            text = f"{c.caption} {c.owner_handle}"
-            if self._off_story(text, c.published_at, main, card, reposter):
+            if self._off_story(
+                c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
+            ):
                 await asyncio.to_thread(self._store.reject, workflow, c.url, "story")
                 continue
             score = OWN_SCORE if is_own_account(c.owner_handle, card) else PASS_SCORE
@@ -943,6 +952,7 @@ class FootageBuilder:
         if refined is not None:
             # Round two sees titles only, never the main: the kind stays round one's.
             refined = refined.model_copy(update={"main_kind": card.main_kind})
+            refined = grounded_card(refined, material)
             refined = _repost_card(refined, attribution, reposter)
         if refined is None or not card_names(refined):
             await asyncio.to_thread(
@@ -964,8 +974,9 @@ class FootageBuilder:
                 await self._gate(workflow, identity, objects, hits, refined)
         for c in await asyncio.to_thread(self._store.candidates, workflow):
             story = c.status == "rejected" and c.reason == "story" and c.media_kind == "video"
-            text = f"{c.caption} {c.owner_handle}"
-            if story and not self._off_story(text, c.published_at, main, refined, reposter):
+            if story and not self._off_story(
+                c.caption, c.published_at, main, refined, reposter, owner=c.owner_handle
+            ):
                 await asyncio.to_thread(self._store.reopen, workflow, c.url)
         await self._context_gate(workflow, main, refined, reposter)
         logger.info("footage context round two queries=%d", len(objects))
@@ -1195,8 +1206,9 @@ class FootageBuilder:
                 url, video, identity, self._aggregators, long_ok=platform == "youtube"
             ):
                 continue
-            text = f"{video.caption} {video.owner_handle}"
-            if not self._off_story(text, video.published_at, main, card, reposter):
+            if not self._off_story(
+                video.caption, video.published_at, main, card, reposter, owner=video.owner_handle
+            ):
                 continue
             known.add(url)
             probes.append(
@@ -1242,8 +1254,9 @@ class FootageBuilder:
             reason = text_gate(
                 url, video, identity, self._aggregators, long_ok=platform == "youtube"
             )
-            text = f"{video.caption} {video.owner_handle}"
-            if reason is None and self._off_story(text, video.published_at, main, card, reposter):
+            if reason is None and self._off_story(
+                video.caption, video.published_at, main, card, reposter, owner=video.owner_handle
+            ):
                 continue
             known.add(url)
             rows.append(
@@ -2127,11 +2140,12 @@ class FootageBuilder:
             and candidate.query == OCR_TRACED
             and state.card is not None
             and self._off_story_at(
-                f"{candidate.caption} {candidate.owner_handle}",
+                candidate.caption,
                 candidate.published_at,
                 state.main_published,
                 state.card,
                 state.reposter,
+                candidate.owner_handle,
             )
         )
 

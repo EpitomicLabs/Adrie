@@ -80,8 +80,10 @@ def shortlist(
     repost_time: datetime | None,
     topic: str = "",
     credited_handle: str = "",
+    older: bool = False,
 ) -> tuple[list[DiscoveredVideo], dict[str, int]]:
-    """The plausible videos in the order to try them.
+    """The plausible videos in the order to try them; with `older`, then the account's uploads
+    from before the window, the most played first (people repost what was seen).
 
     The one closest before the repost stays first (a captionless breaking repost shows it);
     the rest go by how many of the repost's distinctive words their caption shares, then
@@ -92,18 +94,28 @@ def shortlist(
     owner = normalize(repost_owner)
     counts: Counter[str] = Counter()
     kept: list[DiscoveredVideo] = []
+    old: list[DiscoveredVideo] = []
     for video in videos:
         account = normalize(video.owner_handle)
         if account == owner or account in curated:
             counts["excluded_account"] += 1
-        elif not plausible(video, repost_time):
-            counts["filtered_window"] += 1
-        else:
+        elif plausible(video, repost_time):
             kept.append(video)
-    kept.sort(key=lambda video: _order(video, repost_time))
+        elif older and _order(video, repost_time)[0] > 0:
+            old.append(video)
+        else:
+            counts["filtered_window"] += 1
     tokens = _topic_words(topic, repost_owner, credited_handle)
+    old.sort(key=lambda video: (-_plays(video), _order(video, repost_time)))
+    return [*_ranked(kept, repost_time, tokens), *old], dict(counts)
+
+
+def _ranked(
+    videos: list[DiscoveredVideo], repost_time: datetime | None, tokens: set[str]
+) -> list[DiscoveredVideo]:
+    kept = sorted(videos, key=lambda video: _order(video, repost_time))
     if not tokens or len(kept) <= 1:
-        return kept, dict(counts)
+        return kept
 
     def overlap(video: DiscoveredVideo) -> int:
         return len(tokens & content_words(f"{video.caption} {' '.join(video.hashtags)}"))
@@ -120,11 +132,11 @@ def shortlist(
     ahead = [kept[0], *on_topic[:2]]
     pool = [*on_topic[2:], *(video for video in rest if overlap(video) == 0)]
     if not pool:
-        return ahead, dict(counts)
+        return ahead
     viral = max(pool, key=lambda video: (_plays(video), -_order(video, repost_time)[0]))
     if _plays(viral) > max(_plays(video) for video in ahead):
-        return [*ahead, viral, *(video for video in pool if video is not viral)], dict(counts)
-    return [*ahead, *pool], dict(counts)
+        return [*ahead, viral, *(video for video in pool if video is not viral)]
+    return [*ahead, *pool]
 
 
 def _plays(video: DiscoveredVideo) -> int:

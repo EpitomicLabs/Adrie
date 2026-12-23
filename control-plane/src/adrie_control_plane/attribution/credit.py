@@ -138,6 +138,24 @@ def text_rule_credit(text: str) -> tuple[str, Platform] | None:
     return None
 
 
+def explicit_credit(text: str) -> tuple[str, Platform] | None:
+    """A caption convention, else the first named credit written as an account on a platform
+    ("via: TikTok/name", "Sumber IG: @name"). A channel name ("Sumber: YouTube Kompas") or a
+    bare @handle is left to the decision model."""
+    rule = text_rule_credit(text)
+    if rule is not None:
+        return rule
+    for match in NAMED_CREDIT.finditer(text):
+        named = _named(match)
+        if named is None or named[2] is None:
+            continue
+        handle = named[1]
+        written = re.search(rf"[/@]\s*{re.escape(handle)}", match.group())
+        if written is not None and PLAIN_HANDLE.fullmatch(handle):
+            return handle.rstrip("."), named[2]
+    return None
+
+
 def text_handles(text: str) -> list[str]:
     """`@handles` in a caption, skipping a reply target and placeholders."""
     found = [

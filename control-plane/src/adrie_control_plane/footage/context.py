@@ -46,11 +46,11 @@ people are the real persons the story is about. people[0] is the person the post
 doing the thing, even when only a nickname or a description is known ("pria bawa pedang"). A
 person named only in comments is not one of the people, unless the comments say that person is
 in the video. aliases are every other name they go by (nicknames, real names, other spellings,
-labels used in comments, each name without titles ("Saiful" for "Master Saiful"), and the
+labels used in comments, each name without titles ("<name>" for "Master <name>"), and the
 hashtag form of each name: no spaces, lowercase). event and place are in the language of the
 post (Indonesian for an Indonesian post), with real names of events, awards and institutions
-capitalised and years kept as viewers say them ("Polemik kritik panggung Piala Citra FFI 2026
-soal pernyataan Fadli Zon dan Kemenbud", never an English translation). spoken: up to
+capitalised and years kept as viewers say them ("Polemik <topic> <event and year> soal
+<issue>", never an English translation). spoken: up to
 12 single lowercase Indonesian words people would say aloud when discussing this event (objects,
 actions, feelings), never names. queries: at most 2 short searches
 about this incident as Indonesian viewers would type them, each pairing a person's name or alias
@@ -63,10 +63,11 @@ people[1:] lists every outside public figure named anywhere in the transcript or
 only the account replied to: also each minister or figure cited in the argument), and queries
 and related include each controversy, protest or gesture it cites. queries and related search
 the specific outside events, moments, gestures and statements discussed, as Indonesian viewers
-search them, without forcing people[0]'s name into them ("FFI 2026 3 jari", "Fadli Zon
-menyangkal 1998"); each related event describes the visible scene a clip of it shows ("Sineas
-mengacungkan tiga jari di panggung FFI 2026"), not an abstract claim. Use the material and your
+search them, without forcing people[0]'s name into them ("<event and year> <gesture>",
+"<figure> <what they denied>"); each related event describes the visible scene a clip of it shows
+("<who> <does what> di panggung <event and year>"), not an abstract claim. Use the material and your
 general knowledge of Indonesian public figures; put "?" after anything you are unsure of.
+Text in <angle brackets> above stands for this post's own words.
 Queries are in the language of the post."""
 
 REFINE_PROMPT = """You keep a context card used to find footage of one story. You get the card
@@ -78,7 +79,7 @@ language of the post), keep "main_kind", and set "queries" to at most 3
 NEW short searches (not already in the card) that pair a person's name or alias with the event.
 You may add related events the titles show (same shape as the card's "related").
 Add to people and related the key figures, award winners, films and protest gestures that the
-titles repeat and the card misses ("Siera Tamihardja", "Para Perasuk", "salam 3 jari").
+titles repeat and the card misses. Never add a person no title names.
 Ignore titles about other stories. Put "?" after anything you are unsure of."""
 
 
@@ -179,6 +180,35 @@ class ContextCard(StrictModel):
     @classmethod
     def _strings(cls, value: object) -> str:
         return _text(value)
+
+
+def grounded_card(card: ContextCard, material: str) -> ContextCard:
+    """The card without the added people its material never names, and without the queries and
+    related events that name them: a model can bring in someone from outside the story
+    (wf_0c3bcd46). people[0] is the subject and always stays."""
+    said = norm(material)
+
+    def names(person: CardPerson) -> list[str]:
+        return [form for form in map(norm, (person.name, *person.aliases)) if form]
+
+    def named(person: CardPerson) -> bool:
+        return any(mentions(said, form) for form in names(person))
+
+    outside = [person for person in card.people[1:] if not named(person)]
+    if not outside:
+        return card
+    forms = [form for person in outside for form in names(person)]
+
+    def clean(text: str) -> bool:
+        return not any(mentions(norm(text), form) for form in forms)
+
+    return card.model_copy(
+        update={
+            "people": [*card.people[:1], *(p for p in card.people[1:] if named(p))],
+            "queries": [query for query in card.queries if clean(query)],
+            "related": [r for r in card.related if clean(f"{r.event} {r.query}")],
+        }
+    )
 
 
 class CardModel(Protocol):
@@ -348,7 +378,7 @@ def names_discussed_with_context(said: str, card: ContextCard) -> bool:
         return False
     if not any(mentions(said, name) for name in discussed_names(card)):
         return False
-    return _has_context_word(said, card)
+    return has_context_word(said, card)
 
 
 def names_subject_with_context(said: str, card: ContextCard, *, exclude_account: str = "") -> bool:
@@ -357,11 +387,11 @@ def names_subject_with_context(said: str, card: ContextCard, *, exclude_account:
     return (
         card.main_kind == "commentary"
         and names_subject(said, card, exclude_account=exclude_account)
-        and _has_context_word(said, card)
+        and has_context_word(said, card)
     )
 
 
-def _has_context_word(said: str, card: ContextCard) -> bool:
+def has_context_word(said: str, card: ContextCard) -> bool:
     """An event, related or query term, or a spoken word, that is no card name."""
     queries = {term for query in card.queries for term in _terms(query)}
     terms = (set(event_terms(card)) | related_terms(card) | queries) - _named_words(card)
@@ -390,15 +420,15 @@ def names_subject(text: str, card: ContextCard, *, exclude_account: str = "") ->
 
 
 _ACCOUNT_URL = re.compile(
-    r"^(?:https?://)?(?:www\.|m\.)?(tiktok|instagram|threads|youtube|twitter|x)\.(?:com|net)"
+    r"^(?:https?://)?(?:www\.|m\.)?(tiktok|instagram|threads|youtube|twitter|x)(?:\.(?:com|net))?"
     r"/@?([\w.-]+)",
     re.IGNORECASE,
 )
 
 
 def account_ref(raw: str) -> tuple[str | None, str]:
-    """A card account as (platform, handle): a profile URL names its platform, a bare @handle
-    does not. A "?" (the model's doubt) and the "@" are dropped."""
+    """A card account as (platform, handle): a profile URL or "tiktok/name" names its platform, a
+    bare @handle does not. A "?" (the model's doubt) and the "@" are dropped."""
     if found := _ACCOUNT_URL.match(raw.strip()):
         platform = found.group(1).lower()
         return ("x" if platform == "twitter" else platform), found.group(2).rstrip(".")

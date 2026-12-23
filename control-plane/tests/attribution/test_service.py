@@ -152,6 +152,56 @@ async def test_with_concurrency_two_the_extra_finalist_is_discarded() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_via_credit_finds_an_original_uploaded_months_before() -> None:
+    """wf_0c3bcd46: "[via: TikTok/name]" was read as no credit, and the original was five
+    months old. The frames still decide."""
+    case = _case(discovery={"videos": [_video(3, "2026-03-20T08:00:00Z")]})
+
+    outcome, ports = await _identify(case, _report(text=f"Banjir. [via: TikTok/{SOURCE}]"))
+
+    assert ports.discoverer.calls == [("tiktok", SOURCE)]
+    assert ports.decisions.calls == []
+    assert (outcome.attribution.verdict, outcome.attribution.confidence) == ("replaced", "high")
+    assert str(outcome.attribution.source.canonical_url) == _url(3)
+
+
+@pytest.mark.asyncio
+async def test_a_busy_account_still_has_its_most_played_old_upload_compared() -> None:
+    recent = [_video(n, f"2026-08-2{n - 7}T08:00:00Z") for n in range(8, 11)]
+    recent += [_video(n, f"2026-08-1{n - 7}T08:00:00Z") for n in range(11, 14)]
+    old = [_video(n, f"2026-0{n - 11}-01T08:00:00Z") for n in range(14, 18)]
+    original = {**_video(3, "2026-03-20T08:00:00Z"), "engagement": {"play": 55_700}}
+    case = _case(discovery={"videos": [*recent, *old, original]})
+    case["acquired"] |= {
+        str(video["canonical_url"]): {
+            "report": _report(owner=SOURCE, url=video["canonical_url"]),
+            "frames": "other",
+        }
+        for video in [*recent, *old]
+    }
+
+    outcome, ports = await _identify(case, _report(text=f"via TikTok/{SOURCE}"))
+
+    assert outcome.attribution.verdict == "replaced"
+    assert str(outcome.attribution.source.canonical_url) == _url(3)
+    assert len(ports.acquirer.acquired) == 6  # four recent ones, then two old ones
+
+
+@pytest.mark.asyncio
+async def test_an_old_upload_needs_an_explicit_credit_and_frames_to_match() -> None:
+    old = {"videos": [_video(3, "2026-03-20T08:00:00Z")]}
+
+    guessed, _ = await _identify(_case(discovery=old))  # the model picked the handle
+    photo, ports = await _identify(
+        _case(discovery=old, **ON_TOPIC), _report(text=f"via TikTok/{SOURCE}", video=False)
+    )
+
+    assert guessed.attribution.reason == "no_plausible_candidate"
+    assert photo.attribution.reason == "no_plausible_candidate"
+    assert ports.acquirer.acquired == []
+
+
+@pytest.mark.asyncio
 async def test_a_caption_convention_overrides_the_model() -> None:
     _, ports = await _identify(_case(), _report(text="Lokasi [📸 @ig.creator]"))
 

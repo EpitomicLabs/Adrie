@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from adrie_control_plane.attribution import credit
 
 
@@ -14,6 +16,26 @@ def test_caption_conventions_name_the_account_and_platform() -> None:
     assert credit.text_rule_credit("📸 @ig.user tt/tt.user") == ("ig.user", "instagram")
     assert credit.text_rule_credit("📸 @akun") is None
     assert credit.text_rule_credit("scott/plain text") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # wf_0c3bcd46: attribution said "no credit" while the footage step read this one.
+        ("Kabar hari ini.\n[via: TikTok/contoh.akun]", ("contoh.akun", "tiktok")),
+        ("Sumber IG: @contoh_dua", ("contoh_dua", "instagram")),
+        ("YouTube/contohkanal", ("contohkanal", "youtube")),
+        ("📸 @kreator.asli via TikTok/lain", ("kreator.asli", "instagram")),
+        ("credit: @contoh", None),  # no platform: the decision model weighs a bare handle
+        ("Sumber: YouTube Kompas", None),  # a channel name, not an account
+        ("Sumber: Kompas TV", None),
+        ("jalan via Tekhelan", None),
+    ],
+)
+def test_an_explicit_caption_credit_names_an_account_on_a_platform(
+    text: str, expected: tuple[str, str] | None
+) -> None:
+    assert credit.explicit_credit(text) == expected
 
 
 def test_caption_handles_skip_a_reply_target_and_placeholders() -> None:
