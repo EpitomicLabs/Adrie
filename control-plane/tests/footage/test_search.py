@@ -485,3 +485,60 @@ async def test_a_fetch_that_times_out_keeps_the_earlier_answer() -> None:
     )
     assert [v.post_id for v in batch.found["a"]] == ["1000000001"]
     assert batch.unavailable and not batch.refused and sessions[0].closed
+
+
+PROXY_REFUSED = "Page.goto: net::ERR_PROXY_AUTH_UNSUPPORTED at https://x.com/search"
+
+
+async def test_an_x_search_that_dies_on_the_proxy_says_so() -> None:
+    class Refused(_Session):
+        async def fetch(self, url: str, **kwargs: object) -> _Response:
+            raise RuntimeError(PROXY_REFUSED)
+
+    def dead_browser(**kwargs: Any) -> Any:
+        raise RuntimeError(PROXY_REFUSED)
+
+    fetching = await XSearchDiscovery(lambda **kwargs: Refused([], [])).search_many(["a"], 8)
+    starting = await XSearchDiscovery(dead_browser).search_many(["a"], 8)
+    for batch in (fetching, starting):
+        assert batch.proxy_failed and batch.unavailable and not batch.refused
+
+
+@pytest.mark.parametrize(
+    ("verdict", "released"),
+    [
+        ("auth_failed", ("proxy_failed", "auth_failed")),
+        ("ok", (None, None)),  # a blip: the account keeps its health and the proxy its mark
+    ],
+)
+async def test_an_x_proxy_failure_marks_the_proxy_not_the_account(
+    verdict: str, released: tuple[str | None, str | None]
+) -> None:
+    from types import SimpleNamespace
+
+    from adrie_control_plane.footage.adapters.x_search import XSearchBatch
+
+    seen: list[tuple[object, object]] = []
+    checked: list[str] = []
+
+    class Leases(_Leases):
+        async def lease(self, platform: str) -> Any:
+            return SimpleNamespace(access=SimpleNamespace(proxy="http://1.2.3.4:80"))
+
+        async def release(
+            self, lease: object, outcome: object, proxy_result: object = None
+        ) -> None:
+            seen.append((outcome, proxy_result))
+
+    async def check(proxy: str) -> str:
+        checked.append(proxy)
+        return verdict
+
+    leases = Leases()
+    batch = await PlatformSearch(
+        ProfileDiscoverer({}, leases=leases),  # type: ignore[arg-type]
+        leases,  # type: ignore[arg-type]
+        x_search=lambda access: _XStub(XSearchBatch(unavailable=True, proxy_failed=True)),
+        check=check,  # type: ignore[arg-type]
+    ).search("x", ["a"], 8)
+    assert batch.failed and seen == [released] and checked == ["http://1.2.3.4:80"]

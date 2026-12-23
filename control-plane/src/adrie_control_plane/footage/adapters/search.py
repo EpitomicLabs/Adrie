@@ -10,6 +10,8 @@ from typing import Any
 
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.policy import Outcome
+from adrie_control_plane.acquisition.accounts.proxy_check import check_proxy
+from adrie_control_plane.acquisition.accounts.runner import Check, proxy_verdict
 from adrie_control_plane.acquisition.models import DiscoveredVideo, KeywordDiscovery
 from adrie_control_plane.attribution.adapters.discovery import (
     AccountLeases,
@@ -61,10 +63,12 @@ class PlatformSearch:
         leases: AccountLeases | None,
         *,
         x_search: Callable[[SessionAccess | None], Any] = _x_search,
+        check: Check = check_proxy,
     ) -> None:
         self._discoverer = discoverer
         self._leases = leases
         self._x_search = x_search
+        self._check = check
 
     async def search(self, platform: str, queries: Sequence[str], limit: int) -> SearchBatch:
         valid = [query for query in queries if _valid(query)]
@@ -94,17 +98,25 @@ class PlatformSearch:
             logger.warning("footage search stopped platform=x reason=no_free_account")
             return SearchBatch(found={}, failed=True)
         outcome: Outcome | None = None
+        proxy_result: str | None = None
         try:
             batch = await self._x_search(lease.access).search_many(queries, limit)
             if batch.login_wall:
                 outcome = "login_wall"  # the account's cookies expired
             elif batch.refused:
                 outcome = "blocked"
+            elif batch.proxy_failed:
+                # Spec 2026-11-30: one proxy test; a failing proxy is marked, the account is not.
+                proxy_result = await proxy_verdict(self._check, lease)
+                outcome = "proxy_failed" if proxy_result else None
             elif any(batch.found.values()):
                 outcome = "success"
         finally:
             assert self._leases is not None
-            await self._leases.release(lease, outcome)
+            if proxy_result:
+                await self._leases.release(lease, outcome, proxy_result)
+            else:
+                await self._leases.release(lease, outcome)
         logger.info(
             "x footage search queries=%d answered=%d outcome=%s",
             len(queries),

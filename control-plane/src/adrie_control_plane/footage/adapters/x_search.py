@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
+from adrie_control_plane.acquisition.accounts.proxy_errors import is_proxy_failure
 from adrie_control_plane.acquisition.accounts.session_check import CHECKS
 from adrie_control_plane.acquisition.adapters.x import (
     CANONICAL_BASE,
@@ -181,6 +182,7 @@ class XSearchBatch:
     refused: bool = False
     unavailable: bool = False
     login_wall: bool = False  # the search page was redirected to a signed-out path
+    proxy_failed: bool = False  # the account's proxy refused; X was never reached
 
 
 class XSearchDiscovery:
@@ -201,11 +203,11 @@ class XSearchDiscovery:
             active = await session.__aenter__()
         except ToolMissing:
             raise  # a missing tool is an explicit error, not an unavailable platform
-        except Exception:
-            return XSearchBatch(unavailable=True)
+        except Exception as error:
+            return XSearchBatch(unavailable=True, proxy_failed=is_proxy_failure(error))
         _increment_active_sessions()
         found: dict[str, list[DiscoveredVideo]] = {}
-        refused = unavailable = login_wall = False
+        refused = unavailable = login_wall = proxy_failed = False
         try:
             for index, query in enumerate(queries):
                 if index:
@@ -214,8 +216,9 @@ class XSearchDiscovery:
                     response = await active.fetch(
                         search_url(query), network_idle=True, timeout=FETCH_TIMEOUT_MS
                     )
-                except Exception:
+                except Exception as error:
                     unavailable = True  # a timeout or a dead browser: stop, keep what we have
+                    proxy_failed = is_proxy_failure(error)
                     break
                 if is_login_path(getattr(response, "url", ""), CHECKS["x"].signed_out_paths):
                     login_wall = True  # expired cookies: stop, keep what we have
@@ -234,5 +237,9 @@ class XSearchDiscovery:
             finally:
                 _decrement_active_sessions()
         return XSearchBatch(
-            found=found, refused=refused, unavailable=unavailable, login_wall=login_wall
+            found=found,
+            refused=refused,
+            unavailable=unavailable,
+            login_wall=login_wall,
+            proxy_failed=proxy_failed,
         )
