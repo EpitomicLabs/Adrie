@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Say on the run page whether a run worked and what went wrong
+
+- On the same local branch as the entry below. Not pushed. Asked for by the operator about run `wf_52108d7e4944287a077f1726`: its page said "Done" and gave a tick to an X search that had failed.
+- The run page opens with a summary: whether the run succeeded, is running, waits or failed, and its problems by stage, or "No problems". A run without recorded steps claims neither. Cancel and Retry moved there.
+- The stages are a timeline. Each shows its time and number of problems, and opens to its steps. This replaces the separate progress and activity panels.
+- The worker records two new warnings: a platform that left footage searches unanswered, and an account whose videos could not be opened. Both were only in its log, so older runs cannot show them.
+- "No original found" and "No extra footage found" now count as problems.
+- The operator asked for a one to one ReUI reference: `c-alert-17` for the summary and `c-timeline-6` for the stages, with ReUI's Alert, Badge, Frame and Timeline sources (MIT, licence beside them in `components/reui/`). No new package.
+- Differences from the examples: the app's own colours, step rows in place of the avatar and text, neutral badges for stages not started, and the timeline moved 8 px in to line up with its heading.
+- Checks: `make test` in three parallel parts, 5,986 passed and 264 skipped; `make lint` clean; dashboard 2,280 passed, typecheck and build clean; the offline e2e suite, 248 passed at four widths in both languages, with a new state for a finished run with problems. Screenshots of five states were read. Self-reviewed.
+
+**Next steps:** those of the entry below. The first new run after the deploy will show the new warnings.
+
+## 2026-12-23 - Fix what limited the first footage runs, and the worker's start
+
+- On the local branch `fix/footage-search-and-worker-start`, approved by the operator in chat. Not pushed.
+- Why: run `wf_52108d7e4944287a077f1726`, the first after the deploy below, admitted 2 clips and its log showed what held it back.
+- Caption credits read cleanly.
+  - A credit ends at the next credit and drops a closing bracket. "Tik Tok" counts as TikTok.
+  - A handle written after "TikTok/" keeps its dots and underscores.
+  - A credit that is a name and not a handle no longer uses one of the three account listings.
+- A TikTok search whose page sends no answer is asked once more with a source account.
+  - It uses the account's normal spacing and daily budget. Without a free account the run goes on as before.
+  - An unanswered search is no longer cached for a day as "no results".
+- X search tries a page once instead of three times, so a page that never loads costs one minute a round, not three. The log now says so. Why X does not load through the proxy is still unknown.
+- The worker starts its stall watchdog only when every queue is served. A stack dump during start-up's imports probably caused the crash of 2026-12-23; that link is inferred, not reproduced. A dump during a later stall still reads other threads without the GIL.
+- api, worker and both renderers leave no core dumps (`ulimits: core: 0`).
+- The web container now has `no-new-privileges`. The phase 4A entry below said it already had; that was wrong.
+- Checks: `make test` in three parallel parts, 5,984 passed and 264 skipped; `make lint` clean; the merged Compose files parse. No dashboard or database change.
+- Final review was a self-review. Nothing was tried against a live platform.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. The Compose files change, so api, worker, web and both renderers are recreated. No migration.
+- Operator: give the YouTube account the working proxy and press Test. Without one YouTube blocks it.
+- Next: one approved live look at why X search does not load through the proxy.
+- Open: hardening part B, after a render, a narration and an upload on the VPS; signing in to source accounts from the dashboard.
+
+## 2026-12-23 - Deploy the shared proxies and known accounts to the VPS
+
+- PR #202 merged as `a4a4346e` and was deployed at 08:49 UTC with editor migration 0041. Only api, worker and web were replaced; edge keeps the previous web image until it is next recreated.
+- All containers were healthy with no restarts, the 5 accounts and 6 proxies were kept, and the site answered 200. One request got a 502 while web was replaced.
+- Rollback: `/root/adrie-a4a4346e/rollback.sh`. Migration 0041 stays.
+- Four source accounts now share one proxy that passes its test. The next run admitted 2 clips, both from the subject's own TikTok account, which it reached through caption credits.
+- Read-only for hardening part B: after one run with footage the worker had written only under `/home/adrie`, `/tmp` and Chromium's extensions folder, and the renderer nowhere.
+
 ## 2026-12-23 - Shared proxies, known accounts and X proxy failures
 
 - Design `docs/superpowers/specs/2026-12-23-footage-proxies-and-accounts-design.md`, on the local branch `fix/footage-proxies-and-accounts`. Not pushed.

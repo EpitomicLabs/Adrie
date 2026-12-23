@@ -1,12 +1,11 @@
 // Run progress pieces: status pill, stage bar, stage stepper and step row (DESIGN §6, §7).
 import { Check, CircleCheck, CircleMinus, CircleX, Hourglass, LoaderCircle, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
 
 import type { components } from "@/api/generated/control-plane";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { messages, type MessageKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
-import { stepText } from "@/lib/steps";
+import { isProblem, stepText } from "@/lib/steps";
 import { cn } from "@/lib/utils";
 
 type Stage = components["schemas"]["StageSummary"];
@@ -64,7 +63,7 @@ export function StatusPill({ status, muted = false }: { status: Status; muted?: 
 }
 
 /** This dashboard's label for a stage, or the server's for a stage it does not know yet. */
-function stageLabel(t: (key: MessageKey) => string, stage: Stage): string {
+export function stageLabel(t: (key: MessageKey) => string, stage: Pick<Stage, "id" | "label">): string {
   const key = `stage.${stage.id}`;
   return key in messages.en ? t(key as MessageKey) : stage.label;
 }
@@ -90,7 +89,7 @@ function seconds(from: string, to: Date): number {
 }
 
 /** The line under a stage: its current or last step, why it was skipped, or "not started". */
-function stageLine(locale: "en" | "id", t: (key: MessageKey) => string, stage: Stage & { detail?: string }): string {
+export function stageLine(locale: "en" | "id", t: (key: MessageKey) => string, stage: Stage & { detail?: string }): string {
   if (stage.detail) return stage.detail;
   if (stage.status === "skipped" && stage.skip_reason) return t(`skip.${stage.skip_reason}`);
   if (stage.current_step) {
@@ -100,8 +99,20 @@ function stageLine(locale: "en" | "id", t: (key: MessageKey) => string, stage: S
   return t(LABEL[stage.status]);
 }
 
+/** How long a stage took, or has been running; null when it has no time to show. */
+export function stageTime(
+  t: (key: MessageKey, values?: Record<string, string>) => string,
+  duration: (seconds: number) => string,
+  stage: Stage,
+  now: Date,
+): string | null {
+  if (!stage.started_at) return null;
+  if (stage.finished_at) return duration(seconds(stage.started_at, new Date(stage.finished_at)));
+  return stage.status === "running" ? t("stage.elapsed", { time: duration(seconds(stage.started_at, now)) }) : null;
+}
+
 /**
- * The whole plan of a run. Vertical (run detail): every stage with its duration, or the time
+ * The whole plan of a run. Vertical (Studio's render and import): every stage with its duration, or the time
  * elapsed for the current one, and a one-line step. Compact (list rows, run tray): the stage
  * bar with the current stage and its step.
  */
@@ -110,7 +121,6 @@ export function StageStepper({
   variant = "vertical",
   now,
   label,
-  slot,
   className,
 }: {
   /** `detail` replaces the stage's one-line step, for progress the step catalogue does not cover. */
@@ -120,8 +130,6 @@ export function StageStepper({
   label?: string;
   /** The caller's clock, ticking once a second while the run is live. */
   now: Date;
-  /** What opens inside one stage's row: the decision a waiting stage holds. */
-  slot?: { stageId: string; content: ReactNode };
   className?: string;
 }) {
   const { locale, t, duration } = useLocale();
@@ -143,16 +151,9 @@ export function StageStepper({
     <ol aria-label={label ?? t("stage.progress")} className={cn("text-xs/5 text-muted-ink", className)}>
       {stages.map((stage) => {
         const shade = tone(stage.status);
-        const open = slot?.stageId === stage.id;
-        const current = open || shade === "running" || shade === "waiting" || shade === "failed";
+        const current = shade === "running" || shade === "waiting" || shade === "failed";
         const line = stageLine(locale, t, stage);
-        const time = stage.started_at
-          ? stage.finished_at
-            ? duration(seconds(stage.started_at, new Date(stage.finished_at)))
-            : stage.status === "running"
-              ? t("stage.elapsed", { time: duration(seconds(stage.started_at, now)) })
-              : null
-          : null;
+        const time = stageTime(t, duration, stage, now);
         return (
           <li key={stage.id} className={cn("border-hairline px-4 py-2 not-first:border-t", current && "bg-raised/50")}>
             <div className="flex gap-2.5">
@@ -169,7 +170,6 @@ export function StageStepper({
                 </p>
               </div>
             </div>
-            {open && <div className="pt-3 pb-2 sm:pl-[26px]">{slot.content}</div>}
           </li>
         );
       })}
@@ -213,7 +213,8 @@ const ICON_TONE: Record<Step["kind"], string> = {
 export function StepRow({ step, current = false, now }: { step: Step; current?: boolean; now: Date }) {
   const { locale, t, duration } = useLocale();
   const spins = current && (step.kind === "info" || step.kind === "progress");
-  const Icon = spins ? LoaderCircle : ICON[step.kind];
+  const problem = isProblem(step);
+  const Icon = spins ? LoaderCircle : problem && step.kind !== "error" ? TriangleAlert : ICON[step.kind];
   const time = new Intl.DateTimeFormat(locale === "id" ? "id-ID" : "en-US", {
     hour: "2-digit",
     minute: "2-digit",
@@ -222,7 +223,7 @@ export function StepRow({ step, current = false, now }: { step: Step; current?: 
   }).format(new Date(step.at));
   const left = step.wait_until ? Math.ceil(seconds(now.toISOString(), new Date(step.wait_until))) : 0;
   const sentence = stepText(locale, step, !current && left <= 0 && step.kind !== "error");
-  const counted = step.n != null && step.total != null && step.total > 0;
+  const counted = !problem && step.n != null && step.total != null && step.total > 0;
   return (
     <li
       className={cn(
@@ -235,13 +236,14 @@ export function StepRow({ step, current = false, now }: { step: Step; current?: 
       </time>
       <Icon
         aria-hidden="true"
-        className={cn("mt-0.5 size-4 shrink-0", spins ? "text-status-running motion-safe:animate-spin" : ICON_TONE[step.kind])}
+        className={cn("mt-0.5 size-4 shrink-0", spins ? "text-status-running motion-safe:animate-spin" : problem && step.kind !== "error" ? "text-status-waiting" : ICON_TONE[step.kind])}
       />
       <span
         title={sentence}
         className={cn(
-          "min-w-0 flex-1 basis-40 [overflow-wrap:anywhere] text-ink sm:truncate",
-          step.kind === "warning" && "text-status-waiting",
+          "min-w-0 flex-1 basis-40 [overflow-wrap:anywhere] text-ink",
+          // A problem is read in full; the rest keep to one line.
+          problem ? step.kind !== "error" && "text-status-waiting" : "sm:truncate",
           step.kind === "error" && "text-status-failed",
         )}
       >

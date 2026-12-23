@@ -95,8 +95,10 @@ test("a running run names its post, estimates the rest and logs its steps", asyn
   expect(await screen.findByRole("heading", { name: "Air quality in Central Kalimantan keeps getting worse" })).toBeDefined();
   expect(screen.getByText("X · @namelesid · Project: Haze watch")).toBeDefined();
   expect(screen.getByText("About 3 min left")).toBeDefined();
-  expect(await screen.findByText("Fetched the post from X")).toBeDefined();
-  expect(screen.getByText("Screening the clips")).toBeDefined();
+  const plan = screen.getByRole("list", { name: "Run progress" });
+  expect(await within(plan).findByText("Screening the clips")).toBeDefined();
+  await userEvent.setup().click(within(plan).getAllByRole("button", { name: /1 step/ })[0]);
+  expect(within(plan).getByText("Fetched the post from X")).toBeDefined();
   expect(screen.getByText("Post card captured")).toBeDefined();
 });
 
@@ -229,7 +231,11 @@ test("a finished run shows its results from the content set, and its log on dema
   // Style A sets name the cards they missed.
   expect(screen.getAllByText("Not captured")).toHaveLength(2);
   expect(screen.getByAltText("Post").getAttribute("src")).toBe("/media/wf_1/reports/wf_1/cards/post.png");
-  expect(screen.getByText("Show activity (1 steps)")).toBeDefined();
+  const answers = within(screen.getByRole("region", { name: "Run outcome" }));
+  expect(answers.getByText("The run succeeded")).toBeDefined();
+  expect(answers.getByText("Clips: 1 · Comments: 1")).toBeDefined();
+  expect(answers.getByText("No problems")).toBeDefined();
+  expect(screen.getByRole("button", { name: /1 step/ }).getAttribute("aria-expanded")).toBe("false");
   // A clip is a picture to press: the browser's own controls do not fit a thumbnail (live audit 2026-12-16).
   expect(document.querySelectorAll("video[controls]")).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "Preview @a" }));
@@ -359,5 +365,5 @@ test("a run whose details expired claims nothing about its results", async () =>
   expect(await screen.findByText(/Details expired: showing/)).toBeDefined();
   expect(screen.queryByText("This run made no content set.") === null).toBe(true);
   expect(screen.queryByRole("heading", { name: "Results" }) === null).toBe(true);
-  expect(screen.queryByText(/Show activity/) === null).toBe(true);
+  expect(screen.queryByText("No problems") === null).toBe(true);
 });

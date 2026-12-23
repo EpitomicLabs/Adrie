@@ -63,6 +63,14 @@ const states: Record<string, { run: object; steps: object[] }> = {
       stages: plan(['', 'completed', 400, 256], ['', 'completed', 256, 200], ['', 'completed', 200, 150], ['', 'completed', 150, 60], ['', 'completed', 60, 10]) },
     steps: source,
   },
+  troubled: {
+    run: { title: 'A finished run that met problems on the way', status: 'succeeded', has_post_card: true, content: 'full',
+      stages: plan(['', 'completed', 750, 700], ['', 'completed', 700, 670], ['', 'completed', 670, 655], ['', 'completed', 655, 35], ['', 'completed', 35, 1]) },
+    steps: [...source, step(7, 'source.login_wall', { kind: 'warning' }), step(8, 'attribution.ask_vision'), step(9, 'attribution.verdict', { params: { verdict: 'unresolved' } }),
+      step(10, 'footage.plan_queries', { params: { count: 2 } }), step(11, 'footage.search_platforms', { kind: 'progress', n: 1, total: 3, params: { platform: 'youtube' } }),
+      step(12, 'footage.search_failed', { kind: 'warning', n: 2, total: 3, params: { platform: 'tiktok' } }), step(13, 'footage.search_failed', { kind: 'warning', n: 3, total: 3, params: { platform: 'x' } }),
+      step(14, 'footage.creator_listing'), step(15, 'footage.listing_failed', { kind: 'warning', params: { platform: 'youtube' } }), step(16, 'footage.keep_clips', { params: { count: 3 } }), step(17, 'assembly.save_content_set')],
+  },
   bare: {
     run: { title: 'A finished run whose cards were not captured', status: 'succeeded', has_post_card: false, content: 'bare',
       stages: plan(['', 'completed', 400, 256], ['', 'completed', 256, 200], ['', 'completed', 200, 150], ['', 'skipped'], ['', 'completed', 60, 10]) },

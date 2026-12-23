@@ -195,6 +195,7 @@ services:
     tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700,size=1g"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    ulimits: {core: 0}  # a core dump holds the process memory, keys included
     restart: unless-stopped
     networks: [stage1-private]
 
@@ -236,6 +237,7 @@ services:
     # The root stays writable until a live run maps every write path (spec 2026-12-23, part B).
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    ulimits: {core: 0}  # a core dump holds the process memory, keys included
     restart: unless-stopped
     networks: [stage1-private]
 

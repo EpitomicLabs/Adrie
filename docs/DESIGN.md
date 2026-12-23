@@ -217,7 +217,7 @@ Each stage reports **steps**. A step is a short sentence, optionally with a coun
 | Fetch the source | Read the link · Fetch the post (FxEmbed / page) · Download media (n of total) · Capture the post card · Capture comment cards (n of total) · Wait before the next page (countdown) · Capture embed cards (n of total) · Capture the profile · Save the report |
 | Your review | Waiting for you (since …) · Approved by … / Rejected by … |
 | Find the original | Read on-screen text · Ask the vision model · Search candidates (n found) · Compare frames · Verdict |
-| Collect footage | Plan searches (n queries) · Search platforms (n of total) · Screen clips (n of total) · Creator listing and profile page · Keep n clips |
+| Collect footage | Plan searches (n queries) · Search platforms (n of total, or a warning when one does not answer) · Screen clips (n of total) · Creator listing and profile page · Keep n clips |
 | Build the content set | Read subtitles (OCR) · Judge comments (n kept of m) · Find people and organisations · Save the content set |
 
 ### 7.3 Timing and estimates
@@ -229,7 +229,8 @@ Each stage reports **steps**. A step is a short sentence, optionally with a coun
 
 ### 7.4 Activity log
 
-- **What it is:** a chronological, append-only list of step rows under the stepper. Rows of finished stages collapse into their stage after the stage finishes.
+- **What it is:** each stage holds its own chronological, append-only list of step rows. A stage opens while it runs, waits or has failed, and collapses after it finishes.
+- **Problems:** a warning, an error, no original found and no footage kept count as problems. The stage carries their number, and the summary at the top of the page lists each once.
 - **Layout:** monospace timestamps on the left, plain sentences on the right. Warnings (`problems`, skipped embeds) are amber; errors are red, with the reason and a fix.
 - **Copy rules:**
   - say what happened in plain words;
@@ -247,10 +248,10 @@ Each stage reports **steps**. A step is a short sentence, optionally with a coun
 ### 7.6 Live surfaces
 
 - **Run detail (`/workflows/:id`):**
-  - header: source title, platform, project, status pill, estimate, cancel;
-  - left: the stage stepper;
-  - right: the activity log;
-  - below, when done: the results.
+  - header: source title, platform, project, status pill, estimate;
+  - summary: did the run succeed, and did it meet problems. Cancel and retry sit here;
+  - the stages as a timeline, each opening to its steps;
+  - when done: the results, with the stages beside them.
 - **Runs list:** each running row has a segmented stage bar and the current step text, updating in place.
 - **Run tray (top bar):**
   - collapsed, it shows "2 running · 1 waiting";

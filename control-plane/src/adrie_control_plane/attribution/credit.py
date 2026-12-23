@@ -53,6 +53,7 @@ MAX_OPTIONS = 20
 # Platform words as written, and as OCR misreads them in burned-in credits ("Sumber:TaTok/x").
 OCR_PLATFORM_ALIASES: dict[str, Platform] = {
     "tiktok": "tiktok",
+    "tik tok": "tiktok",
     "tt": "tiktok",
     "tatok": "tiktok",
     "taktok": "tiktok",
@@ -248,9 +249,16 @@ def _named(match: re.Match[str]) -> NamedCredit | None:
     if leading is not None:
         platform = platform or normalize_platform_word(leading.group(1))
         label = label[leading.end() :].strip()
+    # "TikTok/name Sumber ig: other" holds two credits, and "[via: TikTok/name]" a bracket.
+    following = NAMED_CREDIT.search(label, 1)
+    if following is not None:
+        label = label[: following.start()]
+    label = label.rstrip(TOKEN_EDGES + " ")
     handle = AT_HANDLE.match(label)
     if handle is not None:
         account = display = handle.group(1).rstrip(".")
+    elif leading is not None and "/" in leading.group() and PLAIN_HANDLE.fullmatch(label):
+        account, display = label.lower().rstrip("."), label  # "TikTok/a_b": its dots and "_" count
     else:
         display = label
         account = normalize(label)

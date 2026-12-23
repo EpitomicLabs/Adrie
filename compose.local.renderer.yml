@@ -60,6 +60,7 @@ services:
     # The root stays writable until a live run maps every write path (spec 2026-12-23, part B).
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    ulimits: {core: 0}  # a core dump holds the process memory, keys included
     restart: unless-stopped
     networks: [renderer-internal]
 
@@ -90,6 +91,7 @@ services:
     tmpfs: ["/tmp:uid=10001,gid=10001,mode=0700,size=2g"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    ulimits: {core: 0}  # a core dump holds the process memory, keys included
     pids_limit: 1024  # measured: a probe render peaks near 420 threads; 256 fails posix_spawn (EAGAIN)
     mem_limit: 3g
     cpus: "2"

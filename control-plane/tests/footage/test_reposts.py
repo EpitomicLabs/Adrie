@@ -247,3 +247,23 @@ def test_an_own_account_written_as_a_url_is_recognised() -> None:
 
     card = ContextCard(people=[CardPerson(name="Al", accounts=["tiktok.com/@si.al"])])
     assert is_own_account("si.al", card) and not is_own_account("orang.lain", card)
+
+
+@pytest.mark.parametrize(
+    ("caption", "expected"),
+    [
+        (
+            "kepala sekolah. Sumber: Tik Tok/warga.depok Sumber ig : Folkshif  #muda",
+            CreditRef("warga.depok", "warga.depok", "tiktok"),
+        ),
+        ("Sumber: TikTok/Warga_Depok", CreditRef("warga_depok", "Warga_Depok", "tiktok")),
+        ("berita [via: TikTok/wargadepok] #muda", CreditRef("wargadepok", "wargadepok", "tiktok")),
+        ("Sumber: Kompas TV, sc: @warga", CreditRef("kompastv", "Kompas TV", None)),
+        ("Sumber: Juventus SC", CreditRef("juventussc", "Juventus SC", None)),
+        ("via YouTube/CURHAT BANG", CreditRef("curhatbang", "CURHAT BANG", "youtube")),
+    ],
+)
+def test_a_credit_ends_at_the_next_credit_and_its_bracket(
+    caption: str, expected: CreditRef
+) -> None:  # wf_52108d7e4944287a077f1726 listed "<handle>]"
+    assert credited_source(caption) == expected

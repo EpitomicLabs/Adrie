@@ -4052,3 +4052,25 @@ async def test_caption_credits_and_known_accounts_share_the_listing_limit(
     traced = [handle for _, handle in creator.calls]
     assert sum(handle.startswith("sumber") for handle in traced) == 3
     assert "orangnya" not in traced
+
+
+async def test_a_credit_that_is_no_handle_takes_no_listing(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    reposts = [
+        _video(
+            1, caption="Mutant ngamuk di depan Densu. Sumber: Berita \u65e5\u672c", owner="repost1"
+        ),
+        *(
+            _video(n, caption=f"Mutant ngamuk di depan Densu cr: @sumber{n}", owner=f"repost{n}")
+            for n in range(2, 5)
+        ),
+    ]
+    creator, _ = await _subject_listing(store, tmp_path, [], *reposts)
+    traced = [handle for _, handle in creator.calls]
+    assert [handle for handle in traced if handle.startswith("sumber")] == [
+        "sumber2",
+        "sumber3",
+        "sumber4",
+    ]
+    assert all(handle.isascii() for handle in traced)

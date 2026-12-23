@@ -360,12 +360,18 @@ async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monk
     from contextlib import asynccontextmanager
 
     queues: list[str] = []
+    serving_when_watched: list[int] = []
+
+    async def watch() -> None:
+        serving_when_watched.append(len(queues))
+        await asyncio.Future()
 
     class _Worker:
         def __init__(self, client: object, *, task_queue: str, **kwargs: object) -> None:
             queues.append(task_queue)
 
         async def __aenter__(self) -> _Worker:
+            await asyncio.sleep(0)  # a real worker yields here, which starts pending tasks
             return self
 
         async def __aexit__(self, *exc: object) -> None:
@@ -386,7 +392,7 @@ async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monk
     monkeypatch.setattr(worker, "preload_heavy_modules", lambda: None)
     monkeypatch.setattr(worker, "warm_up", lambda settings: None)
     monkeypatch.setattr(worker, "check_media_store", lambda settings: None)
-    monkeypatch.setattr(worker, "watch_event_loop", _no_watch)
+    monkeypatch.setattr(worker, "watch_event_loop", watch)
     monkeypatch.setattr(worker, "configure_provider_logging", lambda: None)
     monkeypatch.setattr(worker, "sweep_unsealed", lambda: None)
     monkeypatch.setattr(worker, "check_scrapling_capability", nothing)
@@ -414,6 +420,9 @@ async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monk
         "thoth-prompt-proposals",
         "thoth-style-harness",
     ]
+    # The watchdog dumps other threads' stacks without the GIL; one during start-up's heavy
+    # imports likely crashed the worker (2026-12-23), so it waits until every queue is served.
+    assert serving_when_watched == [6]
 
 
 def test_the_narration_registers_its_workflows_and_splits_its_activities_by_queue() -> None:

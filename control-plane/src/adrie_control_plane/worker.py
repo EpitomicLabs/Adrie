@@ -347,7 +347,6 @@ async def run_worker(settings: Settings | None = None) -> None:
     capability = await check_scrapling_capability()
     # A stale yt-dlp fails YouTube extraction; warn once, in the background, never block.
     freshness = asyncio.create_task(check_freshness())
-    watch = asyncio.create_task(watch_event_loop())
     try:
         client = await Client.connect(
             runtime_settings.ADRIE_TEMPORAL_TARGET,
@@ -395,10 +394,15 @@ async def run_worker(settings: Settings | None = None) -> None:
                         task_queue=named(STYLE_HARNESS_TASK_QUEUE),
                     )
                 )
-            await asyncio.Future()
+            # Only now: the watchdog reads other threads' stacks without the GIL, and a dump
+            # during start-up's heavy imports likely crashed the worker (2026-12-23).
+            watch = asyncio.create_task(watch_event_loop())
+            try:
+                await asyncio.Future()
+            finally:
+                watch.cancel()
     finally:
         freshness.cancel()
-        watch.cancel()
 
 
 def main() -> None:
