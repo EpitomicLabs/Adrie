@@ -14,7 +14,7 @@ from adrie_control_plane.attribution.credit import (
     text_handles,
 )
 from adrie_control_plane.attribution.models import SourceAttribution
-from adrie_control_plane.footage.context import ContextCard, card_names
+from adrie_control_plane.footage.context import ContextCard, account_ref, card_names
 
 YOUTUBE_WORD = re.compile(r"youtube|\byt\b", re.IGNORECASE)
 MIN_ACCOUNT_NAME = 6
@@ -97,7 +97,7 @@ def is_own_account(owner_handle: str, card: ContextCard) -> bool:
     owner = normalize(owner_handle)
     if not owner:
         return False
-    listed = {normalize(account) for person in card.people for account in person.accounts}
+    listed = {normalize(account_ref(raw)[1]) for person in card.people for raw in person.accounts}
     if owner in listed:
         return True
     names = (name.replace(" ", "") for name in card_names(card))

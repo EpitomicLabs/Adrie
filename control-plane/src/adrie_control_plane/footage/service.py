@@ -59,6 +59,7 @@ from adrie_control_plane.footage.context import (
     WINDOW_BEFORE,
     CardModel,
     ContextCard,
+    account_ref,
     card_material,
     card_names,
     card_objects,
@@ -365,7 +366,7 @@ def _repost_card(
         return card
 
     def key(account: str) -> str:
-        return normalize(account.replace("?", ""))
+        return normalize(account_ref(account)[1])
 
     people = [
         person.model_copy(
@@ -1039,6 +1040,66 @@ class FootageBuilder:
                 workflow, main, identity, card, state, attribution, listings, known
             )
         logger.info("footage trace credited_accounts=%d", len(listings))
+        if not full:
+            await self._trace_subject(workflow, main, identity, card, state, listings, known)
+
+    async def _trace_subject(
+        self,
+        workflow: str,
+        main: SourceReport,
+        identity: MainIdentity,
+        card: ContextCard,
+        state: _Build | None,
+        listings: dict[tuple[str, str], list[DiscoveredVideo]],
+        known: set[str],
+    ) -> None:
+        """The accounts the card gives the subject, opened after the credits and within their
+        listing limit (spec 2026-12-23): the person's own uploads are footage no search has to
+        find. An account the model doubts ("?") is never opened."""
+        if not card.people:
+            return
+        reposter = state.reposter if state is not None else ""
+        own = (main.source.platform, normalize(main.post.owner_handle))  # `_creator` listed it
+        for raw in card.people[0].accounts:
+            if raw.rstrip().endswith("?"):
+                continue
+            named, handle = account_ref(raw)
+            key = (named or main.source.platform, normalize(handle))
+            if (
+                key[0] not in CREATOR_PLATFORMS
+                or not key[1]
+                or key == own
+                or key[1] == reposter
+                or key in listings
+            ):
+                continue
+            if len(listings) >= MAX_TRACE_LISTINGS:
+                break
+            listings[key] = await self._trace_listing(key[0], handle)
+            if state is not None:
+                state.traced_keys.add(key)
+            rows = self._trace_rows(
+                None,
+                key[0],
+                listings[key],
+                known,
+                identity,
+                main,
+                card,
+                query=OCR_TRACED,
+                visual=PERSON_VISUAL,
+                reposter=reposter,
+            )
+            await asyncio.to_thread(self._store.add_candidates, workflow, rows)
+            for row in rows:
+                if row.status == "pending":
+                    await asyncio.to_thread(self._store.score, workflow, row.url, OWN_SCORE)
+            logger.info(
+                "footage trace subject platform=%s listed=%d rows=%d",
+                key[0],
+                len(listings[key]),
+                len(rows),
+            )
 
     async def _trace_attributed(
         self,

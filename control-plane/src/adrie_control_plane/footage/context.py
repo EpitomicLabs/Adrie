@@ -389,6 +389,22 @@ def names_subject(text: str, card: ContextCard, *, exclude_account: str = "") ->
     return any(mentions(text, name) for name in names)
 
 
+_ACCOUNT_URL = re.compile(
+    r"^(?:https?://)?(?:www\.|m\.)?(tiktok|instagram|threads|youtube|twitter|x)\.(?:com|net)"
+    r"/@?([\w.-]+)",
+    re.IGNORECASE,
+)
+
+
+def account_ref(raw: str) -> tuple[str | None, str]:
+    """A card account as (platform, handle): a profile URL names its platform, a bare @handle
+    does not. A "?" (the model's doubt) and the "@" are dropped."""
+    if found := _ACCOUNT_URL.match(raw.strip()):
+        platform = found.group(1).lower()
+        return ("x" if platform == "twitter" else platform), found.group(2).rstrip(".")
+    return None, raw.replace("?", "").strip().lstrip("@")
+
+
 def _subject_account_forms(card: ContextCard, *, exclude: str = "") -> list[str]:
     """people[0]'s accounts as `norm` words ("vincentius christ76") and as one key
     ("vincentiuschrist76"); a key under 3 characters would match unrelated text."""
@@ -397,7 +413,7 @@ def _subject_account_forms(card: ContextCard, *, exclude: str = "") -> list[str]
     excluded = normalize(exclude.replace("?", ""))
     forms: dict[str, None] = {}
     for raw in card.people[0].accounts:
-        clean = raw.replace("?", "")
+        _, clean = account_ref(raw)
         key = normalize(clean)
         if len(key) < MIN_NAME or (excluded and key == excluded):
             continue
