@@ -63,6 +63,25 @@ test("a failed run says where, a stopped one says who stopped it, a cancelled on
   expect(outcome({ status: "cancelled" }, clean).getByText("The run was cancelled")).toBeDefined();
 });
 
+test("a failed run says why, and never that it met no problems", () => {
+  const failed = { status: "failed" as const, stages: [{ id: "attribution", label: "Find the original", status: "failed" as const }], failure: { code: "source_attribution_failed", message: "x", retryable: true } };
+  const why = step(9, "attribution.vision_failed", { kind: "error" });
+  let view = outcome(failed, [...clean, why], "id");
+  expect(view.getByText("Cari yang asli gagal")).toBeDefined();
+  expect(view.getByText("Model AI tidak memberi jawaban yang bisa dibaca")).toBeDefined();
+  expect(view.queryByText(/kendala/)).toBeNull();  // the reason is already the headline's
+  cleanup();
+  view = outcome(failed, [...clean, xDown, why]);
+  expect(view.getByText("1 problem")).toBeDefined();
+  cleanup();
+  view = outcome(failed, clean);  // a run from before the reason was recorded
+  expect(view.getByText("This run did not record why it failed.")).toBeDefined();
+  expect(view.queryByText("No problems")).toBeNull();
+  cleanup();
+  view = outcome(failed, [...clean, xDown]);  // the problem below may be the reason
+  expect(view.queryByText("This run did not record why it failed.")).toBeNull();
+});
+
 test("a run that made nothing does not claim success", () => {
   const view = outcome({ artifacts: [] }, clean);
   expect(view.getByText("Finished without a content set")).toBeDefined();

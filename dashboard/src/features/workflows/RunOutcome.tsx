@@ -27,6 +27,10 @@ export function RunOutcome({ summary, steps, detail, action }: {
     return stage && stageLabel(t, stage);
   };
 
+  // Why it stopped belongs under the headline, not in the list of things it met on the way.
+  const reason = status === "failed" ? steps.findLast((step) => step.kind === "error") : undefined;
+  const problems = runProblems(steps).filter((step) => step !== reason);
+
   let result: Row;
   if (status === "succeeded") {
     // An expired run lost its artifacts list, so a missing content set says nothing there.
@@ -38,7 +42,13 @@ export function RunOutcome({ summary, steps, detail, action }: {
     result = { variant: "default", Icon: CircleMinus, title: t("skip.approval_rejected"), text: detail };
   } else if (status === "failed") {
     const stage = named("failed");
-    result = { variant: "destructive", Icon: CircleX, title: stage ? t("detail.failedStep", { stage }) : t("outcome.failed"), text: detail };
+    result = { variant: "destructive", Icon: CircleX, title: stage ? t("detail.failedStep", { stage }) : t("outcome.failed"), text: (
+      <>
+        {reason && <p>{stepText(locale, reason)}</p>}
+        {!reason && problems.length === 0 && <p>{t("outcome.noReason")}</p>}
+        {detail && <p>{detail}</p>}
+      </>
+    ) };
   } else if (status === "cancelled") {
     result = { variant: "default", Icon: CircleMinus, title: t("outcome.cancelled"), text: detail };
   } else if (status === "awaiting_approval") {
@@ -49,9 +59,8 @@ export function RunOutcome({ summary, steps, detail, action }: {
     result = { variant: "info", Icon: LoaderCircle, spin: true, title: stage ? t("outcome.running", { stage }) : t("status.queued"), text: last && stepText(locale, last) };
   }
 
-  const problems = runProblems(steps);
   const rows: Row[] = [result];
-  // No recorded steps is no evidence of a clean run: say nothing then.
+  // A failed run, or one without recorded steps, is no evidence of a clean one: say nothing then.
   if (problems.length > 0) {
     rows.push({
       variant: "warning",
@@ -67,7 +76,7 @@ export function RunOutcome({ summary, steps, detail, action }: {
         </ul>
       ),
     });
-  } else if (steps.length > 0) {
+  } else if (steps.length > 0 && status !== "failed") {
     rows.push({ variant: "success", Icon: CircleCheck, title: t("outcome.noProblems") });
   }
 
