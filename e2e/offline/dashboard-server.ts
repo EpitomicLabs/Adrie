@@ -55,8 +55,8 @@ const states: Record<string, { run: object; steps: object[] }> = {
   },
   failed: {
     run: { title: 'Inside the city archive', status: 'failed', has_post_card: true,
-      stages: plan(['', 'completed', 400, 256], ['', 'completed', 256, 200], ['', 'completed', 200, 150], ['', 'failed', 150, 60], ['', 'skipped']).map((stage) => stage.status === 'skipped' ? { ...stage, skip_reason: 'run_failed' } : stage) },
-    steps: [...source, step(7, 'footage.search_platforms', { kind: 'error', params: { platform: 'instagram' } })],
+      stages: plan(['', 'completed', 700, 600], ['', 'completed', 600, 590], ['', 'failed', 590, 50], ['', 'skipped'], ['', 'skipped']).map((stage) => stage.status === 'skipped' ? { ...stage, skip_reason: 'run_failed' } : stage) },
+    steps: [...source, step(7, 'attribution.ask_vision'), step(8, 'attribution.vision_failed', { kind: 'error' })],
   },
   finished: {
     run: { title: 'A morning at the harbor', status: 'succeeded', has_post_card: true, content: 'full',

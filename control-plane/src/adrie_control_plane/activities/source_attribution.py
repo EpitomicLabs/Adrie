@@ -26,6 +26,7 @@ from typing import Any, Literal, Protocol
 from pydantic import Field
 from temporalio import activity
 
+from adrie_control_plane import progress
 from adrie_control_plane.acquisition.models import SourceReport
 from adrie_control_plane.activities.media_scratch import (
     MediaScratch,
@@ -78,6 +79,11 @@ logger = logging.getLogger(__name__)
 HEARTBEAT_SECONDS = 30.0
 ATTRIBUTION_FILE = "source-attribution.json"
 REPORT_FILE = "source-report.json"
+#: The step that tells a person why the run stopped here; any other code is a local tool.
+FAILED_STEPS = {
+    "vision_unavailable": "attribution.vision_failed",
+    "decision_unavailable": "attribution.decision_failed",
+}
 # Every decision request of the run, beside the report, in the media store: no report kind or
 # schema change, so an older image still reads the attribution (operator, 2026-11-28).
 DECISIONS_FILE = "decisions.json"
@@ -187,7 +193,11 @@ def build_production_ports(settings: Settings, artifact_root: Path) -> Attributi
             leases=StoreLeases(store, _account_profiles(settings)) if store is not None else None
         ),
         acquirer=RunnerAcquirer(build_production_acquisition_runner(settings), artifact_root),
-        vision=AgnoVisionReader(openrouter, settings.ADRIE_SOURCE_VISION_MODEL),
+        vision=AgnoVisionReader(
+            openrouter,
+            settings.ADRIE_SOURCE_VISION_MODEL,
+            fallback=settings.ADRIE_SOURCE_VISION_FALLBACK_MODEL,
+        ),
         decisions=JevDecisionModel(openrouter),
         scenes=FfmpegSceneDetector(settings.ADRIE_FFMPEG),
         transcriber=WhisperTranscriber(settings.ADRIE_WHISPER_MODEL_DIR),
@@ -294,6 +304,7 @@ async def _run(
             raise
         except AttributionError as error:
             logger.warning("source attribution stopped: %s", error.code)
+            await progress.step(FAILED_STEPS.get(error.code, "attribution.tool_failed"))
             elapsed = int((time.monotonic() - started) * 1000)
             return SourceAttributionActivityResult(
                 verdict="unresolved",

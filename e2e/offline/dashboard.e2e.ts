@@ -161,7 +161,7 @@ for (const [state, shows] of [
   ['review', ['Review the source before production work', 'Tinjau sumber sebelum produksi']],
   ['nocard', ['Not captured', 'Tidak tertangkap']],
   ['subject', ['Who is this story about?', 'Siapa tokoh cerita ini?']],
-  ['failed', ['Collect footage failed', 'Kumpulkan footage gagal']],
+  ['failed', ['The AI model gave no answer we could read', 'Model AI tidak memberi jawaban yang bisa dibaca']],
   ['finished', ['Harbor Authority', 'Harbor Authority']],
   ['troubled', ['5 problems', '5 kendala']],
   ['bare', ['Original not found', 'Asli tidak ditemukan']],

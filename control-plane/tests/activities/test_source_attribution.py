@@ -172,6 +172,41 @@ async def test_a_required_tool_failure_is_a_typed_failure(tmp_path: Path, report
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("vision_unavailable", "attribution.vision_failed"),
+        ("decision_unavailable", "attribution.decision_failed"),
+        ("ffmpeg_missing", "attribution.tool_failed"),
+    ],
+)
+async def test_a_required_tool_failure_leaves_its_reason_as_a_step(
+    tmp_path: Path, report_store, monkeypatch: pytest.MonkeyPatch, reason: str, code: str
+) -> None:
+    from adrie_control_plane import progress
+    from adrie_control_plane.attribution.ports import AttributionError
+
+    steps: list[tuple[str, str]] = []
+
+    class Sink:
+        def append(self, scope: object, record: progress.StepRecord) -> None:
+            steps.append((record.code, record.kind))
+
+    monkeypatch.setattr(progress, "_sink", Sink())
+    _persist(tmp_path, report_store, _report())
+
+    with progress.scoped(progress.StepScope(WORKFLOW, "attribution", 1)):
+        await _run(
+            SourceAttributionActivityInput(workflow_id=WORKFLOW),
+            tmp_path,
+            FakeAttributor(error=AttributionError(reason)),
+            report_store,
+        )
+
+    assert steps == [(code, "error")]
+
+
+@pytest.mark.asyncio
 async def test_an_attributor_error_is_unresolved(tmp_path: Path, report_store) -> None:
     _persist(tmp_path, report_store, _report())
 
