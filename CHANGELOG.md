@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Say on the run page whether a run worked and what went wrong
+
+- On the same local branch as the entry below. Not pushed. Asked for by the operator about run `wf_52108d7e4944287a077f1726`: its page said "Done" and gave a tick to an X search that had failed.
+- The run page opens with a summary: whether the run succeeded, is running, waits or failed, and its problems by stage, or "No problems". A run without recorded steps claims neither. Cancel and Retry moved there.
+- The stages are a timeline. Each shows its time and number of problems, and opens to its steps. This replaces the separate progress and activity panels.
+- The worker records two new warnings: a platform that left footage searches unanswered, and an account whose videos could not be opened. Both were only in its log, so older runs cannot show them.
+- "No original found" and "No extra footage found" now count as problems.
+- The operator asked for a one to one ReUI reference: `c-alert-17` for the summary and `c-timeline-6` for the stages, with ReUI's Alert, Badge, Frame and Timeline sources (MIT, licence beside them in `components/reui/`). No new package.
+- Differences from the examples: the app's own colours, step rows in place of the avatar and text, neutral badges for stages not started, and the timeline moved 8 px in to line up with its heading.
+- Checks: `make test` in three parallel parts, 5,986 passed and 264 skipped; `make lint` clean; dashboard 2,280 passed, typecheck and build clean; the offline e2e suite, 248 passed at four widths in both languages, with a new state for a finished run with problems. Screenshots of five states were read. Self-reviewed.
+
+**Next steps:** those of the entry below. The first new run after the deploy will show the new warnings.
+
 ## 2026-12-23 - Fix what limited the first footage runs, and the worker's start
 
 - On the local branch `fix/footage-search-and-worker-start`, approved by the operator in chat. Not pushed.
