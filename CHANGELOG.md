@@ -2,6 +2,44 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-23 - Shared proxies, known accounts and X proxy failures
+
+- Design `docs/superpowers/specs/2026-12-23-footage-proxies-and-accounts-design.md`, on the local branch `fix/footage-proxies-and-accounts`. Not pushed.
+- Why: run `wf_a68bd3d8822cbe6140089ddd`, the first with footage on the VPS, kept 0 clips.
+  - X and YouTube were refused by their own proxies (HTTP 407).
+  - Instagram was blocked signed out and returned nothing with its account.
+  - TikTok answered one of five searches, and its eight clips were off the story.
+  - The context card knew the subject's own TikTok account, and nothing opened it.
+- One proxy may now serve one account per platform. Two accounts of the same platform still cannot share one.
+  - Editor migration 0041 replaces `UNIQUE (proxy_id)` with `UNIQUE (platform, proxy_id)`.
+  - `GET /source-proxies` lists every account behind a proxy in the new `accounts` field; the old single-account fields name the first.
+  - The Accounts page closes a proxy only to its own platform and lists every account behind it. A proxy with any account still cannot be deleted, and a failing one pauses every account behind it.
+- The footage trace opens the accounts the card gives the main person, after the caption credits and within the same limit of three listings.
+  - An account the model marks as uncertain, the reposter and the post's own account are skipped.
+  - The clips pass the same checks as any traced clip.
+- An account the card writes as a profile URL now counts as the person's own. Before, only a bare handle matched.
+- An X footage search that dies on the account's proxy tests that proxy once and marks it, so the Accounts page no longer keeps an old "success". The account does not cool down.
+- Checks: `make test` in three parallel parts, 5,967 passed and 264 skipped, then the affected parts again after the last edits, with one test added; `make test-postgres` 242 passed; `make lint` clean; dashboard 2,272 passed, type check and build clean.
+- Final review was a self-review. Nothing was tried against a live platform.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS with migration 0041. An image built as an overlay must also copy `control-plane/migrations`.
+- Operator: check the DataImpulse balance and credentials, update the proxies on the Accounts page and press Test. No code change gets footage through a proxy that refuses. Then rerun the workflow.
+- Before the next VPS deploy: read the worker's `docker diff` for hardening part B, since a deploy discards it.
+- Open: a TikTok keyword search that answers nothing still leases no account; the worker's startup watchdog fix and `core: 0`; signing in to source accounts from the dashboard, once the proxies are healthy.
+
+## 2026-12-23 - Deploy the container hardening, turn on attribution and footage, stop the local stack
+
+- PR #201 merged as `ac8f03e3` and deployed to the VPS. Only the Compose files changed; the images stayed.
+  - All containers were healthy with no restarts, and the site answered 200.
+  - The api wrote `/tmp` and its artifacts volume as uid 10001, and was refused under `/opt`.
+  - Rollback: `/root/adrie-ac8f03e3/rollback.sh`.
+- Source attribution is on for the VPS api and worker. The worker alone reads the OpenRouter key, from a root-only file outside the repository. Rollback: `/root/adrie-attribution/rollback.sh`.
+- Footage is on for the VPS, and the worker has the ElevenLabs key. Rollback, to be run before the attribution one: `/root/adrie-footage/rollback.sh`.
+- The local stack is stopped at the operator's request; its containers, data and images are kept. The e2e audits need it.
+- Finding: the local worker crashed once with a segmentation fault at startup (06:16 UTC), while the stall watchdog dumped the main thread's stack. The cause is inferred, not reproduced, and the VPS has shown none. The core dump was deleted, since it can hold secrets.
+
 ## 2026-12-23 - Harden the containers (phase 4, part A)
 
 - Plan `docs/superpowers/plans/2026-12-23-compose-hardening.md` (spec `docs/superpowers/specs/2026-12-23-compose-hardening-design.md`), on the local branch `chore/compose-hardening`. Not pushed.
