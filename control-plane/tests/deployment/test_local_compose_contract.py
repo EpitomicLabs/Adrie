@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+import yaml
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 #: Rendering is an overlay, not a member of the base stack. See
@@ -310,7 +312,11 @@ def test_editor_preview_adds_no_service_port_or_mount() -> None:
     compose = _repo_text("compose.local.yml")
     api = _service_block(compose, "api")
 
-    assert "target: /var/lib/thoth/artifacts" not in api
+    # The only artifacts mount is the api's private scratch volume (spec 2026-12-23), never a
+    # host bind, and no other service shares it (spec 2026-10-17, render storage).
+    assert api.count("target: /var/lib/thoth/artifacts") == 1
+    assert "source: api-artifacts\n        target: /var/lib/thoth/artifacts" in api
+    assert compose.count("source: api-artifacts") == 1
     assert api.count("127.0.0.1:8000:8000") == 1
     services = compose.split("\nnetworks:", 1)[0]
     assert re.findall(r"(?m)^  [a-z][a-z0-9-]*:$", services) == [
@@ -685,3 +691,47 @@ def test_compose_and_scripts_call_the_image_by_program_name() -> None:
         "docker/test-renderer-offline.sh",
     ):
         assert ".venv/bin/" not in _repo_text(name), name
+
+
+HARDENED = ("api", "worker", "postgresql", "editor-postgresql", "minio")
+POSTGRES = ("postgresql", "editor-postgresql")
+POSTGRES_CAPS = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+
+
+def _services(relative_path: str) -> dict:
+    return yaml.safe_load(_repo_text(relative_path))["services"]
+
+
+def test_services_drop_capabilities_and_privilege_gain() -> None:
+    # Spec 2026-12-23 (compose hardening): only Postgres takes capabilities back, for its entrypoint.
+    services = _services("compose.local.yml")
+    renderer = _services(RENDERER_OVERLAY)["remotion-renderer"]
+    for name, service in [*((n, services[n]) for n in HARDENED), ("remotion-renderer", renderer)]:
+        assert service["cap_drop"] == ["ALL"], name
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert service.get("cap_add") == (POSTGRES_CAPS if name in POSTGRES else None), name
+
+
+def test_api_and_databases_have_read_only_roots() -> None:
+    compose = yaml.safe_load(_repo_text("compose.local.yml"))
+    services = compose["services"]
+    api = services["api"]
+    assert api["read_only"] is True
+    assert api["tmpfs"] == ["/tmp:uid=10001,gid=10001,mode=0700,size=1g"]
+    # Uploads (512 MB) and render outputs (2 GB) stage here: disk, not RAM.
+    assert {
+        "type": "volume",
+        "source": "api-artifacts",
+        "target": "/var/lib/thoth/artifacts",
+    } in api["volumes"]
+    assert "api-artifacts" in compose["volumes"]
+    for name in POSTGRES:
+        assert services[name]["read_only"] is True, name
+        assert services[name]["tmpfs"] == [
+            "/var/run/postgresql:uid=999,gid=999,mode=3775",
+            "/tmp:size=256m",
+        ], name
+    # Part B: the worker and renderer write in places only a live run shows.
+    for name in ("worker", "minio"):
+        assert "read_only" not in services[name], name
+    assert "read_only" not in _services(RENDERER_OVERLAY)["remotion-renderer"]

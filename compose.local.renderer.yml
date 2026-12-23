@@ -57,6 +57,9 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    # The root stays writable until a live run maps every write path (spec 2026-12-23, part B).
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     networks: [renderer-internal]
 

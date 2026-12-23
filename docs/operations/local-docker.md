@@ -52,6 +52,15 @@ sudo chmod 700 "$ADRIE_LOCAL_DATA_ROOT"/account-profiles
 Root is used only for this bounded ownership initialization. API and worker processes stay non-root. World-writable permissions are forbidden. PostgreSQL owns `postgres/` with the identity
 expected by the pinned image; do not change its ownership manually.
 
+The api and both PostgreSQL containers run with read-only root filesystems, and every service
+except Temporal and its UI drops all Linux capabilities and runs with `no-new-privileges`. PostgreSQL keeps
+only the five capabilities its entrypoint needs. The api writes to two places only:
+- `/tmp`, a 1 GB tmpfs;
+- `/var/lib/thoth/artifacts`, the Compose volume `api-artifacts`, where uploads and render
+  outputs are staged on the way into MinIO.
+
+The volume outlives container recreation. A file left there by a crash stays until you remove it.
+
 ## Configure the local environment
 
 Copy `.env.local.example` to `.env.local` (an existing `.env.stage1.local` is still read while no
