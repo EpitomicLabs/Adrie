@@ -479,6 +479,8 @@ def test_the_reposter_account_never_counts_as_the_subject_account() -> None:
         ("https://www.instagram.com/contoh.s/", ("instagram", "contoh.s")),
         ("https://www.tiktok.com/@contoh?lang=id", ("tiktok", "contoh")),
         ("twitter.com/contoh", ("x", "contoh")),
+        ("tiktok/contoh.s", ("tiktok", "contoh.s")),  # wf_0c3bcd46: listed on Instagram
+        ("TikTok/@contoh?", ("tiktok", "contoh")),
         ("youtube.com/@contoh", ("youtube", "contoh")),
         ("@contoh.s", (None, "contoh.s")),
         ("@contoh?", (None, "contoh")),
@@ -496,3 +498,34 @@ def test_a_card_account_names_its_platform_and_handle(
 def test_an_account_written_as_a_url_still_names_the_subject() -> None:
     card = ContextCard(people=[CardPerson(name="Contoh", accounts=["tiktok.com/@sicontoh"])])
     assert names_subject(norm("hari pertama sicontoh"), card)
+
+
+def test_the_card_prompts_name_no_real_person_or_event() -> None:
+    """The model copies an example into the card: a film producer named in the prompt became a
+    person of a story about a school (wf_0c3bcd46)."""
+    for name in ("Siera", "Tamihardja", "Perasuk", "Fadli", "Citra", "FFI", "Saiful", "3 jari"):
+        assert name not in CARD_PROMPT, name
+        assert name not in REFINE_PROMPT, name
+
+
+def test_a_refined_card_keeps_only_people_its_material_names() -> None:
+    from adrie_control_plane.footage.context import grounded_card
+
+    card = ContextCard(
+        people=[
+            CardPerson(name="Nama Asli", aliases=["Pria Topi"]),
+            CardPerson(name="Budi Contoh", aliases=["Budi"]),
+            CardPerson(name="Orang Luar", aliases=["Luar"]),
+        ],
+        queries=["Nama Asli viral", "Orang Luar Nama Asli", "Budi Contoh klarifikasi"],
+        related=[
+            {"event": "Orang Luar pidato", "query": "pidato Orang Luar"},
+            {"event": "Klarifikasi", "query": "klarifikasi Budi"},
+        ],
+    )
+
+    kept = grounded_card(card, "Heboh pria topi, begini kata Budi")
+
+    assert [person.name for person in kept.people] == ["Nama Asli", "Budi Contoh"]
+    assert kept.queries == ["Nama Asli viral", "Budi Contoh klarifikasi"]
+    assert [event.query for event in kept.related] == ["klarifikasi Budi"]

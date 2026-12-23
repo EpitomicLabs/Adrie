@@ -57,6 +57,24 @@ def test_the_window_keeps_only_plausible_sources() -> None:
     assert counts == {"filtered_window": 2}
 
 
+def test_an_explicit_credit_also_tries_older_uploads_after_the_recent_ones() -> None:
+    kept, counts = shortlist(
+        [
+            _video(1, "2026-08-24T10:00:00Z"),  # after the repost: never its source
+            _video(2, "2026-04-01T00:00:00Z", plays=900),  # months before
+            _video(3, "2026-08-23T08:13:31Z"),
+            _video(4, "2026-07-01T00:00:00Z", plays=20),  # closer, but fewer people saw it
+        ],
+        repost_owner="detikjatim",
+        curated=frozenset(),
+        repost_time=REPOST_TIME,
+        older=True,
+    )
+
+    assert [int(video.post_id) - 7677137235434687000 for video in kept] == [3, 2, 4]
+    assert counts == {"filtered_window": 1}
+
+
 def test_a_source_shorter_than_its_repost_is_kept() -> None:
     # A reaction repost shows a 20 s original inside a 90 s video.
     kept, _ = _kept([_video(1, "2026-08-23T08:13:31Z", duration=20.0)])
