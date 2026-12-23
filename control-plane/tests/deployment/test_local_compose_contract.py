@@ -712,6 +712,22 @@ def test_services_drop_capabilities_and_privilege_gain() -> None:
         assert service.get("cap_add") == (POSTGRES_CAPS if name in POSTGRES else None), name
 
 
+def test_the_web_container_cannot_gain_privileges() -> None:
+    web = _services("compose.local.web.yml")["web"]
+    assert web["cap_drop"] == ["ALL"] and web["read_only"] is True
+    assert web["security_opt"] == ["no-new-privileges:true"]
+
+
+def test_processes_that_hold_secrets_leave_no_core_dump() -> None:
+    # A core dump is the process's memory, its keys included (a worker left one 2026-12-23).
+    for path, names in (
+        ("compose.local.yml", ("api", "worker")),
+        (RENDERER_OVERLAY, ("remotion-renderer", "remotion-renderer-sandbox")),
+    ):
+        for name in names:
+            assert _services(path)[name]["ulimits"] == {"core": 0}, name
+
+
 def test_api_and_databases_have_read_only_roots() -> None:
     compose = yaml.safe_load(_repo_text("compose.local.yml"))
     services = compose["services"]
