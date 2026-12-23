@@ -703,7 +703,7 @@ def _services(relative_path: str) -> dict:
 
 
 def test_services_drop_capabilities_and_privilege_gain() -> None:
-    # Spec 2026-12-23 (compose hardening): only Postgres takes capabilities back, for its entrypoint.
+    # Spec 2026-12-23: only Postgres takes capabilities back, for its entrypoint.
     services = _services("compose.local.yml")
     renderer = _services(RENDERER_OVERLAY)["remotion-renderer"]
     for name, service in [*((n, services[n]) for n in HARDENED), ("remotion-renderer", renderer)]:
