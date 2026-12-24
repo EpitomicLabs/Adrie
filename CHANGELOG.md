@@ -12335,3 +12335,7 @@ Started the [independent roadmap](docs/research/ROADMAP.md) at 4f901fea. [Case 0
 ### Next steps
 
 Evaluate the two story orders against the current planner. Playback and viewer tests remain open. Local only. No push, PR, merge, deployment, paid work or additional live capture authorized.
+
+### Case 001 offline comparison preparation
+
+Reviewed the planner at f150bf05. With no model, fresh model requests return no picks. Local soundbite matching can still operate on available speech. The [local cuts plan](docs/superpowers/plans/2026-12-24-case-001-local-cuts.md) separates this baseline from two controlled edits. WSL planner service and assignment checks passed 34 tests with two existing Starlette deprecation warnings. Execution, playback and comprehension checks remain open.

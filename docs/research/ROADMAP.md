@@ -6,6 +6,8 @@ Local research home on `research/editorial-intelligence`, forked at 4f901fea on 
 
 ## Work in order
 
+Current handoff: [Case 001 local cuts plan](../superpowers/plans/2026-12-24-case-001-local-cuts.md). Separate offline planner behavior from the controlled comparison of reveal timing.
+
 | Stage | Experiment | Evidence needed to advance |
 | --- | --- | --- |
 | 0 · Reference observations | [Editing research](video-editing-taste.md), [first short](venimee-short-editing-study.md), [eight-example comparison](venimee-storytelling-comparison.md) | Observations recorded. Test transfer on unrelated subjects. These examples do not establish universal rules. |
