@@ -12327,3 +12327,11 @@ mode change occurred.*
 - Basic FFmpeg integration for editing.
 - Analysis pipeline using Groq (Llama 3).
 - Local caching system for video and audio files.
+
+## 2026-12-24 — Local editorial research, case 001
+
+Started the [independent roadmap](docs/research/ROADMAP.md) at 4f901fea. [Case 001](docs/research/case-001-folkative.md) matched three stills and one video to two public TikTok posts. Manual discovery, local Adrie credit parsing and visual comparison. All 18 sample maxima aligned. Frozen and reversed controls had no forward steps. The first slide is a composite. No product code or runtime changes.
+
+### Next steps
+
+Evaluate the two story orders against the current planner. Playback and viewer tests remain open. Local only. No push, PR, merge, deployment, paid work or additional live capture authorized.
