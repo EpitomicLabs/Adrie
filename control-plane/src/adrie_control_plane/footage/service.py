@@ -46,13 +46,14 @@ from adrie_control_plane.attribution.candidates import (
 )
 from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
-from adrie_control_plane.attribution.ports import AttributionError, Frame
+from adrie_control_plane.attribution.ports import AttributionError, Frame, Transcriber
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.embedder import cosine
 from adrie_control_plane.footage.adapters.photos import PhotoError
 from adrie_control_plane.footage.adapters.vision import FootageAnswer
 from adrie_control_plane.footage.context import (
     CARD_PROMPT,
+    MAX_TRANSCRIPT,
     PERSON_VISUAL,
     PERSON_WINDOW,
     REFINE_PROMPT,
@@ -67,10 +68,12 @@ from adrie_control_plane.footage.context import (
     context_reason,
     discussed_names,
     event_terms,
+    event_words,
     grounded_card,
     has_context_word,
     has_event_term,
     in_window,
+    keep_story,
     names_discussed_with_context,
     names_subject,
     names_subject_with_context,
@@ -168,6 +171,9 @@ PHOTO_PLATFORMS = frozenset({"tiktok", "instagram", "x"})
 PAGE_CARD = "profile-page.png"
 # The context path (footage library spec 2026-11-15): queries per round, titles round two reads.
 REFINE_QUERIES = 3
+# Heard of the post's own videos for the context card, all together; local speech runs at about
+# half their length on four cores (bench, 2026-12-25).
+SPEECH_SECONDS = 180.0
 REFINE_TITLES = 15
 OWN_SCORE = 1.0  # own accounts are screened first
 PASS_SCORE = 0.5
@@ -323,6 +329,8 @@ class FootagePorts:
     # The story's subject by face (spec 10.12): `FaceReader`; the check runs only when the
     # workflow sends a subject.
     faces: Any | None = None
+    # What the post's own videos say, for the context card; without it the card reads text only.
+    transcriber: Transcriber | None = None
 
 
 @dataclass(frozen=True)
@@ -337,7 +345,6 @@ class FootageInputs:
     publish: Callable[[list[str]], Awaitable[None]] | None = None
     # What the context card reads besides the post (spec 2026-11-15, 4.1); empty when unknown.
     figures: list[dict[str, Any]] = field(default_factory=list)
-    transcript: str = ""
     # Spec 10.12: the story's subject by face, the template of the main's chosen face group;
     # None with `face_check` off (no faces, the operator chose none of them, or disabled).
     subject: Any = None
@@ -629,7 +636,7 @@ class FootageBuilder:
             )
             if done is not None:
                 return done
-            # Every video slide was rejected: search as for any other post (spec 2026-12-01).
+            # There is room left: search as for any other post (spec 2026-12-01).
             run = await asyncio.to_thread(self._store.run, workflow)
 
         card = ContextCard.model_validate(run.context) if run and run.context else None
@@ -650,15 +657,13 @@ class FootageBuilder:
                 raise asyncio.CancelledError
             if found is None:
                 await asyncio.to_thread(self._store.start_run, workflow, [])
-                await asyncio.to_thread(self._store.finish_run, workflow, "unavailable")
-                return FootageResult(status="unavailable")
+                return await self._without_search(inputs, main, started, state, "unavailable")
             await progress.step("footage.plan_queries", params={"count": len(found)})
             run = await self._begin(workflow, found)
         assert run is not None
         objects = run.objects
         if not objects:
-            await asyncio.to_thread(self._store.finish_run, workflow, "none")
-            return FootageResult(status="none")
+            return await self._without_search(inputs, main, started, state, "none")
         if card is not None:
             state.card = card
             state.workspace = await asyncio.to_thread(self._store.workspace_of, workflow)
@@ -697,6 +702,7 @@ class FootageBuilder:
             if current is not None and current.context:
                 card = ContextCard.model_validate(current.context)
                 state.card = card
+            await self._report_vague(workflow, card)
             await self._trace(workflow, main, identity, card, state, inputs.attribution)
             await self._sections(workflow, card, state.sectioned)
             objects = current.objects if current is not None else objects
@@ -709,6 +715,76 @@ class FootageBuilder:
         result = await self._check_all(inputs, main, started, state, queries, {}, people, identity)
         assert result is not None  # a finalizing check always finishes the run
         return result
+
+    async def _without_search(
+        self,
+        inputs: FootageInputs,
+        main: SourceReport,
+        started: float,
+        state: _Build,
+        status: FootageStatus,
+    ) -> FootageResult:
+        """Nothing to search with: the post's own videos already kept are still the run's."""
+        workflow = inputs.workflow_id
+        if await asyncio.to_thread(self._store.admitted, workflow):
+            result = await self._check_all(inputs, main, started, state, [], {})
+            assert result is not None  # a finalizing check always finishes the run
+            return result
+        await asyncio.to_thread(self._store.finish_run, workflow, status)
+        return FootageResult(status=status)
+
+    async def _report_vague(self, workflow: str, card: ContextCard) -> None:
+        """A warning when every searched clip was turned away as another story and the card says
+        nothing that could tell this one apart (wf_9c80e5634d597494d36c85b8: 37 clips)."""
+        candidates = await asyncio.to_thread(self._store.candidates, workflow)
+        searched = [c for c in candidates if c.source == "search" and c.media_kind == "video"]
+        if searched and not event_words(card) and all(c.reason == "story" for c in searched):
+            await progress.step("footage.story_vague", params={"count": len(searched)})
+
+    async def _speech(self, main: SourceReport, root: Path) -> str:
+        """What the post's own videos say, in the post's order. They share SPEECH_SECONDS,
+        shortest first, so one long video never silences the others."""
+        if self._ports.transcriber is None:
+            return ""
+        lengths: list[tuple[float, int, Path]] = []
+        videos = [media for media in main.media if media.kind == "video"]
+        for number, media in enumerate(videos, 1):
+            path = root / media.location
+            try:
+                lengths.append((await self._ports.probe.duration(path), number, path))
+            except DurationError:
+                logger.warning("footage speech skipped; a video has no readable length")
+        left = SPEECH_SECONDS
+        said: dict[int, str] = {}
+        for index, (duration, number, path) in enumerate(sorted(lengths)):
+            seconds = min(duration, left / (len(lengths) - index))
+            left -= seconds
+            try:
+                heard = await self._ports.transcriber.transcribe(path, seconds=seconds)
+            except AttributionError as error:
+                if error.code != "transcription_failed":
+                    raise  # a missing tool is an explicit error
+                logger.warning("footage speech unreadable")
+                continue
+            if text := " ".join(segment.text for segment in heard.segments).strip():
+                said[number] = text
+        if len(videos) < 2:
+            return "".join(said.values())
+        share = MAX_TRANSCRIPT // max(1, len(said))
+        lines = (f"[video {number}] {said[number]}"[:share] for number in sorted(said))
+        return "\n".join(lines)
+
+    async def _card_text(self, main: SourceReport, root: Path) -> str:
+        """The text printed on the post card: a community label is nowhere else in the report."""
+        path = root / main.post_card.location if main.post_card is not None else None
+        if path is None or not path.is_file():
+            return ""
+        try:
+            boxes = await self._ports.text.read(Frame(second=0.0, jpeg=path.read_bytes()))
+        except OSError:  # an unreadable picture; a missing reader still raises
+            logger.warning("footage post card unreadable")
+            return ""
+        return " | ".join(box.text for box in boxes)
 
     async def _creator(
         self,
@@ -846,7 +922,14 @@ class FootageBuilder:
     ) -> tuple[ContextCard, RunView] | None:
         """The context card and the run's first queries; None falls back to the object path."""
         assert self._ports.card is not None
-        material = card_material(main, inputs.figures, inputs.transcript)
+        root = inputs.artifact_root
+        await progress.step("footage.read_post")
+        material = card_material(
+            main,
+            inputs.figures,
+            await self._speech(main, root),
+            await self._card_text(main, root),
+        )
         card = await self._ports.card.card(CARD_PROMPT, material)
         if card is not None:
             card = _repost_card(card, inputs.attribution, reposter)
@@ -935,7 +1018,7 @@ class FootageBuilder:
         attribution: SourceAttribution | None = None,
         reposter: str = "",
     ) -> None:
-        """Round one's gate, then round two: the titles teach the card aliases and corrections,
+        """Round one's gate, then round two: the titles teach the card aliases and details,
         its new queries are searched, and round one's story rejects are judged again."""
         await self._context_gate(workflow, main, card, reposter)
         # Round two always runs once (spec 10.4): skipped on a full round one, the card never
@@ -943,17 +1026,38 @@ class FootageBuilder:
         if stored.get(REFINED) or self._ports.card is None:
             return
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
-        titles = [
-            {"title": c.caption[:200], "channel": c.owner_handle, "platform": c.platform}
+        # An incident is told only by titles of its own days: an older case once rewrote the
+        # story (wf_9c80e5634d597494d36c85b8). A commentary discusses older events by name.
+        told = [
+            c
             for c in candidates
             if c.source == "search"
+            and (
+                card.main_kind == "commentary"
+                or in_window(c.published_at, main.post.published_at, self._clock())
+            )
         ][:REFINE_TITLES]
+        titles = [
+            {"title": c.caption[:200], "channel": c.owner_handle, "platform": c.platform}
+            for c in told
+        ]
         material = json.dumps({"card": card.model_dump(), "results": titles}, ensure_ascii=False)
         refined = await self._ports.card.card(REFINE_PROMPT, material)
         if refined is not None:
             # Round two sees titles only, never the main: the kind stays round one's.
             refined = refined.model_copy(update={"main_kind": card.main_kind})
-            refined = grounded_card(refined, material)
+            refined = keep_story(refined, card)
+            # A new person must come from a title on this story, not only from a recent one.
+            named_by = [
+                f"{c.caption} {c.owner_handle}"
+                for c in told
+                if card.main_kind == "commentary"
+                or not self._off_story(
+                    c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
+                )
+            ]
+            grounds = json.dumps([card.model_dump(), named_by], ensure_ascii=False)
+            refined = grounded_card(refined, grounds)
             refined = _repost_card(refined, attribution, reposter)
         if refined is None or not card_names(refined):
             await asyncio.to_thread(
@@ -1720,8 +1824,8 @@ class FootageBuilder:
         *,
         finalize: bool = True,
     ) -> FootageResult | None:
-        """Screen the pending candidates and finish the run; with `finalize` off, a run that
-        admitted nothing is left open (None) for the search path."""
+        """Screen the pending candidates and finish the run; with `finalize` off, a run with
+        room and time for more clips is left open (None) for the search path."""
         state.phase = "checks"
         state.repost_main = unresolved_repost(inputs.attribution)
         state.reposter = normalize(main.post.owner_handle) if state.repost_main else ""
@@ -1815,7 +1919,8 @@ class FootageBuilder:
             await self._report_unused(workflow)
         photos = await asyncio.to_thread(self._store.admitted, workflow, "image")
         status: FootageStatus = "ok" if total or photos else "none"
-        if status == "none" and not finalize:
+        in_time = time.monotonic() - started < self._deadline
+        if not finalize and (status == "none" or (total < MAX_FOOTAGE and in_time)):
             return None
         if inputs.publish is not None:
             await self._publish(workflow, inputs.publish)

@@ -20,6 +20,7 @@ from adrie_control_plane.infrastructure.source_account_models import Base
 from adrie_control_plane.progress import StepRecord, StepScope
 from tests.footage.test_service import (
     NOW,
+    Cards,
     CreatorListing,
     Search,
     _builder,
@@ -204,6 +205,35 @@ async def test_the_posts_own_videos_left_out_are_a_warning_with_the_reason(
         ("warning", {"reason": "unchecked", "count": 1}),
     ]
     assert sink.records[-1].code == "footage.keep_clips"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event", "caption", "warned"),
+    [
+        ("Kasus penipuan tiket", "Heboh di loket Istora", True),
+        ("Kasus penipuan tiket", "Wanita Loket akhirnya bicara", False),  # a clip got through
+        ("Kericuhan loket Istora", "Resep nasi goreng", False),  # the story was clear enough
+    ],
+)
+async def test_a_story_too_vague_to_match_a_clip_is_a_warning(
+    sink: StepSink, store, tmp_path: Path, event: str, caption: str, warned: bool
+) -> None:
+    # wf_9c80e5634d597494d36c85b8: 37 clips turned away, and nothing said the story was the cause.
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        people=[CardPerson(name="Wanita Loket")], event=event, queries=["ricuh loket"]
+    )
+    with progress.scoped(FOOTAGE_SCOPE):
+        await _builder(
+            store,
+            search=Search(_hits(_video(1, caption=caption), query="ricuh loket")),
+            card=Cards(card),
+            context_enabled=True,
+        ).build(_inputs(tmp_path))
+    vague = [(r.kind, r.params) for r in sink.records if r.code == "footage.story_vague"]
+    assert vague == ([("warning", {"count": 1})] if warned else [])
 
 
 @pytest.mark.asyncio

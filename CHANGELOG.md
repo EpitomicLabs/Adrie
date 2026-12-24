@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-25 - Read the post's own story before looking for clips
+
+- On the local branch `fix/threads-own-videos`, second commit, approved by the operator in chat. Not pushed.
+- **Why:** the operator asked for a fact check of run `wf_9c80e5634d597494d36c85b8` before any push. News of the same evening tells of tickets allegedly redeemed with a forged ID. The run's story was a general reseller fraud whose suspect came from a 2023 case. It turned away all 37 clips it found, some of them news of this very event.
+- **Cause:** the model that writes the story saw only a short caption. The place for the videos' speech existed since 2026-11-15 and nothing ever filled it. Round two then let titles of older cases rewrite the story.
+- **Speech and post card:** the story is now written from what all of the post's own videos say (up to 180 s together, transcribed on the worker, no paid call) and from the text printed on the post card, which holds the Threads community label. A failed transcription is skipped. A missing speech model stops the worker at startup.
+- **Older cases:** round two of an incident reads only titles from 30 days before the post up to the run. The post's own subject stays first, the event only gets more exact, and a new person must be named by a title on this story. Commentary posts keep their older titles, because they discuss older events.
+- **Prompts:** the event must say what was done and name the artist, venue or institution. An unnamed person is described, never given a name from another case.
+- **Own videos and search:** the post's own videos no longer end the search. The remaining places, up to eight clips in all, are searched for. This also applies to X and Instagram, and such runs now make more paid vision checks and take longer. If the search fails, the post's own videos are still kept.
+- **Run page:** a new line while the post is read, and a warning when every clip was turned away because the story is too general, in English and Indonesian.
+- **Replayed offline** with the run's real videos, post card and stored candidates, and the run's own bad answer as the round-two model: the wrong suspect no longer gets in. With a correct first story written by hand, three clips of that day passed the story check. With the old vague story none passed and the warning showed.
+- **Not proven:** no model was called, so whether it writes the right story from the new material is only known after a real run. Two more news clips pass only when the story also names the venue. A clip of another case of the same artist in the same month can still pass the text check.
+- **Checks:** Python suite in three parallel parts, 6,039 passed and 265 skipped; `make lint` clean. Dashboard: 2,283 tests, type check and build passed. The new lines were not looked at in a browser. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Api, worker and web change, and migration `0042` runs.
+- After the deploy: a new run of the same post, and a look at its story before narrating. The old run does not change.
+- Still open: YouTube has no working proxy and X does not load through its proxy; a missing profile card is not shown as a problem; hardening part B.
+
 ## 2026-12-25 - Use every video of a Threads post
 
 - On the local branch `fix/threads-own-videos`, approved by the operator in chat. Not pushed.
@@ -11,16 +31,11 @@ All notable changes to this project will be documented in this changelog.
 - **Threads:** its later videos are now clips like the others. Migration `0042` widens the platform check. Threads is still never searched for clips.
 - **A person talking:** a post's own video is no longer rejected because someone talks to the camera. This also applies to X and Instagram. The checks for subtitles, duplicates and an off-story picture stay.
 - **Run page:** it now lists the post's own videos that were left out, one line for each reason, in English and Indonesian. A post with more videos than a run can keep says so.
-- **Unchanged:** when at least one of the post's own videos is kept, the run does not search for others.
 - **Replayed offline** with the run's own files, the real text, frame and duplicate checks, and a stand-in vision answer that calls every clip a person talking: both missing videos were kept and nothing was searched.
 - **Not proven:** the paid vision check was not called. It can still find one of the videos off the story, and the run page would then say so.
 - **Checks:** Python suite in three parallel parts, 6,017 passed and 265 skipped; the footage store and migration tests also passed on a real Postgres (33); `make lint` clean. Dashboard: 2,282 tests, type check and build passed. The new lines were not looked at in a browser. Self-reviewed.
 
-**Next steps**
-
-- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Api, worker and web change, and migration `0042` runs.
-- After the deploy: a new run of the same post. The old run does not change.
-- Still open: YouTube has no working proxy and X does not load through its proxy; a missing profile card is not shown as a problem; hardening part B.
+Next steps: see the entry above, on the same branch.
 
 ## 2026-12-24 - Read a caption's credit, and keep extra footage on the story
 

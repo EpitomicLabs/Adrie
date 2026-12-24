@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -178,6 +179,56 @@ async def test_footage_works_on_pulled_media_and_pushes_its_clips(
         "reports/wf_a/footage/earlier.mp4",
         "reports/wf_a/footage/new.mp4",
     ]
+
+
+async def test_the_post_card_is_pulled_for_its_text(tmp_path: Path, report_store) -> None:
+    store_root = tmp_path / "store"
+    store_root.mkdir()
+    store = LocalMediaStore(store_root)
+    card = "reports/wf_a/cards/post.png"
+    data = json.loads(support_report(workflow_id="wf_a").model_dump_json())
+    data["post_card"] = {
+        "location": card,
+        "bytes": 4,
+        "checksum": "sha256:" + "0" * 64,
+        "width": 4,
+        "height": 4,
+    }
+    body = json.dumps(data).encode("utf-8")
+    report_store.put("reports/wf_a/source-report.json", "source_report", body)
+    (tmp_path / "post.png").write_bytes(b"card")
+    store.put_file(card, tmp_path / "post.png")
+    seen: list[bytes] = []
+
+    class Building:
+        async def build(self, inputs) -> FootageResult:
+            seen.append((inputs.artifact_root / card).read_bytes())
+            return FootageResult(status="none")
+
+    activity = build_footage_activity(
+        _settings(tmp_path / "unused-root"), builder=Building(), reports=report_store, media=store
+    )  # type: ignore[arg-type]
+    await activity(FootageActivityInput(workflow_id="wf_a"))
+    assert seen == [b"card"]
+
+
+def test_production_footage_hears_the_post_with_attributions_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.activities.footage import build_production_footage
+    from adrie_control_plane.activities.source_attribution import build_production_ports
+
+    monkeypatch.setattr(
+        "adrie_control_plane.footage.adapters.faces.shared_reader", lambda directory: None
+    )
+    settings = _settings(
+        tmp_path,
+        ADRIE_OPENROUTER_API_KEY="or-synthetic-key",
+        ADRIE_EDITOR_DATABASE_URL="postgresql://u:p@127.0.0.1:5432/db",
+    )
+    heard = build_production_footage(settings)._ports.transcriber
+    assert heard is not None  # wf_9c80e563: the port was there and nothing ever filled it
+    assert heard is build_production_ports(settings, tmp_path).transcriber  # one loaded model
 
 
 async def test_a_failed_build_pushes_no_clip(tmp_path: Path, report_store) -> None:

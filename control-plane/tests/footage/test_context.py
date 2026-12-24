@@ -68,12 +68,13 @@ def test_card_material_takes_the_top_comments_by_likes() -> None:
         for n in range(30)
     ]
     main = main.model_copy(update={"comments": comments})
-    material = json.loads(card_material(main, [{"name": "Mutant"}], "halo " * 1000))
+    material = json.loads(card_material(main, [{"name": "Mutant"}], "halo " * 2000, "akun > GRUP"))
     assert len(material["comments"]) == 25
     assert material["comments"][0] == {"text": "komen 29", "likes": 29}
     assert material["caption"] == "Mutant pengen diundang podcast Densu"
     assert material["figures"] == [{"name": "Mutant"}]
-    assert len(material["transcript"]) == 1500
+    assert len(material["transcript"]) == 6000
+    assert material["post_card_text"] == "akun > GRUP"
 
 
 def _candidates() -> list[dict[str, object]]:
@@ -529,3 +530,63 @@ def test_a_refined_card_keeps_only_people_its_material_names() -> None:
     assert [person.name for person in kept.people] == ["Nama Asli", "Budi Contoh"]
     assert kept.queries == ["Nama Asli viral", "Budi Contoh klarifikasi"]
     assert [event.query for event in kept.related] == ["klarifikasi Budi"]
+
+
+def _people(*names: str) -> ContextCard:
+    return ContextCard(people=[CardPerson(name=name) for name in names])
+
+
+def test_round_two_never_swaps_the_posts_subject() -> None:
+    from adrie_control_plane.footage.context import keep_story
+
+    card = _people("wanita di loket")
+
+    def names(refined: ContextCard) -> list[str]:
+        return [person.name for person in keep_story(refined, card).people]
+
+    assert names(_people("Orang Lama")) == ["wanita di loket", "Orang Lama"]
+    assert names(_people("Saksi", "Wanita di loket")) == ["Wanita di loket", "Saksi"]
+    assert names(ContextCard()) == ["wanita di loket"]
+    named = ContextCard(people=[CardPerson(name="Nama Asli", aliases=["wanita di loket"])])
+    assert keep_story(named, card) == named  # the titles gave the subject a real name
+    assert keep_story(named, ContextCard()) == named
+
+
+@pytest.mark.parametrize(
+    ("event", "place", "kept"),
+    [
+        ("Kasus penipuan tiket konser", "Indonesia", False),  # wf_9c80e563: vaguer than the post
+        ("Penipuan tiket GRUP di Surabaya", "Surabaya", False),  # another case of the same artist
+        ("Tiket konser GRUP ditukar dengan KTP palsu", "Istora", True),  # the same, more exact
+    ],
+)
+def test_round_two_only_makes_the_event_more_exact(event: str, place: str, kept: bool) -> None:
+    from adrie_control_plane.footage.context import keep_story
+
+    card = ContextCard(event="tiket GRUP ditukar dengan KTP palsu", place="Jakarta")
+    refined = ContextCard(event=event, place=place)
+    story = keep_story(refined, card)
+    assert (story.event, story.place) == ((event, place) if kept else (card.event, card.place))
+    vague = ContextCard(event="Kasus penipuan", place="Indonesia")
+    assert keep_story(refined, vague).event == event  # nothing to lose
+    talk = card.model_copy(update={"main_kind": "commentary"})
+    assert keep_story(refined, talk).event == event  # its events are the ones it discusses
+
+
+def test_the_words_that_tell_the_event_apart_leave_out_names_and_filler() -> None:
+    from adrie_control_plane.footage.context import event_words
+
+    vague = ContextCard(event="Kasus penipuan jastip tiket konser", place="Indonesia")
+    assert event_words(vague) == set()  # wf_9c80e563: every clip of the story was turned away
+    clear = ContextCard(
+        people=[CardPerson(name="Budi Contoh")],
+        event="Budi Contoh menukar tiket dengan KTP palsu",
+        place="Istora",
+    )
+    assert event_words(clear) == {"ktp", "istora"}
+
+
+def test_the_prompts_hold_the_card_to_the_posts_own_story() -> None:
+    assert "transcript" in CARD_PROMPT and "post_card_text" in CARD_PROMPT
+    assert "never take a name" in CARD_PROMPT
+    assert "same event" in REFINE_PROMPT

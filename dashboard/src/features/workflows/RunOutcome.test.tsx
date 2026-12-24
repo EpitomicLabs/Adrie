@@ -55,6 +55,12 @@ test("each reason the post's own videos were left out for is its own problem", (
   expect(view.getByText(/belum sempat diperiksa.*: 1/)).toBeDefined();
 });
 
+test("a story too vague to match any clip says so", () => {
+  const view = outcome({}, [...clean, step(3, "footage.story_vague", { kind: "warning", params: { count: 37 } })], "id");
+  expect(view.getByText("1 kendala")).toBeDefined();
+  expect(view.getByText(/terlalu umum.*ditolak: 37/)).toBeDefined();
+});
+
 test("a running run names what it is doing and the problems so far", () => {
   const view = outcome({ status: "running", stages: [{ id: "footage", label: "Collect footage", status: "running" }] }, [...clean, xDown]);
   expect(view.getByText("Running: Collect footage")).toBeDefined();

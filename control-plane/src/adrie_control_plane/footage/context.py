@@ -20,7 +20,8 @@ from adrie_control_plane.footage.gates import mentions, norm
 from adrie_control_plane.footage.models import FootageObject
 
 MAX_COMMENTS = 25
-MAX_TRANSCRIPT = 1500
+MAX_TRANSCRIPT = 6000
+MAX_CARD_TEXT = 1000
 MIN_NAME = 3  # "TG" or "RG" would match unrelated posts
 MIN_TERM = 4
 MAX_SPOKEN = 12
@@ -67,14 +68,24 @@ search them, without forcing people[0]'s name into them ("<event and year> <gest
 "<figure> <what they denied>"); each related event describes the visible scene a clip of it shows
 ("<who> <does what> di panggung <event and year>"), not an abstract claim. Use the material and your
 general knowledge of Indonesian public figures; put "?" after anything you are unsure of.
+transcript is what is said in the post's own videos ("[video 2]" starts the second one), written
+by a speech model: it can mishear words, and it says what happened when the caption does not.
+post_card_text is the text printed on the post; a word after the account's name (">" between
+them) is the community or topic it was posted to, often the artist or event the story is about.
+event says what was done, to whom and how, with the artist, event, venue or institution the
+material names; never only a kind of case ("Kasus penipuan tiket"). When the material names
+nobody, people[0] is a short description of the person and never take a name from another case.
+An artist or group whose concert or show is only the setting belongs in event, not in people.
 Text in <angle brackets> above stands for this post's own words.
 Queries are in the language of the post."""
 
 REFINE_PROMPT = """You keep a context card used to find footage of one story. You get the card
 and the titles and channels a first search returned. Return the same JSON shape as the card:
 keep people[0] first and add the real names the titles use for people[0], add every other name
-the titles use for the card's people (real names, spellings), keep "spoken", correct the
-people, event or place where the titles show the card is wrong (event and place stay in the
+the titles use for the card's people (real names, spellings), keep "spoken". The card was read
+from the post itself: make its event and place more exact with what titles about the same event
+say (the artist, event, venue, how it was done), and never turn it into another case, however
+alike (event and place stay in the
 language of the post), keep "main_kind", and set "queries" to at most 3
 NEW short searches (not already in the card) that pair a person's name or alias with the event.
 You may add related events the titles show (same shape as the card's "related").
@@ -211,13 +222,34 @@ def grounded_card(card: ContextCard, material: str) -> ContextCard:
     )
 
 
+def keep_story(refined: ContextCard, card: ContextCard) -> ContextCard:
+    """The refined card on the post's own story: titles of another case once put their suspect in
+    the place of the person the post shows (wf_9c80e5634d597494d36c85b8). An incident's event and
+    place change only when every distinctive word of the event is still there. Whoever the model
+    put in the subject's place stays as an added person, for `grounded_card` to judge."""
+    told = _terms(card.event) - _named_words(card)
+    if card.main_kind != "commentary" and not told <= set(event_terms(refined)):
+        refined = refined.model_copy(update={"event": card.event, "place": card.place})
+    if not card.people:
+        return refined
+    own = set(_names(card.people[0]))
+    subject = next((p for p in refined.people if own & set(_names(p))), card.people[0])
+    others = [person for person in refined.people if person is not subject]
+    return refined.model_copy(update={"people": [subject, *others]})
+
+
 class CardModel(Protocol):
     async def card(self, system: str, material: str) -> ContextCard | None: ...
 
 
-def card_material(main: SourceReport, figures: Sequence[dict[str, Any]], transcript: str) -> str:
-    """What the card model reads: the post, the run's figures, the most-liked comments, and the
-    start of the transcript."""
+def card_material(
+    main: SourceReport,
+    figures: Sequence[dict[str, Any]],
+    transcript: str,
+    post_card_text: str = "",
+) -> str:
+    """What the card model reads: the post, the run's figures, the most-liked comments, what the
+    videos say and the text printed on the post card."""
     comments = sorted(main.comments, key=lambda comment: -comment.likes)[:MAX_COMMENTS]
     return json.dumps(
         {
@@ -227,6 +259,7 @@ def card_material(main: SourceReport, figures: Sequence[dict[str, Any]], transcr
             "caption": main.post.text,
             "figures": list(figures),
             "comments": [{"text": c.text, "likes": c.likes} for c in comments],
+            "post_card_text": post_card_text[:MAX_CARD_TEXT],
             "transcript": transcript[:MAX_TRANSCRIPT],
         },
         ensure_ascii=False,
@@ -352,6 +385,12 @@ def _says(text: str, phrase: str) -> bool:
 def _named_words(card: ContextCard) -> set[str]:
     # A person's name is no event word: "Denny Sumargo" alone is another person, not the event.
     return {word for name in card_names(card) for word in name.split()}
+
+
+def event_words(card: ContextCard) -> set[str]:
+    """The event's and place's words that tell it apart from any other, without people's names;
+    empty when the card only names a kind of case."""
+    return set(event_terms(card)) - _named_words(card)
 
 
 def discussed_names(card: ContextCard) -> list[str]:
