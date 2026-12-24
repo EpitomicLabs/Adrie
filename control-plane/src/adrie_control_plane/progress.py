@@ -52,6 +52,7 @@ CATALOGUE: dict[str, StepKind] = {
     "footage.screen_clips": "info",
     "footage.creator_listing": "info",
     "footage.listing_failed": "warning",
+    "footage.own_video_unused": "warning",
     "footage.keep_clips": "info",
     "assembly.read_subtitles": "info",
     "assembly.judge_comments": "info",
@@ -61,7 +62,7 @@ CATALOGUE: dict[str, StepKind] = {
 
 #: `params` holds a small whitelisted map; a URL, a cookie, a token or raw exception text
 #: never matches it, so they cannot be stored even by mistake.
-PARAM_KEYS = frozenset({"verdict", "platform", "count"})
+PARAM_KEYS = frozenset({"verdict", "platform", "count", "reason"})
 PARAM_VALUE_PATTERN = re.compile(r"^[a-z0-9_.-]{1,40}$")
 
 #: Progress updates of one code coalesce to at most one written row per this window. An update

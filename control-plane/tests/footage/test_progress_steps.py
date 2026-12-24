@@ -27,6 +27,8 @@ from tests.footage.test_service import (
     _hits,
     _inputs,
     _own,
+    _report,
+    _slides,
     _video,
 )
 
@@ -165,3 +167,50 @@ async def test_a_creator_whose_videos_cannot_be_listed_is_a_warning(
         )
     failed = [(r.kind, r.params) for r in sink.records if r.code == "footage.listing_failed"]
     assert failed == [("warning", {"platform": "tiktok"})]
+
+
+@pytest.mark.asyncio
+async def test_the_posts_own_videos_left_out_are_a_warning_with_the_reason(
+    sink: StepSink, store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # wf_9c80e5634d597494d36c85b8: two of three videos went missing and the run page was silent.
+    from adrie_control_plane.assembly.models import MainOcr
+    from adrie_control_plane.footage import service
+
+    async def ocr(video: Any, *args: Any, **kwargs: Any) -> Any:
+        subtitled = Path(video).name in ("slide-2.mp4", "slide-3.mp4")
+        return MainOcr(
+            analyzed_at=NOW,
+            requested_frames=4,
+            valid_frames=4,
+            outcome="subtitle" if subtitled else "clean",
+            trim_start=0.0,
+            mute_audio=subtitled,
+            subtitle_blur=[{"x": 0.1, "y": 0.8, "w": 0.8, "h": 0.1}] if subtitled else [],
+        )
+
+    monkeypatch.setattr(service, "analyze_main_ocr", ocr)
+    _slides(tmp_path, 12)
+    with progress.scoped(FOOTAGE_SCOPE):
+        result = await _builder(store).build(
+            _inputs(tmp_path, _report(slides=12, platform="threads"))
+        )
+
+    # Eleven later videos: two carry subtitles, eight fill the run, one is over its limit.
+    assert result.admitted == 8
+    unused = [(r.kind, r.params) for r in sink.records if r.code == "footage.own_video_unused"]
+    assert unused == [
+        ("warning", {"reason": "subtitle", "count": 2}),
+        ("warning", {"reason": "unchecked", "count": 1}),
+    ]
+    assert sink.records[-1].code == "footage.keep_clips"
+
+
+@pytest.mark.asyncio
+async def test_a_post_whose_videos_are_all_used_has_no_warning(
+    sink: StepSink, store, tmp_path: Path
+) -> None:
+    _slides(tmp_path, 3)
+    with progress.scoped(FOOTAGE_SCOPE):
+        await _builder(store).build(_inputs(tmp_path, _report(slides=3, platform="threads")))
+    assert [r.code for r in sink.records if r.kind == "warning"] == []

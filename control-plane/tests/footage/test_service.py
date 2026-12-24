@@ -27,6 +27,7 @@ from adrie_control_plane.footage.adapters.vision import FootageAnswer
 from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.footage.queries import FootageQueryAnswer
 from adrie_control_plane.footage.service import (
+    DEFAULT_VISUAL,
     FootageBuilder,
     FootageInputs,
     FootagePorts,
@@ -41,12 +42,16 @@ from tests.assembly.support import report as support_report
 NOW = datetime(2026, 10, 15, 12, tzinfo=UTC)
 
 
-X_MAIN = "https://x.com/akun/status/1800000000000000001"
+MAIN_URLS = {
+    "instagram": "https://www.instagram.com/p/MAIN1/",
+    "x": "https://x.com/akun/status/1800000000000000001",
+    "threads": "https://www.threads.com/@akun/post/MAIN1",
+}
 
 
 def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     """A TikTok main without media, or a carousel-shaped main with `slides` videos: an
-    Instagram /p/ post, or an X post (`platform="x"`)."""
+    Instagram /p/ post, or an X or Threads post (`platform`)."""
     if not slides:
         return support_report(
             url="https://www.tiktok.com/@akun/video/7499999999999999999",
@@ -58,7 +63,7 @@ def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     data["workflow_id"] = "wf_a"
     data["source"] = {
         "platform": platform,
-        "canonical_url": X_MAIN if platform == "x" else "https://www.instagram.com/p/MAIN1/",
+        "canonical_url": MAIN_URLS[platform],
     }
     data["post"].update(owner_handle="akun", text="Banjir besar di Kemang pagi ini")
     video = data["media"][0]
@@ -664,20 +669,34 @@ def _slides(tmp_path: Path, count: int) -> None:
         location.write_bytes(bytes([index]) * 20_000)
 
 
-async def test_an_x_main_with_two_videos_uses_its_other_videos(
-    store: FootageStore, tmp_path: Path
+@pytest.mark.parametrize("platform", ["x", "threads"])
+async def test_a_main_with_two_videos_uses_its_other_videos(
+    store: FootageStore, tmp_path: Path, platform: str
 ) -> None:
-    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel.
+    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel, and so
+    # does a Threads post (wf_9c80e5634d597494d36c85b8 dropped two of its three videos).
     _slides(tmp_path, 2)
     search = Search()
     result = await _builder(store, search=search).build(
-        _inputs(tmp_path, _report(slides=2, platform="x"))
+        _inputs(tmp_path, _report(slides=2, platform=platform))
     )
     assert result.admitted == 1 and search.calls == []
     admitted = store.admitted("wf_a")
     assert {c.source for c in admitted} == {"carousel"}
-    assert {c.platform for c in admitted} == {"x"}
-    assert all(c.url.startswith(f"{X_MAIN}#slide") for c in admitted)
+    assert {c.platform for c in admitted} == {platform}
+    assert all(c.url.startswith(f"{MAIN_URLS[platform]}#slide") for c in admitted)
+
+
+async def test_the_posts_own_video_of_a_person_talking_is_kept(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # The author chose it for this story: talking to the camera is no reason to drop it.
+    _slides(tmp_path, 2)
+    talking = FootageAnswer(kind="commentary", shows_object="yes", description="A woman talks.")
+    result = await _builder(store, judge=Judge({DEFAULT_VISUAL: talking})).build(
+        _inputs(tmp_path, _report(slides=2, platform="threads"))
+    )
+    assert result.admitted == 1 and result.rejected == {}
 
 
 async def test_an_x_main_with_one_video_searches(store: FootageStore, tmp_path: Path) -> None:

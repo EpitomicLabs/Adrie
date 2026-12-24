@@ -391,15 +391,16 @@ def _storable(obj: FootageObject) -> bool:
 
 
 def _carousel(main: SourceReport) -> dict[str, PurePosixPath]:
-    """Spec F2: an Instagram /p/ post or an X post (spec 2026-10-23 G6) with at least two videos;
-    the first video is the main, the others are its footage."""
+    """Spec F2: an Instagram /p/ post, an X post (spec 2026-10-23 G6) or a Threads post with at
+    least two videos; the first video is the main, the others are its footage. All of them are
+    offered, so one that is left out can be reported."""
     url = str(main.source.canonical_url)
     videos = [media for media in main.media if media.kind == "video"]
     platform = main.source.platform
-    shaped = platform == "x" or (platform == "instagram" and "/p/" in url)
+    shaped = platform in ("x", "threads") or (platform == "instagram" and "/p/" in url)
     if not shaped or len(videos) < 2:
         return {}
-    return {f"{url}#slide{media.index}": media.location for media in videos[1 : MAX_FOOTAGE + 1]}
+    return {f"{url}#slide{media.index}": media.location for media in videos[1:]}
 
 
 Relation = Literal["related", "same_event", "discusses", "unknown"]
@@ -1810,6 +1811,8 @@ class FootageBuilder:
                 total_pending += await self._trace_ocr_credits(
                     workflow, main, identity, state, queues, queued
                 )
+        if carousel:
+            await self._report_unused(workflow)
         photos = await asyncio.to_thread(self._store.admitted, workflow, "image")
         status: FootageStatus = "ok" if total or photos else "none"
         if status == "none" and not finalize:
@@ -1818,6 +1821,20 @@ class FootageBuilder:
             await self._publish(workflow, inputs.publish)
         await asyncio.to_thread(self._store.finish_run, workflow, status)
         return await self._result(workflow, status, state.media_causes)
+
+    async def _report_unused(self, workflow: str) -> None:
+        """One warning per reason the post's own videos were left out for; `unchecked` is one the
+        run's limit or its deadline never let it look at."""
+        candidates = await asyncio.to_thread(self._store.candidates, workflow)
+        unused = Counter(
+            c.reason or "unchecked"
+            for c in candidates
+            if c.source == "carousel" and c.status != "admitted"
+        )
+        for reason, count in sorted(unused.items()):
+            await progress.step(
+                "footage.own_video_unused", params={"reason": reason, "count": count}
+            )
 
     async def _timed(
         self,
@@ -1983,10 +2000,11 @@ class FootageBuilder:
                     workflow, root, candidate, location, owned, "subject_absent", state
                 )
             relation = "discusses"
-        # A section is a person talking (spec 10.5): it is never rejected as commentary. In a
-        # repost run an original talking to camera may be the main's own recording: it waits
-        # for the copy check (spec 2026-12-06, 3).
-        talking = answer.kind == "commentary" and candidate.source != "section"
+        # A section is a person talking (spec 10.5), and the post's own video was picked by its
+        # author for this story: neither is rejected as commentary. In a repost run an original
+        # talking to camera may be the main's own recording: it waits for the copy check (spec
+        # 2026-12-06, 3).
+        talking = answer.kind == "commentary" and candidate.source not in ("section", "carousel")
         may_stand_in = (
             state.repost_main and answer.shows_object != "no" and self._original(candidate, state)
         )

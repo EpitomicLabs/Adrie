@@ -96,6 +96,7 @@ async def test_the_catalogue_holds_exactly_the_spec_codes() -> None:
         "footage.screen_clips",
         "footage.creator_listing",
         "footage.listing_failed",
+        "footage.own_video_unused",
         "footage.keep_clips",
         "assembly.read_subtitles",
         "assembly.judge_comments",

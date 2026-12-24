@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-25 - Use every video of a Threads post
+
+- On the local branch `fix/threads-own-videos`, approved by the operator in chat. Not pushed.
+- **Record:** PR #206 merged as `4f901fea` and was deployed to the VPS on 2026-12-23 at 20:59 UTC. Only api and worker were recreated. No migration. Rollback: `/root/adrie-4f901fea/rollback.sh`.
+- **Why:** run `wf_9c80e5634d597494d36c85b8` downloaded all three videos and the photo of a Threads post, but its content set held only the first video and the photo. It searched other platforms instead and kept no clip.
+- **Cause:** the rule that turns a post's later videos into clips covered X and Instagram only. The `footage_candidates` platform check refused Threads too.
+- **Threads:** its later videos are now clips like the others. Migration `0042` widens the platform check. Threads is still never searched for clips.
+- **A person talking:** a post's own video is no longer rejected because someone talks to the camera. This also applies to X and Instagram. The checks for subtitles, duplicates and an off-story picture stay.
+- **Run page:** it now lists the post's own videos that were left out, one line for each reason, in English and Indonesian. A post with more videos than a run can keep says so.
+- **Unchanged:** when at least one of the post's own videos is kept, the run does not search for others.
+- **Replayed offline** with the run's own files, the real text, frame and duplicate checks, and a stand-in vision answer that calls every clip a person talking: both missing videos were kept and nothing was searched.
+- **Not proven:** the paid vision check was not called. It can still find one of the videos off the story, and the run page would then say so.
+- **Checks:** Python suite in three parallel parts, 6,017 passed and 265 skipped; the footage store and migration tests also passed on a real Postgres (33); `make lint` clean. Dashboard: 2,282 tests, type check and build passed. The new lines were not looked at in a browser. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Api, worker and web change, and migration `0042` runs.
+- After the deploy: a new run of the same post. The old run does not change.
+- Still open: YouTube has no working proxy and X does not load through its proxy; a missing profile card is not shown as a problem; hardening part B.
+
 ## 2026-12-24 - Read a caption's credit, and keep extra footage on the story
 
 - On the local branch `fix/attribution-caption-credit`, approved by the operator in chat. Not pushed.

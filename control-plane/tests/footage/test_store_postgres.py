@@ -61,6 +61,26 @@ def test_the_new_sources_and_the_repost_reason_are_stored(store: FootageStore) -
     assert run is not None and run.context == {"people": [{"name": "Mutant"}], "refined": True}
 
 
+def test_a_threads_posts_own_video_is_stored(store: FootageStore) -> None:
+    # wf_9c80e5634d597494d36c85b8: the platform CHECK refused Threads (migration 0042).
+    url = "https://www.threads.com/@a/post/MAIN1#slide2"
+    store.start_run("wf_a", [])
+    store.add_candidates(
+        "wf_a",
+        [
+            NewCandidate(
+                url=url,
+                platform="threads",
+                source="carousel",
+                query="carousel",
+                visual="",
+                owner_handle="a",
+            )
+        ],
+    )
+    assert [(c.url, c.platform) for c in store.candidates("wf_a")] == [(url, "threads")]
+
+
 def test_the_library_round_trips_on_postgres(store: FootageStore) -> None:
     clip = LibraryClip(
         url=f"{PODCAST}#t=165.4",
