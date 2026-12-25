@@ -47,6 +47,20 @@ test("no footage and no original count as problems, until a retry finds some", (
   expect(outcome({}, [none, step(5, "footage.keep_clips", { params: { count: 2 } })]).getByText("No problems")).toBeDefined();
 });
 
+test("each reason the post's own videos were left out for is its own problem", () => {
+  const unused = (seq: number, reason: string, count: number) => step(seq, "footage.own_video_unused", { kind: "warning", params: { reason, count } });
+  const view = outcome({}, [...clean, unused(3, "subtitle", 2), unused(4, "unchecked", 1), unused(5, "unchecked", 1)], "id");
+  expect(view.getByText("2 kendala")).toBeDefined();
+  expect(view.getByText(/bersubtitle, jadi tidak dipakai: 2/)).toBeDefined();
+  expect(view.getByText(/belum sempat diperiksa.*: 1/)).toBeDefined();
+});
+
+test("a story too vague to match any clip says so", () => {
+  const view = outcome({}, [...clean, step(3, "footage.story_vague", { kind: "warning", params: { count: 37 } })], "id");
+  expect(view.getByText("1 kendala")).toBeDefined();
+  expect(view.getByText(/terlalu umum.*ditolak: 37/)).toBeDefined();
+});
+
 test("a running run names what it is doing and the problems so far", () => {
   const view = outcome({ status: "running", stages: [{ id: "footage", label: "Collect footage", status: "running" }] }, [...clean, xDown]);
   expect(view.getByText("Running: Collect footage")).toBeDefined();

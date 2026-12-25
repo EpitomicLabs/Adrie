@@ -48,7 +48,7 @@ from adrie_control_plane.attribution.adapters.frames import (
 from adrie_control_plane.attribution.adapters.jev import RECORDED, JevDecisionModel
 from adrie_control_plane.attribution.adapters.motion import PillowMotion
 from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
-from adrie_control_plane.attribution.adapters.speech import SherpaDiarizer, WhisperTranscriber
+from adrie_control_plane.attribution.adapters.speech import SherpaDiarizer, shared_transcriber
 from adrie_control_plane.attribution.adapters.vision import AgnoVisionReader
 from adrie_control_plane.attribution.adapters.visual import OrbMatcher
 from adrie_control_plane.attribution.models import ReasonCode
@@ -200,7 +200,7 @@ def build_production_ports(settings: Settings, artifact_root: Path) -> Attributi
         ),
         decisions=JevDecisionModel(openrouter),
         scenes=FfmpegSceneDetector(settings.ADRIE_FFMPEG),
-        transcriber=WhisperTranscriber(settings.ADRIE_WHISPER_MODEL_DIR),
+        transcriber=shared_transcriber(settings.ADRIE_WHISPER_MODEL_DIR),
         diarizer=SherpaDiarizer(settings.ADRIE_DIARIZATION_MODEL_DIR),
         motion=PillowMotion(),
         embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 import gc
 import hashlib
 import json
@@ -21,12 +22,13 @@ from sqlalchemy import create_engine
 from adrie_control_plane.acquisition.models import DiscoveredPhoto, DiscoveredVideo, SourceReport
 from adrie_control_plane.assembly.ports import AssemblyError
 from adrie_control_plane.attribution.adapters.discovery import CreatorListing
-from adrie_control_plane.attribution.ports import AttributionError, Frame
+from adrie_control_plane.attribution.ports import AttributionError, Frame, Segment, Transcript
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.vision import FootageAnswer
 from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.footage.queries import FootageQueryAnswer
 from adrie_control_plane.footage.service import (
+    DEFAULT_VISUAL,
     FootageBuilder,
     FootageInputs,
     FootagePorts,
@@ -41,12 +43,16 @@ from tests.assembly.support import report as support_report
 NOW = datetime(2026, 10, 15, 12, tzinfo=UTC)
 
 
-X_MAIN = "https://x.com/akun/status/1800000000000000001"
+MAIN_URLS = {
+    "instagram": "https://www.instagram.com/p/MAIN1/",
+    "x": "https://x.com/akun/status/1800000000000000001",
+    "threads": "https://www.threads.com/@akun/post/MAIN1",
+}
 
 
 def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     """A TikTok main without media, or a carousel-shaped main with `slides` videos: an
-    Instagram /p/ post, or an X post (`platform="x"`)."""
+    Instagram /p/ post, or an X or Threads post (`platform`)."""
     if not slides:
         return support_report(
             url="https://www.tiktok.com/@akun/video/7499999999999999999",
@@ -58,7 +64,7 @@ def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     data["workflow_id"] = "wf_a"
     data["source"] = {
         "platform": platform,
-        "canonical_url": X_MAIN if platform == "x" else "https://www.instagram.com/p/MAIN1/",
+        "canonical_url": MAIN_URLS[platform],
     }
     data["post"].update(owner_handle="akun", text="Banjir besar di Kemang pagi ini")
     video = data["media"][0]
@@ -650,7 +656,8 @@ async def test_a_carousel_main_uses_its_own_video_slides(
         _inputs(tmp_path, _report(slides=4))
     )
     # Three slides after the main, all from one "query": the per-query cap of two does not apply.
-    assert result.admitted == 3 and search.calls == [] and downloader.calls == []
+    assert result.admitted == 3 and downloader.calls == []
+    assert search.calls != []  # the rest of the run's places are still searched for
     admitted = store.admitted("wf_a")
     assert {c.source for c in admitted} == {"carousel"}
     assert all(c.url.startswith("https://www.instagram.com/p/MAIN1/#slide") for c in admitted)
@@ -664,20 +671,81 @@ def _slides(tmp_path: Path, count: int) -> None:
         location.write_bytes(bytes([index]) * 20_000)
 
 
-async def test_an_x_main_with_two_videos_uses_its_other_videos(
-    store: FootageStore, tmp_path: Path
+@pytest.mark.parametrize("platform", ["x", "threads"])
+async def test_a_main_with_two_videos_uses_its_other_videos(
+    store: FootageStore, tmp_path: Path, platform: str
 ) -> None:
-    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel.
+    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel, and so
+    # does a Threads post (wf_9c80e5634d597494d36c85b8 dropped two of its three videos).
     _slides(tmp_path, 2)
     search = Search()
     result = await _builder(store, search=search).build(
-        _inputs(tmp_path, _report(slides=2, platform="x"))
+        _inputs(tmp_path, _report(slides=2, platform=platform))
     )
-    assert result.admitted == 1 and search.calls == []
+    assert result.admitted == 1
     admitted = store.admitted("wf_a")
     assert {c.source for c in admitted} == {"carousel"}
-    assert {c.platform for c in admitted} == {"x"}
-    assert all(c.url.startswith(f"{X_MAIN}#slide") for c in admitted)
+    assert {c.platform for c in admitted} == {platform}
+    assert all(c.url.startswith(f"{MAIN_URLS[platform]}#slide") for c in admitted)
+
+
+async def test_the_posts_own_videos_leave_room_for_searched_clips(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # wf_9c80e5634d597494d36c85b8: news clips of the same event exist beside the post's own two.
+    _slides(tmp_path, 3)
+    result = await _builder(store, search=Search(_hits(_video(1)))).build(
+        _inputs(tmp_path, _report(slides=3, platform="threads"))
+    )
+    assert result.status == "ok"
+    assert [c.source for c in store.admitted("wf_a")] == ["carousel", "carousel", "search"]
+
+
+async def test_a_post_with_enough_own_videos_is_not_searched(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    _slides(tmp_path, 9)
+    search = Search()
+    result = await _builder(store, search=search).build(
+        _inputs(tmp_path, _report(slides=9, platform="threads"))
+    )
+    assert result.admitted == 8 and search.calls == []
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        {"queries": Queries(None)},
+        {"queries": Queries(FootageQueryAnswer.model_validate({"subjects": [], "objects": []}))},
+        {"search": Search(fail={"tiktok", "youtube", "x"})},
+    ],
+    ids=["no query model", "nothing to search", "search down"],
+)
+async def test_the_posts_own_videos_survive_a_failed_search(
+    store: FootageStore, tmp_path: Path, ports: dict[str, Any]
+) -> None:
+    _slides(tmp_path, 2)
+    published: list[list[str]] = []
+
+    async def publish(locations: list[str]) -> None:
+        published.append(locations)
+
+    inputs = _inputs(tmp_path, _report(slides=2, platform="threads"))
+    result = await _builder(store, **ports).build(dataclasses.replace(inputs, publish=publish))
+    assert (result.status, result.admitted) == ("ok", 1)
+    assert published[-1] == ["reports/wf_a/media/slide-2.mp4"]
+
+
+async def test_the_posts_own_video_of_a_person_talking_is_kept(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # The author chose it for this story: talking to the camera is no reason to drop it.
+    _slides(tmp_path, 2)
+    talking = FootageAnswer(kind="commentary", shows_object="yes", description="A woman talks.")
+    result = await _builder(store, judge=Judge({DEFAULT_VISUAL: talking})).build(
+        _inputs(tmp_path, _report(slides=2, platform="threads"))
+    )
+    assert result.admitted == 1 and result.rejected == {}
 
 
 async def test_an_x_main_with_one_video_searches(store: FootageStore, tmp_path: Path) -> None:
@@ -1319,6 +1387,13 @@ async def test_a_search_outage_with_creator_material_is_logged(
 # The context path (footage library spec 2026-11-15, 4.1-4.3).
 
 CONTEXT = Path(__file__).resolve().parents[1] / "fixtures" / "footage" / "context"
+POST_CARD = {
+    "location": "reports/wf_a/cards/post.png",
+    "checksum": "sha256:" + "0" * 64,
+    "bytes": 100,
+    "width": 40,
+    "height": 40,
+}
 
 
 def _card(name: str = "mutant_card") -> Any:
@@ -1401,6 +1476,126 @@ async def test_round_two_never_searches_a_person_the_titles_do_not_name(
     run = store.run("wf_a")
     assert run is not None and run.context is not None
     assert "Orang Luar" not in [person["name"] for person in run.context["people"]]
+
+
+class Speech:
+    """The transcriber: what each file says, or the error it fails with."""
+
+    def __init__(self, said: dict[str, str | Exception]) -> None:
+        self.said = said
+        self.asked: dict[str, float] = {}
+
+    async def transcribe(self, video: Path, *, seconds: float) -> Transcript:
+        self.asked[video.name] = seconds
+        said = self.said[video.name]
+        if isinstance(said, Exception):
+            raise said
+        return Transcript("id", (Segment(0.0, 1.0, said),))
+
+
+async def test_the_card_reads_the_speech_of_every_own_video_and_the_post_card(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_9c80e5634d597494d36c85b8: the caption alone made a wrong story; the forged ID was only
+    said in the videos and the artist only on the post's community label."""
+    from adrie_control_plane.attribution.matching import TextBox
+
+    _slides(tmp_path, 2)
+    report = _report(slides=2, platform="threads")
+    card_file = tmp_path / "reports/wf_a/cards/post.png"
+    card_file.parent.mkdir(parents=True)
+    card_file.write_bytes(make_png(40, 40))
+    data = json.loads(report.model_dump_json())
+    data["post_card"] = POST_CARD
+    report = SourceReport.model_validate_json(json.dumps(data))
+
+    class CardText(Text):
+        async def read(self, frame: Frame) -> list[Any]:
+            shown = frame.jpeg == card_file.read_bytes()
+            return [TextBox("akun > GRUP 1d", 0.0, 0.1)] if shown else []
+
+    speech = Speech({"slide-1.mp4": "KTP-nya dipalsuin", "slide-2.mp4": "beli tiketnya di mana"})
+    cards = Cards(_card())
+    await _builder(
+        store, card=cards, transcriber=speech, text=CardText(), context_enabled=True
+    ).build(_inputs(tmp_path, report))
+    material = json.loads(cards.materials[0])
+    assert material["transcript"] == "[video 1] KTP-nya dipalsuin\n[video 2] beli tiketnya di mana"
+    assert material["post_card_text"] == "akun > GRUP 1d"
+
+
+async def test_long_speech_is_shared_between_the_own_videos(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.footage.service import SPEECH_SECONDS
+
+    _slides(tmp_path, 3)
+    lengths = {"slide-1.mp4": 900.0, "slide-2.mp4": 12.0, "slide-3.mp4": 600.0}
+
+    class Lengths(Probe):
+        async def duration(self, video: Path) -> float:
+            return lengths[video.name]
+
+    speech = Speech(dict.fromkeys(lengths, "kata " * 5000))
+    said = await _builder(store, probe=Lengths(), transcriber=speech)._speech(
+        _report(slides=3, platform="threads"), tmp_path
+    )
+    assert speech.asked["slide-2.mp4"] == 12.0  # a short one is heard whole
+    assert speech.asked["slide-1.mp4"] == speech.asked["slide-3.mp4"] == (SPEECH_SECONDS - 12) / 2
+    assert [line[:9] for line in said.split("\n")] == ["[video 1]", "[video 2]", "[video 3]"]
+    assert len(said) <= 6100
+
+
+async def test_unreadable_speech_leaves_the_card_without_it(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    _slides(tmp_path, 2)
+    report = _report(slides=2, platform="threads")
+    speech = Speech(
+        {"slide-1.mp4": AttributionError("transcription_failed"), "slide-2.mp4": "halo"}
+    )
+    assert await _builder(store, transcriber=speech)._speech(report, tmp_path) == "[video 2] halo"
+    broken = Speech({"slide-1.mp4": AttributionError("whisper_model_missing"), "slide-2.mp4": ""})
+    with pytest.raises(AttributionError, match="whisper_model_missing"):  # a tool fails loud
+        await _builder(store, transcriber=broken)._speech(report, tmp_path)
+
+
+async def test_an_older_case_never_rewrites_the_story(store: FootageStore, tmp_path: Path) -> None:
+    """wf_9c80e5634d597494d36c85b8: titles of a three-year-old case replaced the post's subject
+    with a person from that case."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        people=[CardPerson(name="wanita di loket tiket")],
+        event="Tiket konser ditukar orang lain",
+        queries=["maling tiket konser"],
+    )
+    refined = card.model_copy(
+        update={
+            "people": [CardPerson(name="Orang Lama", aliases=["Rekannya"])],
+            "queries": ["penipuan tiket Orang Lama", "tiket ditukar orang lain"],
+        }
+    )
+    old = _video(1, caption="Orang Lama tersangka penipuan tiket konser").model_copy(
+        update={"published_at": "2023-11-17T00:00:00Z"}
+    )
+    new = _video(2, caption="Penukaran tiket konser ricuh").model_copy(
+        update={"published_at": "2026-10-14T00:00:00Z"}
+    )
+    search = Search(_hits(old, new, query="maling tiket konser"))
+    cards = Cards(card, refined)
+    report = _report().model_copy(deep=True)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    titles = [r["title"] for r in json.loads(cards.materials[1])["results"]]
+    assert titles == ["Penukaran tiket konser ricuh"]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert [p["name"] for p in run.context["people"]] == ["wanita di loket tiket"]
+    assert "penipuan tiket Orang Lama" not in _searched(search)
+    assert "tiket ditukar orang lain" in _searched(search)
 
 
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(

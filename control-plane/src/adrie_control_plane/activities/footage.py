@@ -150,7 +150,9 @@ async def _run(
         # attempt stored.
         stored_clips = await asyncio.to_thread(store.list, clips)
         cards = await asyncio.to_thread(store.list, page.rsplit("/", 1)[0] + "/")
-        stored_page = [location for location in cards if location == page]
+        # The page card, and the post cards whose text the context card reads.
+        printed = {str(r.post_card.location) for r in (report, original) if r and r.post_card}
+        stored_page = [location for location in cards if location in {page, *printed}]
         await scratch.pull(
             [*media_locations(report), *media_locations(original), *stored_clips, *stored_page]
         )
@@ -377,6 +379,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
     )
     from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FfprobeDuration
     from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
+    from adrie_control_plane.attribution.adapters.speech import shared_transcriber
     from adrie_control_plane.attribution.adapters.visual import OrbMatcher
     from adrie_control_plane.footage.adapters.creator import CreatorListings
     from adrie_control_plane.footage.adapters.downloader import YtDlpClipDownloader
@@ -427,6 +430,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             matcher=OrbMatcher(step=1),
             # The story's subject by face (spec 2026-11-15, 10.12).
             faces=shared_reader(settings.ADRIE_FACE_MODELS_DIR),
+            transcriber=shared_transcriber(settings.ADRIE_WHISPER_MODEL_DIR),
             **context_ports(settings, key, build_media_store(settings)),  # type: ignore[arg-type]
         ),
         # The curated JSON list is not a filter (operator, 2026-10-31).

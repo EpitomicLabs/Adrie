@@ -164,7 +164,7 @@ class Footage(StrictModel):
     # Footage library (spec 2026-11-15): a caption section, a traced original, a library reuse.
     source: Literal["search", "carousel", "creator", "section", "trace", "library"]
     url: HttpUrl
-    platform: Literal["tiktok", "youtube", "x", "instagram"]
+    platform: Literal["tiktok", "youtube", "x", "instagram", "threads"]
     owner_handle: TikTokHandle
     published_at: PublishedAt | None = None
     engagement: dict[str, Annotated[int, Field(ge=0)]] = Field(default_factory=dict)
