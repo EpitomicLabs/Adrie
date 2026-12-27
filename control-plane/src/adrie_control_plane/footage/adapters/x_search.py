@@ -19,7 +19,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from adrie_control_plane.acquisition.accounts.proxy_errors import is_proxy_failure
 from adrie_control_plane.acquisition.accounts.session_check import CHECKS
@@ -194,19 +194,21 @@ class XSearchDiscovery:
                 )
             if is_login_path(str(response.url), CHECKS["x"].signed_out_paths):
                 return XSearchBatch(found=found, login_wall=True)  # expired cookies
-            if response.status >= 400:
+            # A locked account leaves the search page for another one of X's.
+            moved = not urlsplit(str(response.url)).path.startswith("/search")
+            if moved or response.status >= 400:
                 return XSearchBatch(found=found, refused=True)
             bodies = _bodies(response.body.decode("utf-8", "replace"))
             answers = [body for body in bodies if _is_search(body)]
+            # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
+            # account with an error where the search's answer belongs. Beside results it is noise.
+            if not page_tweets(answers) and any(
+                body.get("errors")
+                and (not body.get("data") or "search_by_raw_query" in body["data"])
+                for body in bodies
+            ):
+                return XSearchBatch(found=found, refused=True)
             if not answers:
-                # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
-                # account with an error where the search's answer belongs.
-                if any(
-                    body.get("errors")
-                    and (not body.get("data") or _get(body, "data", "search_by_raw_query"))
-                    for body in bodies
-                ):
-                    return XSearchBatch(found=found, refused=True)
                 logger.warning(
                     "x search page unreadable bytes=%d answers=%d",
                     len(response.body),

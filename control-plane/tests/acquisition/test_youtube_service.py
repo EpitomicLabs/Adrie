@@ -368,3 +368,12 @@ async def test_a_bot_check_in_indonesian_is_the_same_bot_check() -> None:
     assert classify(BOT_ID, signed_in=True) is AcquisitionReason.LOGIN_WALL
     age = RuntimeError("ERROR: [youtube] x: Login untuk mengonfirmasi usia Anda")
     assert classify(age, signed_in=True) is AcquisitionReason.REQUEST_INCOMPLETE
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_hangs_leaves_the_block_as_the_reason() -> None:
+    """A timeout in its place read as an empty search, which a run keeps for a day."""
+    client, _ = _routed({"": BOT, "fresh": TimeoutError()}, [])
+    with pytest.raises(YtDlpError) as caught:
+        await client.extract(URL, comments=False)
+    assert caught.value.reason is AcquisitionReason.REQUEST_BLOCKED

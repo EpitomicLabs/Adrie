@@ -30,6 +30,8 @@ TIMEOUT_SECONDS = 75.0
 #: With a fallback, the direct attempt leaves at least 35 s of the clip's budget for it.
 DIRECT_FALLBACK_CAP_SECONDS = 40.0
 MIN_FALLBACK_SECONDS = 10.0
+#: One other address: a clip through a good one took 19 to 22 s with the refused direct try.
+ROUTED_SECONDS = 25.0
 #: The YouTube causes a leased account and proxy can get past; others fail the same way.
 BLOCKED_CAUSES = frozenset({"bot_check", "http_403", "http_429"})
 
@@ -127,13 +129,15 @@ class YtDlpClipDownloader:
         deadline: float,
     ) -> Path:
         failed: ClipError | None = None
+        # The leased account keeps its turn: no address starts that could take the last of the time.
+        spare = MIN_FALLBACK_SECONDS + (ROUTED_SECONDS if self._fallback_session else 0.0)
         async for way in route.ways():
             remaining = deadline - time.monotonic()
-            if failed is not None and remaining < MIN_FALLBACK_SECONDS:
+            if failed is not None and remaining < spare:
                 break
             try:
                 with _scratch(target) as scratch:
-                    timeout = min(DIRECT_FALLBACK_CAP_SECONDS, remaining)
+                    timeout = min(ROUTED_SECONDS if way else DIRECT_FALLBACK_CAP_SECONDS, remaining)
                     path = await self._attempt(
                         url, window, scratch, target, timeout, {"proxy": way}
                     )

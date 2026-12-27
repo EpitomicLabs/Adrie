@@ -625,35 +625,55 @@ REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
 SUSPECT_WORDS = re.compile(
     ACCUSED.pattern
     + r"|\b(?:ber)?inisial\b|\b(?:di|ter)?tangkap(?:nya)?\b|\b(?:me|pe)nangkap(?:an)?\b"
-    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus|bekuk|ciduk|borgol|gerebek)\b"
+    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus)\b"
+    + r"|\b(?:di|mem)(?:bekuk|borgol)\b|\b(?:di|men)ciduk\b|\b(?:di|meng)gerebek\b"
+    + r"|\bdpo\b|vonis\b|penjara\b|\bcalo\b|scammer"
+    # Someone is reported, not the case: "laporkan kasus ini" is the victims' own report.
+    + r"|(?<!kasus yang )(?<!kejadian yang )(?<!kerugian yang )(?<!peristiwa yang )\bdilaporkan\b"
+    + r"(?!\s+(?:menjadi\s+korban|mengalami|mencapai)\b)"
+    + r"|\b(?:me)?laporkan\s+(?!(?:ke|kasus|dugaan|penipuan|kejadian|peristiwa"
+    + r"|kerugian|aksi|hal|modus|soal|terkait|balik|ini|itu)\b)\w"
     # "Diduga menjadi korban" is a victim; "diduga melakukan" is a suspect.
-    + r"|\bscam(?:mer)?s?\b|\bdiduga (?:kuat |telah )?(?:melakukan|terlibat|menipu|menggelapkan)\b",
+    + r"|\bdiduga\s+(?:(?:kuat|telah)\s+)?(?:melakukan|terlibat|(?:me)?nipu|tipu|menggelapkan)\b",
     re.IGNORECASE,
 )
 
 
-# "Daftar nama penipu", "list scammer"; not "daftar korban penipuan" or "masuk daftar tersangka".
+# "Daftar nama penipu", "list scammer", "top 3 scammer"; not "daftar korban penipuan", "deretan
+# fakta kasus tersangka" or "masuk daftar tersangka". Only these words may stand between.
+_GAP = r"[\s:/(),|&-]+"
+_LISTED = (
+    r"(?:nama(?:-nama)?|lengkap|akun|rekening|nomor|no|hp|wa|ig|dan|para|beberapa|terbaru|semua"
+    r"|seluruh|orang|foto|wajah|identitas|yang|diduga|\d+)"
+)
+_LIST = r"\b(?:daftar|list|deretan|sederet|kumpulan|rekap|blacklist|nama-nama|top\s+\d+)"
 ACCUSED_LIST = re.compile(
-    r"(?<!masuk )\b(?:daftar|list|deretan|sederet|kumpulan)(?:\s+(?!korban\b)[\w-]+){0,2}\s+(?:"
-    + ACCUSED.pattern
-    + r"|\bscammers?\b)",
+    rf"{_LIST}(?:{_GAP}{_LISTED}){{0,6}}{_GAP}(?:{ACCUSED.pattern}|scammers?\b|dpo\b)"
+    rf"|{_LIST}(?:{_GAP}{_LISTED}){{0,5}}{_GAP}(?:akun|rekening|nama|nomor){_GAP}(?:penipuan|scam)\b",
     re.IGNORECASE,
 )
+_PUT_ON_A_LIST = re.compile(r"\b(?:masuk(?:kan)?|ke|dalam|di)\s+$", re.IGNORECASE)
 
 
 def lists_accused(text: str) -> bool:
     """Whether a caption or a screen presents a list of accused people. Naming the post's suspect
     among others does not make it footage of them, and it accuses the rest (operator,
     2026-12-28)."""
-    return ACCUSED_LIST.search(text) is not None
+    return any(
+        _PUT_ON_A_LIST.search(text[max(0, match.start() - 20) : match.start()]) is None
+        for match in ACCUSED_LIST.finditer(text)
+    )
 
 
 def _alike_case(said: str, card: ContextCard) -> bool:
     """Whether a text is about this kind of case: two distinctive event terms, or one and two of
     the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
     named = _named_words(card)
-    event_only = _terms(card.event) - named
-    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
+    # The capital that opens the event says nothing: "Penipuan tiket" is still a plain word.
+    first = TOKEN.findall(card.event)[:1]
+    opening = {word.lower() for word in first if not word.isupper()}
+    event_only = _terms(card.event) - named - opening
+    matched = {t for t in {*event_terms(card)} - named - opening if _says(said, t)}
     if _event_match(matched, event_only):
         return True
     plain = {
@@ -670,7 +690,9 @@ def background_report(text: str, card: ContextCard, *, exclude_account: str = ""
     report it: the event's words, a report, and no word about any suspect (operator,
     2026-12-27). It is background: it says nothing about the suspect of the post."""
     said = norm(text)
-    if not named_suspect(card) or names_subject(said, card, exclude_account=exclude_account):
+    if card.main_kind == "commentary" or not named_suspect(card):
+        return False
+    if names_subject(said, card, exclude_account=exclude_account):
         return False
     return (
         _alike_case(said, card)

@@ -10,7 +10,6 @@ from collections.abc import Awaitable, Callable
 from adrie_control_plane.acquisition.adapters.youtube import channel_candidates, video_url
 from adrie_control_plane.acquisition.discovery import _empty
 from adrie_control_plane.acquisition.models import (
-    AcquisitionReason,
     DiscoveredVideo,
     DiscoveryDrops,
     DiscoveryReason,
@@ -22,7 +21,7 @@ from adrie_control_plane.acquisition.youtube_discovery import (
     _reason,
     _video,
 )
-from adrie_control_plane.acquisition.youtube_service import YtDlpClient, YtDlpError
+from adrie_control_plane.acquisition.youtube_service import BLOCKS, YtDlpClient, YtDlpError
 
 SEARCH_RESULTS = 8
 DETAILS = 5
@@ -30,10 +29,6 @@ DETAILS = 5
 MAX_REFUSED = 2
 #: No new detail starts after this long: looking for an address that passes can be slow.
 DETAIL_SECONDS = 60.0
-
-
-def _blocked(error: YtDlpError) -> bool:
-    return error.reason in (AcquisitionReason.REQUEST_BLOCKED, AcquisitionReason.LOGIN_WALL)
 
 
 class YouTubeSearchDiscovery:
@@ -59,7 +54,7 @@ class YouTubeSearchDiscovery:
             answered = isinstance(listing.get("entries"), list)
             return empty.model_copy(update={"reason": None}) if answered else empty
         videos: list[DiscoveredVideo] = []
-        invalid = 0
+        invalid = refused = 0
         last_error: YtDlpError | None = None
         started = time.monotonic()
         for index, video_id in enumerate(candidates):
@@ -73,7 +68,8 @@ class YouTubeSearchDiscovery:
                 # One private or age-gated video says nothing about the search itself.
                 last_error = error
                 invalid += 1
-                if invalid == MAX_REFUSED and not videos and _blocked(error):
+                refused += error.reason in BLOCKS
+                if refused >= MAX_REFUSED and not videos:
                     break
                 continue
             video = _video(info, video_id)

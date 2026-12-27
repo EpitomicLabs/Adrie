@@ -704,6 +704,22 @@ def test_general_reports_by_victims_may_stand_behind_a_named_suspects_story(
         ("Seorang wanita diduga melakukan penipuan tiket konser GRUP, korban melapor", False),
         ("Seorang perempuan yang diduga terlibat penipuan tiket GRUP dilaporkan", False),
         ("Mereka diduga menjadi korban penipuan tiket konser GRUP dan melapor", True),
+        # Another accused person, in the words of the second review (2026-12-28).
+        ("Polisi membekuk Rina Putri usai laporan penipuan tiket konser GRUP", False),
+        ("Polisi menciduk Rina Putri terkait laporan penipuan tiket konser GRUP", False),
+        ("Polisi menggerebek rumah Rina usai laporan penipuan tiket konser GRUP", False),
+        ("Rina Putri dilaporkan ke polisi kasus penipuan tiket konser GRUP", False),
+        ("Korban penipuan tiket konser GRUP laporkan Rina Putri ke Polda", False),
+        ("DPO Rina Putri dalam laporan penipuan tiket konser GRUP", False),
+        ("Rina divonis 3 tahun penjara atas laporan penipuan tiket konser GRUP", False),
+        ("Calo tiket konser GRUP menipu, korban penipuan lapor polisi", False),
+        ("Rina diduga\nmelakukan penipuan tiket konser GRUP, korban melapor", False),
+        ("Rina diduga tipu pembeli, korban lapor penipuan tiket konser GRUP", False),
+        ("Korban penipuan tiket konser GRUP melapor #scammertiket", False),
+        ("Korban penipuan tiket konser GRUP melaporkan kasus ini ke polisi", True),
+        ("Ratusan orang dilaporkan menjadi korban penipuan tiket konser GRUP", True),
+        ("Polisi dalami kasus yang dilaporkan: penipuan tiket konser GRUP", True),
+        ("Korban scam penipuan tiket konser GRUP melapor ke Polda", True),  # the act
     ],
 )
 def test_a_plainly_written_event_still_has_background_clips(text: str, general: bool) -> None:
@@ -725,6 +741,20 @@ def test_a_plainly_written_event_still_has_background_clips(text: str, general: 
         ("LIST SCAMMER TIKET", True),
         ("Kumpulan nama-nama terduga pelaku jastip", True),
         ("Deretan 5 tersangka penipuan tiket", True),
+        ("Daftar lengkap nama-nama akun penipu tiket", True),
+        ("Daftar nama/akun penipu tiket", True),
+        ("List: penipu tiket", True),
+        ("Nama-nama penipu tiket GRUP", True),
+        ("Blacklist penipu tiket", True),
+        ("Daftar akun penipuan tiket GRUP", True),
+        ("Daftar nama DPO penipuan tiket", True),
+        ('TOP 3 SCAMMER "TIKET GRUP" OF THE YEAR', True),
+        ("Budi Contoh masuk dalam daftar buron polisi", False),
+        ("Polisi masukkan Budi Contoh ke daftar buron", False),
+        ("Budi Contoh masuk\ndaftar tersangka polisi", False),
+        ("Deretan fakta kasus tersangka Budi Contoh", False),
+        ("Daftar aset milik tersangka Budi Contoh", False),
+        ("Korban daftar ulang laporan penipu tiket", False),
         ("Daftar korban penipuan Budi Contoh", False),  # victims, not the accused
         ("Budi Contoh, terduga penipu tiket GRUP, mengaku", False),
         ("Tersangka masuk daftar pencarian orang", False),
@@ -735,6 +765,23 @@ def test_a_list_of_accused_people_is_told_from_a_story(text: str, listed: bool) 
     assert lists_accused(text) is listed
 
 
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Puluhan korban penipuan tiket konser GRUP melapor ke polisi", True),
+        ("Puluhan korban penipuan tiket konser BANDLAIN melapor ke polisi", False),
+        ("Korban penipuan investasi di Jakarta melapor ke polisi", False),
+    ],
+)
+def test_the_capital_that_opens_the_event_makes_no_word_its_own(text: str, general: bool) -> None:
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga")],
+        event="Penipuan tiket konser GRUP oleh Budi",
+        place="Jakarta",
+    )
+    assert background_report(text, card) is general
+
+
 def test_only_a_named_suspects_story_has_background_clips() -> None:
     text = "Puluhan korban penipuan tiket GRUP melapor ke polisi"
     event = ContextCard(event="Penipuan tiket GRUP")
@@ -742,6 +789,8 @@ def test_only_a_named_suspects_story_has_background_clips() -> None:
     named = event.model_copy(update={"people": [CardPerson(name="Budi Contoh", role="terduga")]})
     assert not background_report(text, event) and not background_report(text, victim)
     assert not background_report(f"{text}, Budi Contoh dicari", named)  # it is about them
+    # A commentary has its own rule, so none of its clips is marked as background either.
+    assert not background_report(text, named.model_copy(update={"main_kind": "commentary"}))
 
 
 def _people(*names: str) -> ContextCard:

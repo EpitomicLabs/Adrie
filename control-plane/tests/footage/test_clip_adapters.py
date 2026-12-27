@@ -588,6 +588,32 @@ async def test_a_youtube_download_no_address_serves_goes_to_the_lease(
     assert len(ways) == 5 and ways[-1] == "http://leased" and session.ended == ["ok"]
 
 
+async def test_slow_addresses_leave_time_for_the_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proof runs in hundredths of a second: 0.75 for the clip, 0.1 for the lease at least."""
+    ways: list[str] = []
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        ways.append(options["proxy"])
+        if options["proxy"] == "":
+            raise RuntimeError("Sign in to confirm you\u2019re not a bot")
+        if options["proxy"] != "http://leased":
+            time.sleep(0.5)
+            raise RuntimeError("too late")
+        _writes(url, options)
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
+    monkeypatch.setattr(downloader_module, "STOP_GRACE_SECONDS", 0.0)
+    for name, seconds in (("DIRECT_FALLBACK_CAP", 0.4), ("ROUTED", 0.25), ("MIN_FALLBACK", 0.1)):
+        monkeypatch.setattr(downloader_module, f"{name}_SECONDS", seconds)
+    session = Session()
+    await YtDlpClipDownloader(
+        "ffmpeg", timeout=0.75, fallback_session=session, route=SignedOutRoute(_rotating)
+    ).download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert ways[-1] == "http://leased" and session.ended == ["ok"]
+
+
 async def test_a_youtube_failure_that_is_no_block_tries_no_other_address(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -2115,7 +2115,7 @@ class FootageBuilder:
                 workflow, root, candidate, location, owned, "media_failed", state
             )
         background = self._background(candidate, state)
-        screen = " ".join(text for frame in ocr_frames or [] for text in frame)
+        screen = " . ".join(" ".join(frame) for frame in ocr_frames or [])
         accuses = candidate.source != "carousel" and lists_accused(screen)
         if accuses or (background and SUSPECT_WORDS.search(screen)):
             return await self._reject(workflow, root, candidate, location, owned, "story", state)
@@ -2418,6 +2418,7 @@ class FootageBuilder:
         return (
             state.card is not None
             and candidate.source != "carousel"
+            and not is_own_account(candidate.owner_handle, state.card)
             and background_report(candidate.caption, state.card, exclude_account=state.reposter)
         )
 

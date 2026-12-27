@@ -52,8 +52,10 @@ class SignedOutRoute:
 
     async def ways(self) -> AsyncIterator[str]:
         """Proxy URLs to try in order; "" is the direct way."""
-        if self._good:
-            yield self._good
+        if good := self._good:
+            yield good
+            if self._good == good:  # asked for another, so it failed: its 30 minutes are over
+                self._good = ""
         yield ""
         try:
             proxy = await self._lookup()

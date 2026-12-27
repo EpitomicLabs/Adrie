@@ -84,7 +84,7 @@ def test_an_empty_timeline_is_an_answer_not_a_failure() -> None:
 
 
 class _Response:
-    def __init__(self, page: str, url: str = "", status: int = 200) -> None:
+    def __init__(self, page: str, url: str = "https://x.com/search?q=a", status: int = 200) -> None:
         self.body = page.encode()
         self.url = url
         self.status = status
@@ -554,3 +554,111 @@ async def test_an_anonymous_platform_never_spends_its_account(platform: str) -> 
         threads_search=lambda access: stub,
     ).search(platform, ["a"], 8)
     assert leases.leased == [] and stub.calls == [] and batch.failed
+
+
+def _keyword_result(reason: DiscoveryReason | None, *videos: DiscoveredVideo) -> DiscoveryResult:
+    return DiscoveryResult(
+        kind="keyword",
+        videos=list(videos),
+        pages=0,
+        exhausted=False,
+        drops=DiscoveryDrops(),
+        reason=reason,
+    )
+
+
+def _found() -> DiscoveredVideo:
+    return DiscoveredVideo(
+        post_id="7400000000000000001",
+        owner_handle="warga",
+        canonical_url="https://www.tiktok.com/@warga/video/7400000000000000001",
+    )
+
+
+class _AccountLeases(_Leases):
+    async def lease(self, platform: str) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(access="signed in") if await super().lease(platform) else None
+
+
+async def _tiktok_searches(
+    signed_in: DiscoveryResult | Exception, leases: _Leases, queries: list[str]
+) -> tuple[Any, list[bool]]:
+    """Signed out, TikTok captures nothing; with an account it answers `signed_in`."""
+    runs: list[bool] = []
+
+    class Discovery:
+        def __init__(self, access: object) -> None:
+            self.access = access
+
+        async def discover(self, request: KeywordDiscovery) -> DiscoveryResult:
+            runs.append(self.access is not None)
+            if self.access is None:
+                return _keyword_result(DiscoveryReason.NO_DATA)
+            if isinstance(signed_in, Exception):
+                raise signed_in
+            return signed_in
+
+    discoverer = ProfileDiscoverer(
+        {"tiktok": lambda access, scratch: Discovery(access)},
+        leases=leases,  # type: ignore[arg-type]
+    )
+    return await PlatformSearch(discoverer, leases).search("tiktok", queries, 8), runs  # type: ignore[arg-type]
+
+
+async def test_a_tiktok_search_that_captured_nothing_asks_again_with_an_account() -> None:
+    leases = _AccountLeases()
+    batch, runs = await _tiktok_searches(_keyword_result(None, _found()), leases, ["a"])
+    assert runs == [False, True] and leases.outcomes == ["success"]
+    assert [video.owner_handle for video in batch.found["a"]] == ["warga"] and not batch.failed
+
+
+@pytest.mark.parametrize(
+    "signed_in",
+    [
+        _keyword_result(DiscoveryReason.NO_DATA),
+        _keyword_result(DiscoveryReason.CAPTCHA),
+        RuntimeError("the browser died"),
+    ],
+)
+async def test_a_search_no_one_answered_is_not_kept_and_the_next_query_runs(
+    signed_in: DiscoveryResult | Exception,
+) -> None:
+    batch, runs = await _tiktok_searches(signed_in, _AccountLeases(), ["a", "b"])
+    # No entry, since a run caches each for a day; not failed, since that ends a run early.
+    assert batch.found == {} and not batch.failed
+    assert runs == [False, True, False, True]
+
+
+async def test_a_silent_search_without_a_free_account_lets_the_next_query_run() -> None:
+    batch, runs = await _tiktok_searches(
+        _keyword_result(None, _found()), _AccountLeases(free=False), ["a", "b"]
+    )
+    assert batch.found == {} and not batch.failed and runs == [False, False]
+
+
+@pytest.mark.parametrize(
+    "timeline",
+    [
+        None,
+        {},
+        {"search_timeline": {"timeline": {"instructions": []}}},  # an error beside no results
+    ],
+)
+async def test_a_refusal_in_the_place_of_the_answer_is_no_empty_search(timeline: Any) -> None:
+    body = {"data": {"search_by_raw_query": timeline}, "errors": [{"code": 88}]}
+    batch = await _x([_Response(_page(body))], []).search_many(["a"], 8)
+    assert batch.refused and batch.found == {}
+
+
+async def test_an_error_beside_real_results_keeps_them() -> None:
+    body = {**_timeline(_tweet("1000000001")), "errors": [{"code": 1}]}
+    batch = await _x([_Response(_page(body))], []).search_many(["a"], 8)
+    assert not batch.refused and len(batch.found["a"]) == 1
+
+
+async def test_a_lock_page_of_x_is_a_refusal() -> None:
+    locked = _Response("", "https://x.com/account/access")
+    batch = await _x([FOUND, locked], []).search_many(["a", "b"], 8)
+    assert batch.refused and list(batch.found) == ["a"]

@@ -47,9 +47,10 @@ async def test_the_address_that_worked_is_offered_first() -> None:
 
     route = SignedOutRoute(lookup)
     route.worked("http://good")
-    assert [way async for way in route.ways()][:2] == ["http://good", ""]
-    route.worked("")  # a direct answer says nothing against the address
     assert await anext(route.ways()) == "http://good"
+    route.worked("")  # a direct answer says nothing against the address
+    assert [way async for way in route.ways()][:2] == ["http://good", ""]
+    assert await anext(route.ways()) == ""  # it failed just now: not tried first again
 
 
 async def test_without_a_proxy_only_the_direct_way_is_left() -> None:
