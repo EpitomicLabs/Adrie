@@ -149,10 +149,12 @@ async def analyze_main_ocr(
     decoder: FrameDecoder | None = None,
     bands: BandReader | None = None,
     collected_frames: list[list[str]] | None = None,
+    collected_rows: list[OcrFrame] | None = None,
 ) -> MainOcr:
     """`follow`: False for a caller that only needs the verdict, not the windows to blur.
     `collected_frames` receives each sampled frame's text lines, in box order, from the reads
-    already made (footage credit tracing, spec 2026-11-27 ocr video credit, 3.1)."""
+    already made (footage credit tracing, spec 2026-11-27 ocr video credit, 3.1);
+    `collected_rows` receives the same reads with their boxes."""
     if not duration or duration <= 0:
         try:
             duration = await probe.duration(video)
@@ -175,6 +177,8 @@ async def analyze_main_ocr(
         logger.warning("main OCR incomplete: %d of %d frames", valid, len(requested))
         raise AssemblyError("incomplete_frame_coverage")
 
+    if collected_rows is not None:
+        collected_rows.extend(read)
     if collected_frames is not None:
         for row in read:
             lines = [line for box in row.boxes if (line := box.text.strip())]

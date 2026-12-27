@@ -38,6 +38,7 @@ from adrie_control_plane.assembly.ports import (
     RegionTracker,
     TextReader,
 )
+from adrie_control_plane.assembly.subtitles import OcrFrame
 from adrie_control_plane.attribution.adapters.frames import DurationError, FrameError, ToolMissing
 from adrie_control_plane.attribution.candidates import (
     MAX_SOURCE_AGE,
@@ -90,7 +91,17 @@ from adrie_control_plane.footage.creator import (
     enriched_text,
     verdict,
 )
-from adrie_control_plane.footage.frames import clip_window, dhash, is_duplicate, vision_seconds
+from adrie_control_plane.footage.frames import (
+    STILL_FPS,
+    STILL_SHARE,
+    UNKNOWN_WINDOW,
+    clip_window,
+    dhash,
+    is_duplicate,
+    still_share,
+    text_heavy,
+    vision_seconds,
+)
 from adrie_control_plane.footage.gates import (
     MAX_SECONDS,
     MainIdentity,
@@ -932,6 +943,10 @@ class FootageBuilder:
         )
         card = await self._ports.card.card(CARD_PROMPT, material)
         if card is not None:
+            if not any(media.kind == "video" for media in main.media):
+                # A commentary is a person who talks in a video. A written opinion read as one let
+                # suspects of other cases into its story (wf_800b34e3).
+                card = card.model_copy(update={"main_kind": "incident"})
             card = _repost_card(card, inputs.attribution, reposter)
         if card is None or not card_names(card):
             logger.warning("footage context card unavailable; object queries")
@@ -2027,6 +2042,7 @@ class FootageBuilder:
             ocr_frames: list[list[str]] | None = (
                 [] if state.card is not None and candidate.source != "carousel" else None
             )
+            ocr_rows: list[OcrFrame] = []
             ocr = await analyze_main_ocr(
                 path,
                 None,
@@ -2040,9 +2056,13 @@ class FootageBuilder:
                 judge=self._ports.captions,
                 follow=False,  # a captioned candidate is rejected; it needs no windows
                 collected_frames=ocr_frames,
+                collected_rows=ocr_rows,
             )
-            # An overlay band is rejected too: the renderer blurs bands on the main only.
-            if ocr.outcome in ("subtitle", "overlay"):
+            # An overlay band is rejected too: the renderer blurs bands on the main only. So are
+            # paragraphs that the caption check cleared, for they transcribe nobody (wf_46377350).
+            if ocr.outcome in ("subtitle", "overlay") or (
+                candidate.source != "carousel" and text_heavy(ocr_rows, ocr.trim_start)
+            ):
                 # Its credit is traced between batches: no network inside the check's budget.
                 ref = frame_credited_source(ocr_frames) if ocr_frames else None
                 if ref is not None and normalize(ref.account) != normalize(candidate.owner_handle):
@@ -2056,6 +2076,10 @@ class FootageBuilder:
                 await self._ports.frames.frame_at(path, second, width=VISION_WIDTH)
                 for second in vision_seconds(ocr.trim_start, duration)
             ]
+            if await self._stands_still(candidate, path, state):
+                return await self._reject(
+                    workflow, root, candidate, location, owned, "commentary", state
+                )
         except AssemblyError as error:
             if error.code in MEDIA_FAILURES:
                 self._media_failed(candidate, error.code, state)
@@ -2387,6 +2411,23 @@ class FootageBuilder:
         return candidate.source in ORIGINAL_SOURCES or (
             state.card is not None and is_own_account(candidate.owner_handle, state.card)
         )
+
+    async def _stands_still(self, candidate: CandidateView, path: Path, state: _Build) -> bool:
+        """Whether a clip is a row of still pictures, drawn or photographed: no footage, though
+        vision called one so (wf_46377350). What the post or its original's author picked stays."""
+        if self._ports.recording_frames is None or candidate.source in (
+            "carousel",
+            "section",
+            "trace",
+        ):
+            return False
+        if state.repost_main and self._original(candidate, state):
+            return False
+        frames = await self._ports.recording_frames.frames(
+            path, fps=STILL_FPS, seconds=UNKNOWN_WINDOW[1]
+        )
+        share = await asyncio.to_thread(still_share, [frame.jpeg for frame in frames])
+        return share >= STILL_SHARE
 
     async def _evidence(
         self, candidate: CandidateView, path: Path, state: _Build

@@ -75,6 +75,7 @@ def test_card_material_takes_the_top_comments_by_likes() -> None:
     assert material["figures"] == [{"name": "Mutant"}]
     assert len(material["transcript"]) == 6000
     assert material["post_card_text"] == "akun > GRUP"
+    assert material["videos"] == 0
 
 
 def _candidates() -> list[dict[str, object]]:
@@ -591,6 +592,28 @@ def test_a_commentary_still_takes_the_figures_its_titles_name() -> None:
     )
     kept = grounded_card(refined, first, ["Pejabat bantah kritik"])
     assert kept.people == refined.people
+
+
+def test_a_commentary_takes_an_accused_person_only_from_a_linked_title() -> None:
+    """wf_800b34e3: two suspects of other cases joined the story of the one the post is about."""
+    from adrie_control_plane.footage.context import grounded_card
+
+    first = ContextCard(main_kind="commentary", people=[CardPerson(name="Budi Contoh")])
+    refined = first.model_copy(
+        update={
+            "people": [
+                *first.people,
+                CardPerson(name="PW", role="terduga pelaku penipuan tiket"),
+                CardPerson(name="Lestari", role="Tersangka?"),
+                CardPerson(name="Kombes Contoh", role="Kabid Humas Polda"),
+            ],
+            "queries": ["PW penipu tiket", "Lestari tiket"],
+        }
+    )
+    titles = ["PW diamankan warga", "Lestari rekan Budi Contoh", "Kombes Contoh angkat bicara"]
+    kept = grounded_card(refined, first, titles)
+    assert [p.name for p in kept.people] == ["Budi Contoh", "Lestari", "Kombes Contoh"]
+    assert kept.queries == ["Lestari tiket"]
 
 
 def _people(*names: str) -> ContextCard:

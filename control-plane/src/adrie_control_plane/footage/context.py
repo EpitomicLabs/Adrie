@@ -43,6 +43,8 @@ footage of this story's people and context on YouTube, TikTok and X. Return only
 Rules: main_kind is "incident" when the video shows an event, an interaction or a person doing
 something in person, and "commentary" when it is a person talking to camera (a monologue,
 reaction, opinion or explainer) about an outside event, controversy or other public figures.
+"videos" counts the post's own videos: with none, main_kind is always "incident", and people[0] is
+the person the story is about, not whoever wrote the post.
 people are the real persons the story is about. people[0] is the person the post shows
 doing the thing, even when only a nickname or a description is known ("pria bawa pedang"). A
 person named only in comments is not one of the people, unless the comments say that person is
@@ -196,6 +198,11 @@ class ContextCard(StrictModel):
         return _text(value)
 
 
+ACCUSED = re.compile(
+    r"\b(?:pelaku|terduga|tersangka|terdakwa|terpidana|terlapor|penipu|buron)", re.IGNORECASE
+)
+
+
 def _own_names(card: ContextCard) -> list[str]:
     """The card's names without its one-word descriptions: "korban" or "penumpang", written in
     lower case, stands in the titles of any such case."""
@@ -210,16 +217,19 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     story (wf_0c3bcd46). people[0] is the subject and always stays.
 
     An incident listens only to titles that also name someone of the first card: titles of cases
-    beside it once gave the post one suspect made of three women (wf_46377350)."""
+    beside it once gave the post one suspect made of three women (wf_46377350). On a commentary
+    so does whoever is accused of something (wf_800b34e3); its other figures need any title."""
     incident = card.main_kind != "commentary"
-    if incident:
-        known = [*_own_names(first), *_subject_account_forms(first)]
-        titles = [t for t in titles if any(mentions(norm(t), name) for name in known)]
-    said = norm("\n".join([json.dumps(first.model_dump(), ensure_ascii=False), *titles]))
+    known = [*_own_names(first), *_subject_account_forms(first)]
+    linked = [t for t in titles if any(mentions(norm(t), name) for name in known)]
+    own = json.dumps(first.model_dump(), ensure_ascii=False)
+    said, said_linked = norm("\n".join([own, *titles])), norm("\n".join([own, *linked]))
     people: list[CardPerson] = []
     for index, person in enumerate(card.people):
-        kept = [form for form in (person.name, *person.aliases) if mentions(said, norm(form))]
-        if kept and incident:
+        strict = incident or ACCUSED.search(person.role) is not None
+        source = said_linked if strict else said
+        kept = [form for form in (person.name, *person.aliases) if mentions(source, norm(form))]
+        if kept and strict:
             person = person.model_copy(update={"name": kept[0], "aliases": kept[1:]})
         if kept or index == 0:
             people.append(person)
@@ -284,6 +294,7 @@ def card_material(
             "caption": main.post.text,
             "figures": list(figures),
             "comments": [{"text": c.text, "likes": c.likes} for c in comments],
+            "videos": sum(media.kind == "video" for media in main.media),
             "post_card_text": post_card_text[:MAX_CARD_TEXT],
             "transcript": transcript[:MAX_TRANSCRIPT],
         },
