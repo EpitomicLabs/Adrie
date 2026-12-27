@@ -13271,3 +13271,13 @@ See docs/research/case-001-d-photo-facts-results.md. Second paid test, Qwen 3.7 
 ### Next steps
 
 Stopped as agreed: creator photos stay as they are and the approved product design stays on hold. Operator decision on what follows, suggested the closing quotation mark in the phrase splitter after measuring how often it occurs. Separate decisions: fetching every photo of a post and opening a photo by parts. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Closing quotation marks measured, no fix needed now
+
+Measured before fixing, on the operator's stored narrations of 2026-10-31 to 2026-12-26: 32 narrations, 132 voiced beats, 3,740 words. Only 2 words end in punctuation that a closing quotation mark hides, and recognizing them changes none of the 713 phrases. One falls before the shortest phrase length, the other ends its beat. The same check does split D's own case, so the measurement can see the problem. No fix now: Adrie's narrations rarely quote. Take it up when a narration with quoted speech, such as D, goes through Adrie. The fix is one line in `domain/planner.py` with one test.
+
+Source: only the `narrations` table of the local backup of 2026-12-27, read in an offline container. The extracted copy was deleted. No product code, provider call, restore or push.
+
+### Next steps
+
+Suggested: measure in the same way how many posts behind real drafts have more than one photo before deciding on fetching every photo. Opening a photo by parts stays a separate decision. Creator photo waits stay on hold. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of this note, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
