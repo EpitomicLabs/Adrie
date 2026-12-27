@@ -13247,3 +13247,19 @@ See docs/research/case-001-d-photo-meaning-results.md. Twelve new stories by a f
 ### Next steps
 
 Operator decisions: a product design for choosing, holding and holding back photos that starts with a small real-picture test, and whether the quotation mark problem in the phrase splitter becomes a small fix. Keep D and Stage 2 open. Joining inside the product, fetching every image of a post, opening a photo by parts, first-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit, push, PR, merge, deployment, render, sources, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Product design for creator photos in the planner
+
+See docs/superpowers/specs/2026-12-27-creator-photos-in-planner-design.md. Product design for choosing, holding and holding back creator photos, approved by the operator on 2026-12-27. It starts with a paid test on about 30 real pictures with the planner's own models, which can stop the work. Antigravity and Codex reviewed it against the code through Orca, and Codex rechecked the rewrite. Local commit c9e22498 recorded the two tests and the AGENTS.md change. No product code, provider call or push.
+
+### Next steps
+
+Operator approval of docs/superpowers/plans/2026-12-27-photo-waits-real-pictures.md, the plan for the real picture test, expected to cost about USD 0.08 with a stop at 0.50. Inside it the operator checks the key and approves the paid run separately. The plan for the product change follows only if a model passes. Separate decisions: the closing quotation mark fix, fetching every photo of a post and opening a photo by parts. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Real picture test for photo waits
+
+See docs/research/case-001-d-photo-real-results.md. Paid test on 35 real pictures with the two planner models, each alone and twice. Neither met the locked bar. Gemini 3.1 Flash Lite showed 3 clear pictures too early, held back 8 of 18 harmless ones and never answered one story in the requested format. Qwen 3.7 Flash showed 1 and 0 too early but held back 11 and 9 of 19 harmless ones, mostly because it took "not mentioned yet" for "gives something away". Recorded cost USD 0.038. Script tests 23/23 and scoring identical in two clean copies. The Python suite was not run because no product code changed. No commit or push.
+
+### Next steps
+
+Operator decision: stop, or one new small test with new pictures and a different question, namely which new fact a picture gives away and which phrase says it. The approved product design is on hold until then. Separate decisions: the closing quotation mark fix, fetching every photo of a post and opening a photo by parts. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
