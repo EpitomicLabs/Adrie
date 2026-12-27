@@ -1,6 +1,7 @@
 """Download a footage clip, or only its window, with yt-dlp. The download is direct (spec
-2026-10-14, decision 7); only after a TikTok or a blocked YouTube download fails does one retry
-go through a leased account and proxy (spec 2026-11-27, 3.2). The file lands through `.part` and
+2026-10-14, decision 7); a blocked YouTube download then tries other addresses signed out, and
+only after a TikTok or a blocked YouTube download fails does one retry go through a leased
+account and proxy (spec 2026-11-27, 3.2). The file lands through `.part` and
 `os.replace`."""
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.tikwm import TikWmError
 from adrie_control_plane.acquisition.platforms import platform_of
 from adrie_control_plane.acquisition.youtube_service import STOP_GRACE_SECONDS, _Silent
@@ -72,11 +74,13 @@ class YtDlpClipDownloader:
         timeout: float = TIMEOUT_SECONDS,
         resolve_tiktok: Callable[[str], Awaitable[str]] | None = None,
         fallback_session: FallbackSession | None = None,
+        route: SignedOutRoute | None = None,
     ) -> None:
         self._ffmpeg = shutil.which(ffmpeg) or ffmpeg
         self._timeout = timeout
         self._resolve_tiktok = resolve_tiktok
         self._fallback_session = fallback_session
+        self._route = route  # YouTube's other addresses, signed out
 
     async def download(self, url: str, window: tuple[float, float] | None, target: Path) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +93,8 @@ class YtDlpClipDownloader:
             direct = url
             if platform == "tiktok" and self._resolve_tiktok is not None:
                 direct = await self._tiktok_media(url)
+            if platform == "youtube" and self._route is not None:
+                return await self._routed(self._route, url, window, target, deadline)
             with _scratch(target) as scratch:
                 timeout = min(cap, deadline - time.monotonic())
                 return await self._attempt(direct, window, scratch, target, timeout)
@@ -108,6 +114,37 @@ class YtDlpClipDownloader:
                 if extra is None:
                     raise failed
                 return await self._attempt(url, window, scratch, target, remaining, extra)
+
+    async def _routed(
+        self,
+        route: SignedOutRoute,
+        url: str,
+        window: tuple[float, float] | None,
+        target: Path,
+        deadline: float,
+    ) -> Path:
+        failed: ClipError | None = None
+        async for way in route.ways():
+            remaining = deadline - time.monotonic()
+            if failed is not None and remaining < MIN_FALLBACK_SECONDS:
+                break
+            try:
+                with _scratch(target) as scratch:
+                    timeout = min(DIRECT_FALLBACK_CAP_SECONDS, remaining)
+                    path = await self._attempt(
+                        url, window, scratch, target, timeout, {"proxy": way}
+                    )
+            except ClipError as error:
+                if not way and str(error) not in BLOCKED_CAUSES:
+                    raise
+                # A proxy address also drops out; the block it was tried for says more.
+                if failed is None or str(error) in BLOCKED_CAUSES:
+                    failed = error
+                continue
+            route.worked(way)
+            return path
+        assert failed is not None  # the direct way is always offered
+        raise failed
 
     async def _tiktok_media(self, url: str) -> str:
         """yt-dlp gets 403 on TikTok pages from this host; the direct URL is never logged."""

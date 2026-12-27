@@ -625,6 +625,19 @@ class SourceAccountStore:
         with self._sessions() as session:
             return self._vault.open(self._proxy_row(session, proxy_id).proxy_ciphertext)
 
+    def platform_proxy(self, platform: Platform) -> str | None:
+        """The proxy URL of one of the platform's accounts, for signed-out requests: no lease and
+        no cookies. None without one, or when its last test failed. Never logged."""
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(SourceProxyRow)
+                .join(SourceAccountRow, SourceAccountRow.proxy_id == SourceProxyRow.id)
+                .where(SourceAccountRow.platform == platform)
+                .order_by(SourceAccountRow.label)
+            )
+            row = next((row for row in rows if not _failing(row)), None)
+            return self._vault.open(row.proxy_ciphertext) if row is not None else None
+
     def record_proxy_check(
         self, proxy_id: str, result: str, source: Literal["test", "acquisition"]
     ) -> ProxyView:

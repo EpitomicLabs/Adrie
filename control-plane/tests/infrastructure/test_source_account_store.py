@@ -815,3 +815,14 @@ def test_proxy_check_accepts_an_uppercase_id(store: SourceAccountStore) -> None:
     (proxy,) = _proxies(store, "http://u:a@1.1.1.1:1")
     view = store.record_proxy_check(proxy.upper(), "ok", "test")
     assert (view.id, view.last_check_result) == (proxy, "ok")
+
+
+def test_a_platforms_proxy_is_known_without_a_lease(store: SourceAccountStore) -> None:
+    (proxy,) = _proxies(store, f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080")
+    account = store.add_account("x", "a", _cookies("x"), proxy)
+    assert store.platform_proxy("tiktok") is None
+    assert store.platform_proxy("x") == f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080"
+    lease = store.lease("x")  # nothing was leased above
+    assert lease is not None and lease.account_id == account.id
+    store.report(account.id, "proxy_failed", lease.leased_until, proxy_result="auth_failed")
+    assert store.platform_proxy("x") is None
