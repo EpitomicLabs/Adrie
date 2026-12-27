@@ -400,8 +400,7 @@ async def run_worker(settings: Settings | None = None) -> None:
                         task_queue=named(STYLE_HARNESS_TASK_QUEUE),
                     )
                 )
-            # Only now: the watchdog reads other threads' stacks without the GIL, and a dump
-            # during start-up's heavy imports likely crashed the worker (2026-12-23).
+            # Only now: start-up's heavy imports block the loop, and nothing waits on it yet.
             watch = asyncio.create_task(watch_event_loop())
             try:
                 await asyncio.Future()

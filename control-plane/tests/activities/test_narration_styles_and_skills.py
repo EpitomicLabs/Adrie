@@ -32,6 +32,7 @@ from adrie_control_plane.domain.narration import (
     NarrationState,
     ScriptBeat,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE, PROMPT_TEXT_MAX_LENGTH
 from adrie_control_plane.domain.skills import WorkspaceSkill
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES, DeliveryRules
 from adrie_control_plane.infrastructure.style_template_repository import (
@@ -195,6 +196,16 @@ def test_active_script_skills_sit_before_the_fact_rules_and_the_contract() -> No
     assert built.skills.asked == [("ws_one", "narration_script")]
 
 
+def test_every_script_is_told_to_keep_an_accused_person_accused() -> None:
+    """wf_70ee8eb1: the post calls someone a scammer and nothing kept the script from it."""
+    built_in, custom = styled_ports(), styled_ports(TPL)
+    custom[0].style_templates = styles()
+    for project in (built_in, custom):
+        system = script_system(*project)
+        assert ACCUSED_RULE in system and "initials" in ACCUSED_RULE
+        assert system.index(ACCUSED_RULE) < system.index(ANSWER_CONTRACT)
+
+
 def test_no_skill_leaves_the_script_prompt_byte_identical() -> None:
     plain, plain_seen = styled_ports()
     empty, empty_seen = styled_ports()
@@ -324,6 +335,12 @@ async def test_story_assist_keeps_its_system_prompt_within_twelve_thousand() -> 
     system = gateway.inputs[0].system
     assert len(system) <= 12_000
     assert system.startswith("p" * 11_500) and system.endswith(ASSIST_CONTRACT)
+
+
+async def test_story_assist_takes_the_longest_prompt_a_project_can_save() -> None:
+    service, gateway = assist("p" * PROMPT_TEXT_MAX_LENGTH, Skills())
+    await _propose(service, "ws_one")
+    assert gateway.inputs[0].system.endswith(ASSIST_CONTRACT)
 
 
 async def test_story_assist_without_a_workspace_reads_no_skills() -> None:

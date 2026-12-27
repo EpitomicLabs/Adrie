@@ -26,6 +26,7 @@ from adrie_control_plane.domain.narration import (
     SfxEntry,
     TranscriptSegment,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE
 from adrie_control_plane.domain.skills import with_skills
 from adrie_control_plane.domain.style_templates import DEFAULT_DELIVERY, DeliveryRules
 from adrie_control_plane.voice.audio_tags import (
@@ -209,7 +210,9 @@ def build_script_request(
             "read aloud."
         )
         contract = f"{contract} {CARD_CONTRACT}"
-    system = f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{contract}"
+    system = (
+        f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\n{contract}"
+    )
     # Every style and every saved prompt gets stressed delivery; a model that would read a tag
     # aloud is never asked for one.
     if supports_audio_tags(preset.voice_model):
@@ -330,6 +333,16 @@ def _fold(text: str) -> str:
     return re.sub(r"[^\w]", "", text.lower().lstrip("@"))
 
 
+def _initials(text: str) -> set[str]:
+    """The initials of every name of up to three words: "bc", "b" and "c" for "Budi Contoh". A
+    script gives someone who is only accused by them (operator, 2026-12-27)."""
+    found: set[str] = set()
+    for name in re.findall(r"\b[A-Z]\w*(?: [A-Z]\w*)*", text):
+        letters = "".join(word[0] for word in name.split()).lower()
+        found |= {letters[i : i + n] for n in (1, 2, 3) for i in range(len(letters) - n + 1)}
+    return found
+
+
 def _evidence(
     facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
 ) -> tuple[set[str], set[str]]:
@@ -352,7 +365,7 @@ def _evidence(
     )
     # "Sumber:TikTok/dubbers17" holds a platform and a handle: its parts count as words too.
     tokens = [*evidence_text.split(), *re.split(r"[\s/:]+", evidence_text)]
-    words = {_fold(token) for token in tokens} - {""}
+    words = ({_fold(token) for token in tokens} | _initials(evidence_text)) - {""}
     numbers = {re.sub(r"\D", "", token) for token in re.findall(r"\d[\d.,]*", evidence_text)}
     return words, numbers
 

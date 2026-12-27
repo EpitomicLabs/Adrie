@@ -2202,6 +2202,21 @@ async def test_a_library_clip_from_another_story_of_the_same_person_is_not_reuse
     assert not [c for c in store.candidates("wf_b") if c.source == "library"]
 
 
+async def test_a_named_suspects_story_takes_no_clip_from_the_library(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_70ee8eb1: a stored clip bears its old card's names, not those of whom it shows, and
+    the arrest of someone else came back as this suspect's."""
+    _in_workspace(store, "ws1", "wf_a", "wf_b")
+    await _run_a(store, tmp_path)
+    accused = _card()
+    accused.people[0].role = "terduga pelaku pengancaman"
+    await _builder(
+        store, card=Cards(accused), library_media=Media(tmp_path), context_enabled=True
+    ).build(_inputs_b(tmp_path))
+    assert not [c for c in store.candidates("wf_b") if c.source == "library"]
+
+
 async def test_the_same_pair_of_people_reuses_the_library_without_event_words(
     store: FootageStore, tmp_path: Path
 ) -> None:  # operator, 2026-11-15: two people in common mark the same story

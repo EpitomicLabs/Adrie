@@ -50,8 +50,9 @@ doing the thing, even when only a nickname or a description is known ("pria bawa
 person named only in comments is not one of the people, unless the comments say that person is
 in the video. aliases are every other name they go by (nicknames, real names, other spellings,
 labels used in comments, each name without titles ("<name>" for "Master <name>"), and the
-hashtag form of each name: no spaces, lowercase). event and place are in the language of the
-post (Indonesian for an Indonesian post), with real names of events, awards and institutions
+hashtag form of each name: no spaces, lowercase). role of someone accused of a crime says
+"terduga" unless the material reports a court's conviction. event and place are in the language
+of the post (Indonesian for an Indonesian post), with real names of events, awards and institutions
 capitalised and years kept as viewers say them ("Polemik <topic> <event and year> soal
 <issue>", never an English translation). spoken: up to
 12 single lowercase Indonesian words people would say aloud when discussing this event (objects,
@@ -199,7 +200,15 @@ class ContextCard(StrictModel):
 
 
 ACCUSED = re.compile(
-    r"\b(?:pelaku|terduga|tersangka|terdakwa|terpidana|terlapor|penipu|buron)", re.IGNORECASE
+    # A trader is a "pelaku usaha", and "penipuan" is the act, not the person.
+    r"\b(?:pelaku(?! (?:usaha|umkm|bisnis|industri|ekonomi|pasar|wisata|seni|budaya|sejarah)\b)"
+    r"|terduga|tersangka|terdakwa|terpidana|terlapor|penipu(?!an)|buron)",
+    re.IGNORECASE,
+)
+# What a description of an unnamed person starts with ("Pria Bertopi").
+DESCRIBED = frozenset(
+    {"pria", "wanita", "perempuan", "lelaki", "laki", "pemuda", "remaja", "bocah", "anak", "ibu"}
+    | {"bapak", "oknum", "orang", "seorang", "pelaku", "terduga", "tersangka", "penipu", "maling"}
 )
 
 
@@ -218,7 +227,9 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
 
     An incident listens only to titles that also name someone of the first card: titles of cases
     beside it once gave the post one suspect made of three women (wf_46377350). On a commentary
-    so does whoever is accused of something (wf_800b34e3); its other figures need any title."""
+    so does whoever is accused of something (wf_800b34e3); its other figures need any title.
+    An incident's event and place follow its names: one distinctive word that neither
+    the first card nor a linked title says, and both stay the first card's (wf_70ee8eb1)."""
     incident = card.main_kind != "commentary"
     known = [*_own_names(first), *_subject_account_forms(first)]
     linked = [t for t in titles if any(mentions(norm(t), name) for name in known)]
@@ -242,7 +253,9 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     def clean(text: str) -> bool:
         return not any(mentions(norm(text), form) for form in outside)
 
-    own_event = clean(f"{card.event} {card.place}")
+    own_event = clean(f"{card.event} {card.place}") and (
+        not incident or all(_says(said_linked, term) for term in event_terms(card))
+    )
     return card.model_copy(
         update={
             "people": people,
@@ -595,19 +608,33 @@ def in_window(
     return (main is None or when >= main - before) and when <= now
 
 
+def named_suspect(card: ContextCard) -> bool:
+    """Whether the post is about someone accused whom it calls by a real name: not initials, nor
+    a description, which the captions of the same case would word in their own way."""
+    if not card.people or not ACCUSED.match(card.people[0].role.strip()):
+        return False
+    name = card.people[0].name.strip()
+    words = norm(name).split()
+    return len(norm(name)) >= MIN_NAME and name != name.lower() and words[0] not in DESCRIBED
+
+
 def context_reason(
     text: str, card: ContextCard, *, exclude_account: str = ""
 ) -> Literal["story"] | None:
     """None when the text names the subject, or two event terms, as whole words. A clip naming
     only another card person is off the story (spec 10.12, revision 1). A commentary card also
     takes two terms of one related event, or a discussed figure with a context word (spec
-    2026-11-26, 3.3). On a commentary card an event match naming nobody also needs a topic word
+    2026-11-26, 3.3). When the incident's subject is a named suspect the event is not enough: a
+    wave of alike cases shares its words, and a clip would show someone else as the suspect
+    (wf_70ee8eb1). On a commentary card an event match naming nobody also needs a topic word
     or three terms, so a generic event vlog is off the story (spec 2026-11-27 ocr video credit,
     3.4)."""
     said = norm(text)
     commentary = card.main_kind == "commentary"
     if not commentary and names_subject(said, card, exclude_account=exclude_account):
         return None
+    if not commentary and named_suspect(card):
+        return "story"
     if commentary and (
         names_subject_with_context(said, card, exclude_account=exclude_account)
         or names_discussed_with_context(said, card)

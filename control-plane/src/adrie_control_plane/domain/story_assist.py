@@ -37,7 +37,7 @@ class StoryAssistInput(StrictModel):
     project_id: ProjectId
     provider_id: str
     model_id: str
-    system: Annotated[str, Field(min_length=1, max_length=12_000)]
+    system: Annotated[str, Field(min_length=1, max_length=13_000)]
     user: Annotated[str, Field(min_length=1, max_length=12_000)]
 
 

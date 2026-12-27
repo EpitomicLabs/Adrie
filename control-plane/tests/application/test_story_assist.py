@@ -20,7 +20,7 @@ from adrie_control_plane.application.story_assist import (
     StoryAssistUnavailable,
 )
 from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
-from adrie_control_plane.domain.prompts import PROMPT_STARTERS
+from adrie_control_plane.domain.prompts import ACCUSED_LINE_RULE, PROMPT_STARTERS
 from adrie_control_plane.domain.story_assist import (
     StoryAssistInput,
     StoryAssistOutput,
@@ -192,6 +192,7 @@ async def test_assist_uses_the_saved_prompt() -> None:
 
     # The answer's shape is always asked for, whatever the saved prompt says (minor 6).
     assert gateway.inputs[0].system.startswith("Project's own assist prompt")
+    assert ACCUSED_LINE_RULE in gateway.inputs[0].system
     assert '"title"' in gateway.inputs[0].system and '"text"' in gateway.inputs[0].system
 
 
