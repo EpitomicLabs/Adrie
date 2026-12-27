@@ -90,7 +90,10 @@ language of the post), keep "main_kind", and set "queries" to at most 3
 NEW short searches (not already in the card) that pair a person's name or alias with the event.
 You may add related events the titles show (same shape as the card's "related").
 Add to people and related the key figures, award winners, films and protest gestures that the
-titles repeat and the card misses. Never add a person no title names.
+titles repeat and the card misses. Never add a person no title names. On an "incident" card a
+name counts only from a title that also names someone already on the card: a suspect of another
+case, however alike, is not this post's suspect. Never give one person the names or initials of
+different people.
 Ignore titles about other stories. Put "?" after anything you are unsure of."""
 
 
@@ -193,29 +196,48 @@ class ContextCard(StrictModel):
         return _text(value)
 
 
-def grounded_card(card: ContextCard, material: str) -> ContextCard:
-    """The card without the added people its material never names, and without the queries and
-    related events that name them: a model can bring in someone from outside the story
-    (wf_0c3bcd46). people[0] is the subject and always stays."""
-    said = norm(material)
+def _own_names(card: ContextCard) -> list[str]:
+    """The card's names without its one-word descriptions: "korban" or "penumpang", written in
+    lower case, stands in the titles of any such case."""
+    forms = [form for person in card.people for form in (person.name, *person.aliases)]
+    proper = {t.lower() for form in forms for t in TOKEN.findall(form) if t != t.lower()}
+    return [name for name in card_names(card) if " " in name or name in proper]
 
-    def names(person: CardPerson) -> list[str]:
-        return [form for form in map(norm, (person.name, *person.aliases)) if form]
 
-    def named(person: CardPerson) -> bool:
-        return any(mentions(said, form) for form in names(person))
+def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) -> ContextCard:
+    """The refined card without the names that neither the `first` card nor the titles say, nor
+    the queries and related events that use them: a model can bring in someone from outside the
+    story (wf_0c3bcd46). people[0] is the subject and always stays.
 
-    outside = [person for person in card.people[1:] if not named(person)]
-    if not outside:
-        return card
-    forms = [form for person in outside for form in names(person)]
+    An incident listens only to titles that also name someone of the first card: titles of cases
+    beside it once gave the post one suspect made of three women (wf_46377350)."""
+    incident = card.main_kind != "commentary"
+    if incident:
+        known = [*_own_names(first), *_subject_account_forms(first)]
+        titles = [t for t in titles if any(mentions(norm(t), name) for name in known)]
+    said = norm("\n".join([json.dumps(first.model_dump(), ensure_ascii=False), *titles]))
+    people: list[CardPerson] = []
+    for index, person in enumerate(card.people):
+        kept = [form for form in (person.name, *person.aliases) if mentions(said, norm(form))]
+        if kept and incident:
+            person = person.model_copy(update={"name": kept[0], "aliases": kept[1:]})
+        if kept or index == 0:
+            people.append(person)
+
+    def forms(group: Sequence[CardPerson]) -> set[str]:
+        return {norm(form) for person in group for form in (person.name, *person.aliases)}
+
+    outside = forms(card.people) - forms(people) - {""}
 
     def clean(text: str) -> bool:
-        return not any(mentions(norm(text), form) for form in forms)
+        return not any(mentions(norm(text), form) for form in outside)
 
+    own_event = clean(f"{card.event} {card.place}")
     return card.model_copy(
         update={
-            "people": [*card.people[:1], *(p for p in card.people[1:] if named(p))],
+            "people": people,
+            "event": card.event if own_event else first.event,
+            "place": card.place if own_event else first.place,
             "queries": [query for query in card.queries if clean(query)],
             "related": [r for r in card.related if clean(f"{r.event} {r.query}")],
         }
@@ -225,11 +247,14 @@ def grounded_card(card: ContextCard, material: str) -> ContextCard:
 def keep_story(refined: ContextCard, card: ContextCard) -> ContextCard:
     """The refined card on the post's own story: titles of another case once put their suspect in
     the place of the person the post shows (wf_9c80e5634d597494d36c85b8). An incident's event and
-    place change only when every distinctive word of the event is still there. Whoever the model
-    put in the subject's place stays as an added person, for `grounded_card` to judge."""
+    place change only when every distinctive word of the event is still there, and its notes stay
+    the post's: titles of other cases added their claims (wf_46377350). Whoever the model put in
+    the subject's place stays as an added person, for `grounded_card` to judge."""
     told = _terms(card.event) - _named_words(card)
-    if card.main_kind != "commentary" and not told <= set(event_terms(refined)):
-        refined = refined.model_copy(update={"event": card.event, "place": card.place})
+    if card.main_kind != "commentary":
+        refined = refined.model_copy(update={"notes": card.notes})
+        if not told <= set(event_terms(refined)):
+            refined = refined.model_copy(update={"event": card.event, "place": card.place})
     if not card.people:
         return refined
     own = set(_names(card.people[0]))

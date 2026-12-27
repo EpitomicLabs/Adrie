@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-27 - Keep suspects of other cases out of a post's story
+
+- On the local branch `fix/unlinked-suspects`, approved by the operator in chat. Not pushed.
+- **Why:** run `wf_46377350ba33614269c535ae` is about a ticket buyer who was cheated by a seller the post does not name. Its story named a suspect, with two more people's initials as aliases, and claimed a forged ID and losses of billions. All of that came from titles about other sellers in the same wave of ticket fraud.
+- **Cause:** round two let any title of the same days and the same kind of event add a person. Nothing asked whether the title had anything to do with the post, and nothing checked the aliases.
+- **Names:** on an incident, a name or an alias now counts only when the story read from the post already has it, or when a title gives it that also names someone from the post. A one-word description in lower case ("korban") is no such link. The post's subject follows the same rule. Searches, related events, the event and the place lose a refused name too.
+- **Notes:** an incident's notes stay the ones read from the post.
+- **Prompt:** round two is told the same rule. Commentary posts keep their behaviour, because they discuss several figures.
+- **Replayed offline** on the 20 stored incident stories. The false suspect of this run and wrong names in four earlier stories are gone. The real names of the posts' own people stay. One suspect of an unrest in Malang, who may be right, is left out too. The story read from the post is not stored, so it was rebuilt from the names the post itself says.
+- **Two older tests got fuller titles:** they had accepted a name that no title tied to the post.
+- **Not covered:** the check on a clip is unchanged. A clip of another case with the same artist and the same fraud still passes, as do a clip of drawn pictures and one full of text. A subject known only by a longer description ("penumpang KRL") can still be linked to someone else. The place can still be made more exact by such a title. A suspect whose titles never name anyone from the post is left out, even when it is the right one.
+- **Checks:** Python suite in six parallel parts, 6,047 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes.
+- Then: refuse clips of drawn pictures and clips full of text.
+- To check on the operator's next fresh run: the names in the story, and creator photos on a TikTok, Instagram or X post.
+
+## 2026-12-27 - Deploy record: creator photo fix
+
+- PR #208 ran on the VPS from its branch image (`c328ba59`, `api` and `worker`, no migration) since 11:08 UTC, and was merged as `e695e4bf`. The merge changed no file, so nothing was deployed again.
+- No creator photo has gone through it yet: the one run since then is a Threads post, and Threads has no creator photos.
+
 ## 2026-12-27 - Read JPEG photos of a creator
 
 - On the local branch `fix/creator-photo-frames`, approved by the operator in chat. Not pushed.

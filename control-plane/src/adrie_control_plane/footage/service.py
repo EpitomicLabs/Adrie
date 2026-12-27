@@ -1056,8 +1056,7 @@ class FootageBuilder:
                     c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
                 )
             ]
-            grounds = json.dumps([card.model_dump(), named_by], ensure_ascii=False)
-            refined = grounded_card(refined, grounds)
+            refined = grounded_card(refined, card, named_by)
             refined = _repost_card(refined, attribution, reposter)
         if refined is None or not card_names(refined):
             await asyncio.to_thread(
