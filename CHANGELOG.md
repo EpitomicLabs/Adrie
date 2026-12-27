@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Count an empty search as answered, and let plainly written events have background clips
+
+- On the branch `fix/footage-sources` (PR #212). Committed locally; push and deploy wait for the operator.
+- **Record:** the VPS runs the branch image `4ec46d70` (`api` and `worker`, no migration) since 2026-12-27 18:08 UTC.
+- **Why:** run `wf_2f1de844d1898e36ae60e963`, the first on `4ec46d70`. The page showed YouTube as failed, and of 75 candidates one was kept.
+- **YouTube:** it had answered two of three queries. The third matches nothing on YouTube, asked again directly and through the proxy. An empty list counted as a missing answer, so the step was shown as failed and an account was asked for. It is now an answer.
+- **Background clips:** none could pass. Only capitalised words counted, and this event was written plainly ("penipuan tiket konser"), which left one word where two are needed. One distinctive word and two of the event's plain words now do as well. "Scammer" and "diduga melakukan" or "diduga terlibat" now count as words about a suspect.
+- **X:** during the checks after the run, X began to refuse every search with an error inside a normal page, and its home page marks the account as suspended. Such an answer now counts as a refusal, so the account cools down; before, it stayed "healthy" and was used again.
+- **Replayed offline** on the 75 stored captions: reports by Kompas TV, Republika, Okezone, iNews and Tribunnews now pass the text check.
+- **Not covered:** the X account was used 24 times on 2026-12-27, about half of it by live checks, against 2 to 8 on other days; whether that caused the suspension is not known. A clip that lists several accused people still passes when it names the post's suspect. Threads and Instagram are not searched.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,111 passed and 265 skipped. `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push and deploy, then the merge. The X account has to be checked by the operator.
+- Open: clips that list several accused people; more results per search; a search on Threads.
+
 ## 2026-12-28 - Search X and YouTube from the server again, and let victims' reports stand as background
 
 - On the branch `fix/footage-sources`, from `master` `999c4418`. Push and deploy approved by the operator in chat; merge is not.
