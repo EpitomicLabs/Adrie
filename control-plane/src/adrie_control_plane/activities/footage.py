@@ -312,6 +312,24 @@ async def _tiktok_direct_url(url: str) -> str:
         return (await resolver.resolve(url)).media.ephemeral_url.get_secret_value()
 
 
+async def _threads_direct_url(url: str) -> str:
+    """The post's first video, read from its page signed out: no account is spent on it."""
+    from adrie_control_plane.acquisition.adapters.threads import (
+        canonicalize_threads_post_url,
+        json_roots,
+        parse_documents,
+    )
+    from adrie_control_plane.acquisition.threads_service import ThreadsRequestFetcher
+
+    identity = canonicalize_threads_post_url(url)
+    texts = await ThreadsRequestFetcher().fetch(str(identity.canonical_url))
+    parsed = parse_documents(json_roots(texts), identity)
+    videos = [media for media in parsed.media if media.kind == "video"] if parsed else []
+    if not videos:
+        raise LookupError("no video")
+    return videos[0].ephemeral_url.get_secret_value()
+
+
 #: A failed leased download, by cause, as the account store counts it (spec 2026-11-27, 3.2);
 #: a timeout or a missing file says nothing about the account.
 _LEASE_OUTCOMES: dict[str, Outcome] = {
@@ -418,6 +436,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             downloader=YtDlpClipDownloader(
                 settings.ADRIE_FFMPEG,
                 resolve_tiktok=_tiktok_direct_url,
+                resolve_threads=_threads_direct_url,
                 # Profile-free leases: a footage retry never unseals a browser profile.
                 fallback_session=(
                     _download_fallback_session(StoreLeases(accounts))

@@ -234,6 +234,21 @@ async def test_x_takes_one_lease_for_every_query() -> None:
     assert batch.found == {"a": [_video(1)], "b": []} and not batch.failed
 
 
+async def test_threads_searches_under_one_lease_too() -> None:
+    from adrie_control_plane.footage.adapters.x_search import XSearchBatch
+
+    leases = _Leases()
+    stub = _XStub(XSearchBatch(found={"a": [_video(1)]}))
+    search = PlatformSearch(
+        ProfileDiscoverer({}, leases=leases),  # type: ignore[arg-type]
+        leases,  # type: ignore[arg-type]
+        threads_search=lambda access: stub,
+    )
+    batch = await search.search("threads", ["a"], 8)
+    assert leases.leased == ["threads"] and leases.outcomes == ["success"]
+    assert batch.found == {"a": [_video(1)]} and not batch.failed
+
+
 @pytest.mark.parametrize(
     ("found", "refused", "outcome", "failed", "wall"),
     [

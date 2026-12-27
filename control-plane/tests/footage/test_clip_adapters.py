@@ -201,6 +201,28 @@ async def test_a_tiktok_url_is_resolved_and_the_direct_url_downloaded(
     assert "download_ranges" in seen and seen["proxy"] == ""
 
 
+async def test_a_threads_clip_downloads_its_resolved_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """yt-dlp has no Threads reader; the post page names the file, signed out."""
+    seen: list[str] = []
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        seen.append(url)
+        Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"\x00" * 8)
+
+    async def resolve(url: str) -> str:
+        seen.append(url)
+        return "https://cdn.example/threads.mp4"
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
+    page = "https://www.threads.com/@a/post/AAA1"
+    await YtDlpClipDownloader("ffmpeg", resolve_threads=resolve).download(
+        page, None, tmp_path / "c.mp4"
+    )
+    assert seen == [page, "https://cdn.example/threads.mp4"]
+
+
 async def test_a_failing_tiktok_resolver_is_a_clip_error(tmp_path: Path) -> None:
     async def resolve(url: str) -> str:
         raise RuntimeError("cdn_unavailable")

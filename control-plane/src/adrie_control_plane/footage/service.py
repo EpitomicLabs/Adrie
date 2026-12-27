@@ -174,7 +174,9 @@ PER_QUERY = 2
 RESULTS_PER_QUERY = 8
 # TikTok pages its answer, and the one video naming a suspect was its 10th (wf_2f1de844).
 TIKTOK_RESULTS = 20
-SEARCH_PLATFORMS = ("tiktok", "youtube", "x")
+SEARCH_PLATFORMS = ("tiktok", "youtube", "x", "threads")
+# Every Threads search spends its signed-in account; the first queries are the most specific.
+THREADS_QUERIES = 3
 CAROUSEL = "carousel"
 VISION_WIDTH = 360
 MEDIA_FAILURES = frozenset(
@@ -1735,6 +1737,8 @@ class FootageBuilder:
                     missing.append(obj.query)
                 else:
                     found[obj.query] = list(cached)
+            if name == "threads":
+                missing = missing[:THREADS_QUERIES]
             failed = unanswered = False
             if missing:
                 # One call per platform: X serves every query from one lease (option A).

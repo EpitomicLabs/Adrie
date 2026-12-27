@@ -1,5 +1,5 @@
 """Footage search per platform (spec 2026-10-14, F4): TikTok and YouTube per query under the
-platform's access mode; X under one lease per run (operator, 2026-10-15, option A)."""
+platform's access mode; X (operator, 2026-10-15, option A) and Threads under one lease per call."""
 
 from __future__ import annotations
 
@@ -54,6 +54,13 @@ def _x_search(access: SessionAccess | None) -> Any:
     return XSearchDiscovery(_request_get(access))
 
 
+def _threads_search(access: SessionAccess | None) -> Any:
+    from adrie_control_plane.acquisition.registry import _request_get
+    from adrie_control_plane.footage.adapters.threads_search import ThreadsSearchDiscovery
+
+    return ThreadsSearchDiscovery(_request_get(access))
+
+
 SEARCH_FACTORIES: Mapping[str, DiscoveryFactory] = {"tiktok": _tiktok, "youtube": _youtube}
 
 
@@ -73,17 +80,18 @@ class PlatformSearch:
         leases: AccountLeases | None,
         *,
         x_search: Callable[[SessionAccess | None], Any] = _x_search,
+        threads_search: Callable[[SessionAccess | None], Any] = _threads_search,
         check: Check = check_proxy,
     ) -> None:
         self._discoverer = discoverer
         self._leases = leases
-        self._x_search = x_search
+        self._leased_searches = {"x": x_search, "threads": threads_search}
         self._check = check
 
     async def search(self, platform: str, queries: Sequence[str], limit: int) -> SearchBatch:
         valid = [query for query in queries if _valid(query)]
-        if platform == "x":
-            return await self._x(valid, limit)
+        if platform in self._leased_searches:
+            return await self._leased(platform, valid, limit)
         found: dict[str, list[DiscoveredVideo]] = {}
         for query in valid:
             try:
@@ -102,18 +110,18 @@ class PlatformSearch:
                 return SearchBatch(found=found, failed=True)
         return SearchBatch(found=found, failed=False)
 
-    async def _x(self, queries: Sequence[str], limit: int) -> SearchBatch:
+    async def _leased(self, platform: Any, queries: Sequence[str], limit: int) -> SearchBatch:
         if not queries:
             return SearchBatch(found={}, failed=False)
-        lease = await self._leases.lease("x") if self._leases is not None else None
+        lease = await self._leases.lease(platform) if self._leases is not None else None
         if lease is None:
-            # Signed out, X search returns nothing; never spend a request on it.
-            logger.warning("footage search stopped platform=x reason=no_free_account")
+            # Signed out, neither platform's search returns anything; never spend a request on it.
+            logger.warning("footage search stopped platform=%s reason=no_free_account", platform)
             return SearchBatch(found={}, failed=True)
         outcome: Outcome | None = None
         proxy_result: str | None = None
         try:
-            batch = await self._x_search(lease.access).search_many(queries, limit)
+            batch = await self._leased_searches[platform](lease.access).search_many(queries, limit)
             if batch.login_wall:
                 outcome = "login_wall"  # the account's cookies expired
             elif batch.refused:
@@ -131,16 +139,18 @@ class PlatformSearch:
             else:
                 await self._leases.release(lease, outcome)
         logger.info(
-            "x footage search queries=%d answered=%d outcome=%s",
+            "%s footage search queries=%d answered=%d outcome=%s",
+            platform,
             len(queries),
             len(batch.found),
             outcome,
         )
         if batch.login_wall:
-            logger.warning("footage search stopped platform=x reason=login_wall")
+            logger.warning("footage search stopped platform=%s reason=login_wall", platform)
         elif batch.unavailable:
             logger.warning(
-                "footage search stopped platform=x reason=unavailable proxy_failed=%s",
+                "footage search stopped platform=%s reason=unavailable proxy_failed=%s",
+                platform,
                 batch.proxy_failed,
             )
         failed = batch.login_wall or batch.refused or (batch.unavailable and not batch.found)

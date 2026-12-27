@@ -73,12 +73,14 @@ class YtDlpClipDownloader:
         ffmpeg: str,
         timeout: float = TIMEOUT_SECONDS,
         resolve_tiktok: Callable[[str], Awaitable[str]] | None = None,
+        resolve_threads: Callable[[str], Awaitable[str]] | None = None,
         fallback_session: FallbackSession | None = None,
         route: SignedOutRoute | None = None,
     ) -> None:
         self._ffmpeg = shutil.which(ffmpeg) or ffmpeg
         self._timeout = timeout
-        self._resolve_tiktok = resolve_tiktok
+        # yt-dlp gets 403 on TikTok pages from this host, and has no Threads reader at all.
+        self._resolvers = {"tiktok": resolve_tiktok, "threads": resolve_threads}
         self._fallback_session = fallback_session
         self._route = route  # YouTube's other addresses, signed out
 
@@ -91,8 +93,9 @@ class YtDlpClipDownloader:
         cap = DIRECT_FALLBACK_CAP_SECONDS if fallback is not None else self._timeout
         try:
             direct = url
-            if platform == "tiktok" and self._resolve_tiktok is not None:
-                direct = await self._tiktok_media(url)
+            resolve = self._resolvers.get(platform or "")
+            if resolve is not None:
+                direct = await self._direct(resolve, url)
             if platform == "youtube" and self._route is not None:
                 return await self._routed(self._route, url, window, target, deadline)
             with _scratch(target) as scratch:
@@ -146,11 +149,10 @@ class YtDlpClipDownloader:
         assert failed is not None  # the direct way is always offered
         raise failed
 
-    async def _tiktok_media(self, url: str) -> str:
-        """yt-dlp gets 403 on TikTok pages from this host; the direct URL is never logged."""
-        assert self._resolve_tiktok is not None
+    async def _direct(self, resolve: Callable[[str], Awaitable[str]], url: str) -> str:
+        """The post's media file; the direct URL is never logged."""
         try:
-            return await self._resolve_tiktok(url)
+            return await resolve(url)
         except TikWmError as error:
             raise ClipError(f"tikwm_{error.code}") from None
         except Exception as error:

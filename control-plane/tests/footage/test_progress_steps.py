@@ -76,16 +76,16 @@ async def test_a_build_plans_searches_screens_and_keeps(
     assert result.status == "ok"
     steps = sequence(sink)
     assert steps[0] == ("footage.plan_queries", None, None, {"count": 2})
-    # The platforms search concurrently and each reports a completion count (1..3),
+    # The platforms search concurrently and each reports a completion count (1..4),
     # never its index in SEARCH_PLATFORMS; which intermediate counts survive the
     # one-second coalescing window is timing.
     searches = [step for step in steps if step[0] == "footage.search_platforms"]
-    assert 2 <= len(searches) <= 3
+    assert 2 <= len(searches) <= 4
     for _, n, total, params in searches:
-        assert total == 3
-        assert params is not None and params["platform"] in ("tiktok", "youtube", "x")
-        assert 1 <= n <= 3
-    assert searches[-1][1] == 3
+        assert total == 4
+        assert params is not None and params["platform"] in ("tiktok", "youtube", "x", "threads")
+        assert 1 <= n <= 4
+    assert searches[-1][1] == 4
     ordered = [code for code, *_ in steps]
     last_search = max(i for i, code in enumerate(ordered) if code == "footage.search_platforms")
     assert ordered.index("footage.creator_listing") > last_search
@@ -98,7 +98,12 @@ async def test_a_build_plans_searches_screens_and_keeps(
 class StaggeredSearch(Search):
     """X answers at once, the other platforms later, so X settles first."""
 
-    delays: ClassVar[dict[str, float]] = {"tiktok": 0.30, "youtube": 0.15, "x": 0.0}
+    delays: ClassVar[dict[str, float]] = {
+        "tiktok": 0.30,
+        "youtube": 0.15,
+        "threads": 0.45,
+        "x": 0.0,
+    }
 
     async def search(self, platform: str, queries: Any, limit: int) -> Any:
         await asyncio.sleep(self.delays[platform])
@@ -120,10 +125,10 @@ async def test_a_platform_that_finishes_first_reports_the_first_completion(
     assert result.status == "ok"
     searches = [step for step in sequence(sink) if step[0] == "footage.search_platforms"]
     counts = {params["platform"]: n for _, n, _, params in searches}
-    # X is last in SEARCH_PLATFORMS but finishes first, so its n is a completion
+    # X is third in SEARCH_PLATFORMS but finishes first, so its n is a completion
     # count, not the platform index.
-    assert counts == {"x": 1, "youtube": 2, "tiktok": 3}
-    assert searches[-1][1:3] == (3, 3)
+    assert counts == {"x": 1, "youtube": 2, "tiktok": 3, "threads": 4}
+    assert searches[-1][1:3] == (4, 4)
 
 
 class TroubledSearch(StaggeredSearch):
@@ -155,6 +160,7 @@ async def test_a_platform_that_did_not_answer_is_a_warning_not_a_finished_search
         ("footage.search_failed", "warning", "x", 1),
         ("footage.search_platforms", "progress", "youtube", 2),
         ("footage.search_failed", "warning", "tiktok", 3),
+        ("footage.search_failed", "warning", "threads", 4),
     ]
 
 

@@ -31,6 +31,7 @@ from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.footage.queries import FootageQueryAnswer
 from adrie_control_plane.footage.service import (
     DEFAULT_VISUAL,
+    SEARCH_PLATFORMS,
     FootageBuilder,
     FootageInputs,
     FootagePorts,
@@ -552,7 +553,7 @@ async def test_a_duplicate_of_an_admitted_clip_is_rejected(
 
 
 async def test_all_platforms_failing_is_unavailable(store: FootageStore, tmp_path: Path) -> None:
-    result = await _builder(store, search=Search(fail={"tiktok", "youtube", "x"})).build(
+    result = await _builder(store, search=Search(fail=set(SEARCH_PLATFORMS))).build(
         _inputs(tmp_path)
     )
     assert result.status == "unavailable"
@@ -719,7 +720,7 @@ async def test_a_post_with_enough_own_videos_is_not_searched(
     [
         {"queries": Queries(None)},
         {"queries": Queries(FootageQueryAnswer.model_validate({"subjects": [], "objects": []}))},
-        {"search": Search(fail={"tiktok", "youtube", "x"})},
+        {"search": Search(fail=set(SEARCH_PLATFORMS))},
     ],
     ids=["no query model", "nothing to search", "search down"],
 )
@@ -1289,7 +1290,7 @@ async def test_search_failing_still_uses_creator_footage(
     store: FootageStore, tmp_path: Path
 ) -> None:
     ports = _creator(CreatorListing(videos=[_own(1, "banjir kemang")], photos=[]))
-    search = Search(fail={"tiktok", "youtube", "x"})
+    search = Search(fail=set(SEARCH_PLATFORMS))
     result = await _builder(store, search=search, **ports).build(_creator_inputs(tmp_path))
     assert result.status == "ok" and result.admitted == 1
 
@@ -1404,7 +1405,7 @@ async def test_a_search_outage_with_creator_material_is_logged(
 ) -> None:
     # Final review I2: creator material keeps the run, but the outage stays visible.
     ports = _creator(CreatorListing(videos=[_own(1, "banjir kemang")], photos=[]))
-    search = Search(fail={"tiktok", "youtube", "x"})
+    search = Search(fail=set(SEARCH_PLATFORMS))
     with caplog.at_level(logging.WARNING):
         result = await _builder(store, search=search, **ports).build(_creator_inputs(tmp_path))
     assert result.status == "ok"
@@ -1789,7 +1790,23 @@ async def test_tiktok_answers_with_more_results_than_the_others(
             return await super().search(platform, queries, limit)
 
     await _builder(store, search=Counting()).build(_inputs(tmp_path))
-    assert limits == {"tiktok": 20, "youtube": 8, "x": 8}
+    assert limits == {"tiktok": 20, "youtube": 8, "x": 8, "threads": 8}
+
+
+async def test_threads_is_asked_for_the_first_few_searches_only(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """Every search spends the signed-in account, and X suspended one on 2026-12-28."""
+    many = FootageQueryAnswer.model_validate(
+        {
+            "subjects": ["kemang"],
+            "objects": [{"name": f"banjir {n}", "visual": "a flooded street"} for n in range(6)],
+        }
+    )
+    search = Search()
+    await _builder(store, search=search, queries=Queries(many)).build(_inputs(tmp_path))
+    asked = {name: [q for p, q in search.calls if p == name] for name in ("x", "threads")}
+    assert len(asked["x"]) > 3 and asked["threads"] == asked["x"][:3]
 
 
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
@@ -2275,7 +2292,7 @@ async def test_library_clips_survive_a_search_outage(  # final review, Important
     card_b.queries = ["Mutant podcast Densu terbaru"]
     result = await _builder(
         store,
-        search=Search(fail={"tiktok", "youtube", "x"}),
+        search=Search(fail=set(SEARCH_PLATFORMS)),
         card=Cards(card_b),
         library_media=Media(tmp_path),
         context_enabled=True,
