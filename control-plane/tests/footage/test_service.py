@@ -374,7 +374,7 @@ async def test_a_fourth_query_is_screened_before_the_rejected_get_a_second_turn(
         context_enabled=True,
     )
     builder._concurrency = 3
-    await builder.build(_inputs(tmp_path))
+    await builder.build(_inputs(tmp_path, _video_main(tmp_path)))
     order = [url for url, _ in downloader.calls]
     second = {_url(2 * n + 2, f"{owner}lagi") for n, owner in enumerate(owners)}
     assert _url(7, "empat") in order[3:6]  # the fourth query's first clip, in batch two
@@ -3298,12 +3298,23 @@ def test_sections_of_two_long_videos_take_turns_in_their_queue() -> None:
     }
 
 
+async def test_a_post_without_a_video_is_no_commentary(store: FootageStore, tmp_path: Path) -> None:
+    """wf_800b34e3: a written opinion on a fraud case was read as commentary, which let suspects
+    of other cases into its story."""
+    await _builder(store, search=_ffi_search(), card=Cards(_ffi()), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["main_kind"] == "incident"
+
+
 async def test_round_two_keeps_the_commentary_kind(store: FootageStore, tmp_path: Path) -> None:
     card = _ffi()
     refined = card.model_copy(update={"main_kind": "incident", "queries": []})  # omitted
     await _builder(
         store, search=_ffi_search(), card=Cards(card, refined), context_enabled=True
-    ).build(_inputs(tmp_path))
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
     run = store.run("wf_a")
     assert run is not None and run.context is not None
     assert run.context["main_kind"] == "commentary"
@@ -3355,7 +3366,10 @@ async def test_a_commentary_run_reuses_library_clips_without_the_commentators_fa
     )
     assert _relations(store) == {_url(1): "related"}
     inputs = replace(
-        _inputs_b(tmp_path), subject=np.vstack([_saiful_vector()] * 4), face_check=True
+        _inputs_b(tmp_path),
+        report=_video_main(tmp_path),
+        subject=np.vstack([_saiful_vector()] * 4),
+        face_check=True,
     )
     await _builder(
         store,
@@ -3389,7 +3403,7 @@ async def test_a_commentary_long_video_is_cut_where_the_event_is_discussed(
             card=Cards(_ffi(queries=[query], **update)),
             captions_text=Captions(talk),
             context_enabled=True,
-        ).build(replace_workflow(_inputs(tmp_path), workflow))
+        ).build(replace_workflow(_inputs(tmp_path, _video_main(tmp_path)), workflow))
         return len([c for c in store.candidates(workflow) if c.source == "section"])
 
     # Distinct queries: a query searched once is cached for 24 h.
@@ -3738,7 +3752,7 @@ async def test_a_subtitled_repost_credit_brings_its_clean_original_in_the_same_r
         photos=Photos(),
         captions_text=captions,
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
     rows = {c.url: c for c in store.candidates("wf_a")}
     assert (rows[_url(1, "suaradotcom")].status, rows[_url(1, "suaradotcom")].reason) == (
         "rejected",

@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-27 - Keep suspects of other cases out of commentary posts too
+
+- On the local branch `fix/weak-footage-clips`, on top of the clip fix below. Approved by the operator in chat. Not pushed.
+- **Why:** run `wf_800b34e3f39f2c520e003f12`, the first on PR #209, still took two suspects from other cases, and its only clip shows one of them.
+- **Cause:** the post is a written opinion without a video, but its card was read as `commentary`, and the rule for names of PR #209 works only on incidents. The card prompt defines a commentary as a person talking to camera.
+- **Fix:** a post without a video is always an incident. The card model is told how many videos the post has. On a real commentary, a person whose role says they are accused of something now counts only from a title that also names someone the post is about. Other figures are taken as before.
+- **Replayed offline** on the 11 stored commentary runs, with the first card rebuilt because it is not stored. The 10 with a video keep the same people, queries and matching titles. The run above loses both suspects and the queries built on one of them.
+- **Changed tests:** five tests of commentary runs used a post without any video; they now have one. Their checks are the same.
+- **Not covered:** the clip of the other case still passes the text check, because its caption speaks of the same kind of fraud. The new prompt sentence was not tried on the paid model; the code sets the kind whatever the model answers.
+- **Checks:** the new tests failed before the fix. Python suite in six parallel parts, 6,057 passed and 265 skipped; `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. Then a fresh run, to prove it.
+- Open: clips of another case of the same kind still pass.
+
 ## 2026-12-27 - Refuse clips of still pictures and clips under paragraphs of text
 
 - On the local branch `fix/weak-footage-clips`, which starts from `fix/unlinked-suspects` (PR #209). Approved by the operator in chat. Not pushed.

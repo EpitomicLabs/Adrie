@@ -943,6 +943,10 @@ class FootageBuilder:
         )
         card = await self._ports.card.card(CARD_PROMPT, material)
         if card is not None:
+            if not any(media.kind == "video" for media in main.media):
+                # A commentary is a person who talks in a video. A written opinion read as one let
+                # suspects of other cases into its story (wf_800b34e3).
+                card = card.model_copy(update={"main_kind": "incident"})
             card = _repost_card(card, inputs.attribution, reposter)
         if card is None or not card_names(card):
             logger.warning("footage context card unavailable; object queries")
