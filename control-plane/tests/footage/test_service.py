@@ -2536,6 +2536,72 @@ class CountingFrames(RecFrames):
         return await super().frames(video, fps=fps, seconds=seconds)
 
 
+class PictureFrames(RecFrames):
+    """Every frame of a listed video is one and the same picture."""
+
+    def __init__(self, still: str) -> None:
+        super().__init__({})
+        self.still = still
+
+    async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> list[Frame]:
+        content = video.read_bytes()
+        if not content.startswith(self.still.encode()):
+            return await super().frames(video, fps=fps, seconds=seconds)
+        return [Frame(second=i / fps, jpeg=_jpeg_of(content)) for i in range(10)]
+
+
+async def test_a_clip_of_still_pictures_is_refused_before_the_paid_check(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350 kept a video made of two drawn pictures; vision had called it footage."""
+    judge = Judge()
+    search = Search(_hits(_video(1), _video(2)))
+    await _builder(
+        store,
+        search=search,
+        judge=judge,
+        recording_frames=PictureFrames(_url(1)),
+        matcher=Matcher(),
+    ).build(_inputs(tmp_path))
+    rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows[_url(1)] == ("rejected", "commentary")
+    assert rows[_url(2)] == ("admitted", None)
+    assert len(judge.calls) == 1
+
+
+class Pages(Text):
+    """Six lines of a story over every frame of the first video, other words each time."""
+
+    async def read(self, frame: Frame) -> list[Any]:
+        from adrie_control_plane.attribution.matching import TextBox
+
+        if frame.jpeg != _jpeg_of(_url(1).encode() * 50):
+            return []
+        word = hashlib.sha256(str(frame.second).encode()).hexdigest()
+        return [TextBox(word[i : i + 20], i * 0.05, i * 0.05 + 0.03, 0.1, 0.8) for i in range(6)]
+
+
+class NoSpeechCaptions:
+    async def speech_captions(self, frames: Sequence[Frame]) -> bool | None:
+        return False
+
+
+async def test_a_clip_under_paragraphs_of_text_is_refused_though_it_is_no_subtitle(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350 kept a news clip whose story stood over the whole picture: the caption check
+    only asks for speech captions."""
+    judge = Judge()
+    search = Search(_hits(_video(1), _video(2)))
+    await _builder(
+        store, search=search, judge=judge, text=Pages(), captions=NoSpeechCaptions()
+    ).build(_inputs(tmp_path))
+    rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows[_url(1)] == ("rejected", "subtitle")
+    assert rows[_url(2)] == ("admitted", None)
+    assert len(judge.calls) == 1
+
+
 async def test_copy_evidence_is_read_outside_the_lock(  # final review, Important 3
     store: FootageStore, tmp_path: Path
 ) -> None:

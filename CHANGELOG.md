@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-27 - Refuse clips of still pictures and clips under paragraphs of text
+
+- On the local branch `fix/weak-footage-clips`, which starts from `fix/unlinked-suspects` (PR #209). Approved by the operator in chat. Not pushed.
+- **Record:** PR #209 runs on the VPS from its branch image (`f95aa435`, `api` and `worker`, no migration) since 2026-12-27 12:11 UTC. Not merged.
+- **Why:** run `wf_46377350ba33614269c535ae` kept a video made of two drawn pictures, and a news clip whose story stood over the whole picture.
+- **Cause:** the vision model called the drawn pictures footage. The text rules had marked the news clip, but the caption check cleared it, because it asks only for speech captions.
+- **Still pictures:** a clip whose picture does not change in 70% of its half-second steps is refused as `commentary`, before the paid vision check. The post's own videos, moments of long videos, and originals found through a credit are exempt.
+- **Text:** a clip that shows six or more lines of text on about a tenth of the picture, for most of its length, is refused as `subtitle`. A source printed on it is then looked up, as for a subtitled clip. The post's own videos are exempt.
+- **Measured** with the product's own code on the stored clips, 185 different ones. The still-picture rule marks three, all of them really still, and one of those is exempt; the nearest real footage measures 0.984 against a limit of 0.99. The text rule marks 16. Fourteen were looked at and all carry heavy text.
+- **Effect to expect:** about one kept clip in eleven would now be refused. One of them is the news clip of the mass report to the police in the run above, which fitted the story but had a large box of text.
+- **Not covered:** a drawn picture that moves or zooms, and a text box of four or five lines. A clip of another case of the same kind still passes.
+- **Checks:** the new tests failed before the fix. Python suite in six parallel parts, 6,055 passed and 265 skipped; `make lint` clean. No model was called. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. PR #209 goes first.
+- Open: a commentary post still takes suspects from titles of other cases, seen in run `wf_800b34e3f39f2c520e003f12`.
+
 ## 2026-12-27 - Keep suspects of other cases out of a post's story
 
 - On the local branch `fix/unlinked-suspects`, approved by the operator in chat. Not pushed.
