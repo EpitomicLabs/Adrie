@@ -199,8 +199,13 @@ class XSearchDiscovery:
             bodies = _bodies(response.body.decode("utf-8", "replace"))
             answers = [body for body in bodies if _is_search(body)]
             if not answers:
-                # GraphQL refusals (a rate limit) arrive with HTTP 200.
-                if any(body.get("errors") and not body.get("data") for body in bodies):
+                # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
+                # account with an error where the search's answer belongs.
+                if any(
+                    body.get("errors")
+                    and (not body.get("data") or _get(body, "data", "search_by_raw_query"))
+                    for body in bodies
+                ):
                     return XSearchBatch(found=found, refused=True)
                 logger.warning(
                     "x search page unreadable bytes=%d answers=%d",

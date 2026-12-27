@@ -135,6 +135,15 @@ async def test_every_query_is_one_plain_request_with_a_pause_between() -> None:
     [
         _Response("", status=429),
         _Response(_page({"errors": [{"code": 88, "message": "Rate limit"}]})),
+        # A suspended account (2026-12-28): a page, a 200, and an error where the answer belongs.
+        _Response(
+            _page(
+                {
+                    "data": {"search_by_raw_query": {"id": "a", "search_timeline": {"id": "b"}}},
+                    "errors": [{"message": "ProductDisabled (DenySuspendedUsers)"}],
+                }
+            )
+        ),
     ],
 )
 async def test_a_refusal_stops_the_remaining_queries(refusal: _Response) -> None:
@@ -378,6 +387,35 @@ class _FailingYtClient(_YtClient):
 
 async def _no_sleep(seconds: float) -> None:
     return None
+
+
+@pytest.mark.parametrize(
+    ("listing", "reason"),
+    [
+        ({"entries": []}, None),  # YouTube found nothing: an answer, not a failed search
+        ({}, DiscoveryReason.NO_DATA),
+    ],
+)
+async def test_a_youtube_search_that_finds_nothing_is_answered(
+    listing: dict[str, Any], reason: DiscoveryReason | None
+) -> None:
+    """wf_2f1de844: an empty answer was shown as a failed search and asked for an account."""
+
+    class Client(_YtClient):
+        async def listing(self, url: str, limit: int) -> dict[str, Any]:
+            return listing
+
+    leases = _Leases(free=False)
+    search = PlatformSearch(
+        ProfileDiscoverer(
+            {"youtube": lambda access, scratch: YouTubeSearchDiscovery(Client())},  # type: ignore[arg-type,dict-item]
+            leases=leases,  # type: ignore[arg-type]
+        ),
+        leases,  # type: ignore[arg-type]
+    )
+    batch = await search.search("youtube", ["banjir kemang"], 8)
+    assert batch.found == ({"banjir kemang": []} if reason is None else {})
+    assert leases.leased == ([] if reason is None else ["youtube"])
 
 
 async def test_one_bad_video_does_not_stop_or_block_a_youtube_search() -> None:

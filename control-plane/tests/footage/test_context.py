@@ -691,6 +691,31 @@ def test_general_reports_by_victims_may_stand_behind_a_named_suspects_story(
     assert context_reason(text, card) == (None if general else "story")
 
 
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Ratusan orang mengaku korban penipuan jastip tiket GRUP, polisi terima laporan", True),
+        ("Penipuan tiket konser GRUP, Polda terima 14 laporan", True),
+        ("14 korban penipuan tiket konser BANDLAIN lapor polisi", False),  # another concert
+        ("Korban investasi GRUP melapor ke polisi", False),  # another kind of case
+        ("Tiket GRUP dibeli oleh warga yang melapor ke panitia", False),  # "oleh" says nothing
+        ("Korban lapor polisi usai penipuan tiket konser GRUP oleh scammer ini", False),
+        ("Seorang wanita diduga melakukan penipuan tiket konser GRUP, korban melapor", False),
+        ("Seorang perempuan yang diduga terlibat penipuan tiket GRUP dilaporkan", False),
+        ("Mereka diduga menjadi korban penipuan tiket konser GRUP dan melapor", True),
+    ],
+)
+def test_a_plainly_written_event_still_has_background_clips(text: str, general: bool) -> None:
+    """wf_2f1de844: only capitalised words counted, so this event kept one word and no clip of
+    72 could ever match two."""
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga")],
+        event="Polemik penipuan tiket konser GRUP oleh Budi",
+        place="Indonesia",
+    )
+    assert background_report(text, card) is general
+
+
 def test_only_a_named_suspects_story_has_background_clips() -> None:
     text = "Puluhan korban penipuan tiket GRUP melapor ke polisi"
     event = ContextCard(event="Penipuan tiket GRUP")

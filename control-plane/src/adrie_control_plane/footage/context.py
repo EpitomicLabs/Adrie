@@ -382,6 +382,7 @@ GENERIC_TERMS = frozenset(
         "soal",
         "tentang",
         "terkait",
+        "oleh",
         "berita",
         "kasus",
         "momen",
@@ -624,9 +625,28 @@ REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
 SUSPECT_WORDS = re.compile(
     ACCUSED.pattern
     + r"|\b(?:ber)?inisial\b|\b(?:di|ter)?tangkap(?:nya)?\b|\b(?:me|pe)nangkap(?:an)?\b"
-    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus|bekuk|ciduk|borgol|gerebek)\b",
+    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus|bekuk|ciduk|borgol|gerebek)\b"
+    # "Diduga menjadi korban" is a victim; "diduga melakukan" is a suspect.
+    + r"|\bscam(?:mer)?s?\b|\bdiduga (?:kuat |telah )?(?:melakukan|terlibat|menipu|menggelapkan)\b",
     re.IGNORECASE,
 )
+
+
+def _alike_case(said: str, card: ContextCard) -> bool:
+    """Whether a text is about this kind of case: two distinctive event terms, or one and two of
+    the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
+    named = _named_words(card)
+    event_only = _terms(card.event) - named
+    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
+    if _event_match(matched, event_only):
+        return True
+    plain = {
+        word
+        for word in content_words(card.event) - named - event_only - GENERIC_TERMS
+        if len(word) >= MIN_TERM and not _YEAR.fullmatch(word)
+    }
+    own = {term for term in matched & event_only if not _YEAR.fullmatch(term)}
+    return bool(own) and sum(_says(said, word) for word in plain) >= 2
 
 
 def background_report(text: str, card: ContextCard, *, exclude_account: str = "") -> bool:
@@ -636,10 +656,8 @@ def background_report(text: str, card: ContextCard, *, exclude_account: str = ""
     said = norm(text)
     if not named_suspect(card) or names_subject(said, card, exclude_account=exclude_account):
         return False
-    named = _named_words(card)
-    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
     return (
-        _event_match(matched, _terms(card.event) - named)
+        _alike_case(said, card)
         and REPORTING.search(text) is not None
         and SUSPECT_WORDS.search(text) is None
     )

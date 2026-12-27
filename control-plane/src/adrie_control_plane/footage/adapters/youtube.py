@@ -54,7 +54,10 @@ class YouTubeSearchDiscovery:
             return _empty("keyword", _reason(error))
         candidates = channel_candidates([listing], DETAILS)
         if not candidates:
-            return _empty("keyword", DiscoveryReason.NO_DATA)
+            empty = _empty("keyword", DiscoveryReason.NO_DATA)
+            # An empty list is YouTube's answer that nothing matches, not a missing answer.
+            answered = isinstance(listing.get("entries"), list)
+            return empty.model_copy(update={"reason": None}) if answered else empty
         videos: list[DiscoveredVideo] = []
         invalid = 0
         last_error: YtDlpError | None = None
