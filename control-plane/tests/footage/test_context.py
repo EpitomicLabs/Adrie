@@ -27,6 +27,7 @@ from adrie_control_plane.footage.context import (
     event_terms,
     has_event_term,
     in_window,
+    lists_accused,
     names_discussed_with_context,
     names_subject,
     norm,
@@ -714,6 +715,24 @@ def test_a_plainly_written_event_still_has_background_clips(text: str, general: 
         place="Indonesia",
     )
     assert background_report(text, card) is general
+
+
+@pytest.mark.parametrize(
+    ("text", "listed"),
+    [
+        ("DAFTAR NAMA PENIPU TIKET GRUP\n1. PW\n2. Budi Contoh", True),
+        ("Daftar penipu tiket konser", True),
+        ("LIST SCAMMER TIKET", True),
+        ("Kumpulan nama-nama terduga pelaku jastip", True),
+        ("Deretan 5 tersangka penipuan tiket", True),
+        ("Daftar korban penipuan Budi Contoh", False),  # victims, not the accused
+        ("Budi Contoh, terduga penipu tiket GRUP, mengaku", False),
+        ("Tersangka masuk daftar pencarian orang", False),
+        ("Cara daftar jadi agen: pelaku usaha wajib tahu", False),
+    ],
+)
+def test_a_list_of_accused_people_is_told_from_a_story(text: str, listed: bool) -> None:
+    assert lists_accused(text) is listed
 
 
 def test_only_a_named_suspects_story_has_background_clips() -> None:

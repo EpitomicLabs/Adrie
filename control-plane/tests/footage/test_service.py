@@ -1746,6 +1746,52 @@ async def test_a_background_clip_whose_screen_names_a_suspect_costs_no_vision_ca
     assert (row.status, row.reason) == ("rejected", "story") and judge.background == []
 
 
+async def test_a_list_of_accused_people_is_never_footage(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """wf_2f1de844 kept only a clip titled "DAFTAR NAMA PENIPU", as its caption also named the
+    post's suspect (operator, 2026-12-28)."""
+    from adrie_control_plane.footage import service
+
+    real = service.analyze_main_ocr
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        kwargs["collected_frames"].append(["DAFTAR NAMA PENIPU", "TIKET GRUP"])
+        return await real(*args, **kwargs)
+
+    listed = _video(1, caption="Daftar penipu tiket GRUP: 1. PW 2. Budi Contoh")
+    on_screen = _video(2, caption="Budi Contoh dan penipuan tiket konser GRUP")
+    judge = BackgroundJudge("yes")
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    await _builder(
+        store,
+        search=Search(_hits(listed, on_screen, query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1), _url(2)}),
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    assert [(row.status, row.reason) for row in store.candidates("wf_a")] == [
+        ("rejected", "story")
+    ] * 2
+    assert judge.background == []  # refused before any paid call
+
+
+async def test_tiktok_answers_with_more_results_than_the_others(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """The one video naming the suspect was TikTok's 10th result; a run read eight."""
+    limits: dict[str, int] = {}
+
+    class Counting(Search):
+        async def search(self, platform: str, queries: Sequence[str], limit: int) -> SearchBatch:
+            limits[platform] = limit
+            return await super().search(platform, queries, limit)
+
+    await _builder(store, search=Counting()).build(_inputs(tmp_path))
+    assert limits == {"tiktok": 20, "youtube": 8, "x": 8}
+
+
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
     store: FootageStore, tmp_path: Path
 ) -> None:

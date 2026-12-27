@@ -78,6 +78,7 @@ from adrie_control_plane.footage.context import (
     has_event_term,
     in_window,
     keep_story,
+    lists_accused,
     named_suspect,
     names_discussed_with_context,
     names_subject,
@@ -171,6 +172,8 @@ BACKGROUND_VISUAL = "victims telling what happened, or people or police at a pol
 MAX_DISCUSSES = 1  # clips that talk about the subject without showing them (10.12)
 PER_QUERY = 2
 RESULTS_PER_QUERY = 8
+# TikTok pages its answer, and the one video naming a suspect was its 10th (wf_2f1de844).
+TIKTOK_RESULTS = 20
 SEARCH_PLATFORMS = ("tiktok", "youtube", "x")
 CAROUSEL = "carousel"
 VISION_WIDTH = 360
@@ -987,6 +990,8 @@ class FootageBuilder:
         reposter: str = "",
         owner: str = "",
     ) -> bool:
+        if lists_accused(text):
+            return True
         # The subject's account name is no word of the caption: alone it let through a song and a
         # bare hashtag of theirs (wf_0c3bcd46), so such an upload must also say the story.
         if card.main_kind == "commentary" or has_context_word(norm(text), card):
@@ -1721,6 +1726,7 @@ class FootageBuilder:
         searched = 0
 
         async def platform(name: str) -> dict[str, list[DiscoveredVideo]] | None:
+            results = TIKTOK_RESULTS if name == "tiktok" else RESULTS_PER_QUERY
             found: dict[str, list[DiscoveredVideo]] = {}
             missing: list[str] = []
             for obj in objects:
@@ -1733,7 +1739,7 @@ class FootageBuilder:
             if missing:
                 # One call per platform: X serves every query from one lease (option A).
                 try:
-                    batch = await self._ports.search.search(name, missing, RESULTS_PER_QUERY)
+                    batch = await self._ports.search.search(name, missing, results)
                 except ToolMissing:
                     raise
                 except Exception as error:
@@ -2100,7 +2106,8 @@ class FootageBuilder:
             )
         background = self._background(candidate, state)
         screen = " ".join(text for frame in ocr_frames or [] for text in frame)
-        if background and SUSPECT_WORDS.search(screen):
+        accuses = candidate.source != "carousel" and lists_accused(screen)
+        if accuses or (background and SUSPECT_WORDS.search(screen)):
             return await self._reject(workflow, root, candidate, location, owned, "story", state)
         shown = True
         if not background and self._needs_subject_face(candidate, state):

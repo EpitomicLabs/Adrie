@@ -632,6 +632,22 @@ SUSPECT_WORDS = re.compile(
 )
 
 
+# "Daftar nama penipu", "list scammer"; not "daftar korban penipuan" or "masuk daftar tersangka".
+ACCUSED_LIST = re.compile(
+    r"(?<!masuk )\b(?:daftar|list|deretan|sederet|kumpulan)(?:\s+(?!korban\b)[\w-]+){0,2}\s+(?:"
+    + ACCUSED.pattern
+    + r"|\bscammers?\b)",
+    re.IGNORECASE,
+)
+
+
+def lists_accused(text: str) -> bool:
+    """Whether a caption or a screen presents a list of accused people. Naming the post's suspect
+    among others does not make it footage of them, and it accuses the rest (operator,
+    2026-12-28)."""
+    return ACCUSED_LIST.search(text) is not None
+
+
 def _alike_case(said: str, card: ContextCard) -> bool:
     """Whether a text is about this kind of case: two distinctive event terms, or one and two of
     the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
