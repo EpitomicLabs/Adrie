@@ -26,6 +26,7 @@ from adrie_control_plane.domain.narration import (
     SfxEntry,
     TranscriptSegment,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE
 from adrie_control_plane.domain.skills import with_skills
 from adrie_control_plane.domain.style_templates import DEFAULT_DELIVERY, DeliveryRules
 from adrie_control_plane.voice.audio_tags import (
@@ -209,7 +210,9 @@ def build_script_request(
             "read aloud."
         )
         contract = f"{contract} {CARD_CONTRACT}"
-    system = f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{contract}"
+    system = (
+        f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\n{contract}"
+    )
     # Every style and every saved prompt gets stressed delivery; a model that would read a tag
     # aloud is never asked for one.
     if supports_audio_tags(preset.voice_model):

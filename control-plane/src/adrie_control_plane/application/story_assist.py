@@ -16,7 +16,7 @@ from adrie_control_plane.application.ports import EditDocumentRevisionConflict
 from adrie_control_plane.application.skills import active_skills_prompt
 from adrie_control_plane.domain.edit_document_operations import ReplaceText
 from adrie_control_plane.domain.edit_document_v2 import TimelineCaptionClip, TimelineTextClip
-from adrie_control_plane.domain.prompts import PROMPT_STARTERS
+from adrie_control_plane.domain.prompts import ACCUSED_RULE, PROMPT_STARTERS
 from adrie_control_plane.domain.skills import MAX_SKILL_PROMPT_CHARS, with_skills
 from adrie_control_plane.domain.story_assist import (
     ASSIST_READING_CPS,
@@ -188,15 +188,16 @@ class StoryAssistService:
 
     async def _system(self, project_id: str, workspace_id: str | None = None) -> str:
         """The project's saved prompt for the stage, else the starter; then the workspace's
-        skills, in what is left of the input's limit; the contract always."""
+        skills, in what is left of the input's limit; the fact rule and the contract always."""
+        always = f"{ACCUSED_RULE}\n\n{ANSWER_CONTRACT}"
         prompt = PROMPT_STARTERS[STAGE].body
         if self._prompts is not None:
             # No binding saved, or the prompt store is down: the starter stands.
             with contextlib.suppress(Exception):
                 prompt = (await self._prompts.get_resolved_prompt(project_id, STAGE)).visible_text
-        # The prompt, the skill heading and the contract take their share first.
-        room = SYSTEM_LIMIT - len(f"{with_skills(prompt, 'x')}\n\n{ANSWER_CONTRACT}") + 1
+        # The prompt, the skill heading and what is always sent take their share first.
+        room = SYSTEM_LIMIT - len(f"{with_skills(prompt, 'x')}\n\n{always}") + 1
         skills = await active_skills_prompt(
             self._skills, workspace_id, "story_assist", min(MAX_SKILL_PROMPT_CHARS, room)
         )
-        return f"{with_skills(prompt, skills)}\n\n{ANSWER_CONTRACT}"
+        return f"{with_skills(prompt, skills)}\n\n{always}"

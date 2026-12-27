@@ -123,6 +123,14 @@ PROMPT_STAGES = (
     ),
 )
 
+#: Always sent to whatever writes words for a video, whatever a project's saved prompt says: a post
+#: that calls someone a scammer is an accusation, not a verdict (wf_70ee8eb1).
+ACCUSED_RULE = (
+    "Someone accused of a crime or other wrongdoing is only accused: say so each time you mention "
+    'them or the act (in Indonesian "terduga pelaku", "diduga menipu"), also in a headline or a '
+    "card, even when the post, a photo or a comment calls them guilty or quotes a confession. "
+    "Only a court's conviction stated in the facts makes it certain."
+)
 PROMPT_STARTERS: dict[PromptStageId, PromptStarterDefinition] = {
     "narration_script": PromptStarterDefinition(
         starter_id="starter_narration_script_v1",

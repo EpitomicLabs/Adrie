@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-27 - Keep a story on its own case, and stop the watchdog from killing the worker
+
+- On the local branch `fix/worker-crash-and-story-facts`, from `master` `b4c0342d`. Approved by the operator in chat. Not pushed.
+- **Record:** the VPS runs the branch image of PR #210 (`2a8a9ac5`, `api` and `worker`, no migration) since 2026-12-27 13:02 UTC. PR #209 and #210 were merged as `2b4ab93a` and `b4c0342d`. The merges changed no file, so nothing was deployed again.
+- **Why:** run `wf_70ee8eb1854a80c47e18eb30`, the first on `2a8a9ac5`. Its people were right, but its event and place came from another case, and none of its four clips could be tied to its suspect. The worker also died in the middle of it; Docker restarted it and the footage step ran twice.
+- **Worker:** the stall watchdog dumped every thread's stack through `faulthandler`, which reads them without the GIL. The kernel logged a segmentation fault and the log ends inside such a dump, as on 2026-12-23. The dump is gone. The log still says how long the event loop stood still, but no longer where.
+- **Event and place:** on an incident, both stay as read from the post when the new wording holds a distinctive word that neither the post's card nor a title naming someone from the post says.
+- **Clips:** when the post gives its suspect a real name, a searched clip must name that suspect. Initials and descriptions are exempt, because other captions word them differently. So are victims and traders ("pelaku usaha"). Such a story also takes no clip from the library, whose rows bear the names of their old card and not of whom they show.
+- **Accused people:** the narration script and Story Assist are now always told that an accused person is only accused ("terduga", "diduga"), whatever the post, a photo or a comment says. The card prompt asks for the same in a role. The run's card had said "pelaku"; that role never reaches the script, but the post's own words do.
+- **Replayed offline** on the 22 stored incident stories, with the first card's event rebuilt because it is not stored. Only the five clips of the two runs on this post are newly refused.
+- **Not covered:** a post about a victim still takes clips of other suspects. With the new rule this post would have kept no clip at all. The new prompt sentences were not tried on a paid model, and nothing checks the finished script for them.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,068 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. Then a fresh run.
+- Operator decision: whether a script may name a private person who is only accused.
+- Open: clips of other suspects on a victim's post; YouTube and X searches fail on the VPS.
+
 ## 2026-12-27 - Keep suspects of other cases out of commentary posts too
 
 - On the local branch `fix/weak-footage-clips`, on top of the clip fix below. Approved by the operator in chat. Not pushed.

@@ -616,6 +616,54 @@ def test_a_commentary_takes_an_accused_person_only_from_a_linked_title() -> None
     assert kept.queries == ["Lestari tiket"]
 
 
+def test_an_incident_takes_no_detail_from_a_case_beside_it() -> None:
+    """wf_70ee8eb1: the forged ID and the hall of another suspect's arrest joined this story."""
+    from adrie_control_plane.footage.context import grounded_card
+
+    first = ContextCard(
+        people=[CardPerson(name="Budi Contoh")], event="Penipuan tiket GRUP", place="Indonesia"
+    )
+    refined = first.model_copy(
+        update={"event": "Penipuan tiket GRUP di Istora dengan KTP palsu", "place": "Istora"}
+    )
+
+    def story(*titles: str) -> tuple[str, str]:
+        kept = grounded_card(refined, first, titles)
+        return kept.event, kept.place
+
+    beside = "Penipuan tiket GRUP: wanita ber-KTP palsu diamankan di Istora"
+    assert story(beside) == (first.event, first.place)
+    assert story(beside, "Budi Contoh ditangkap di Istora") == (first.event, first.place)
+    assert story("Budi Contoh pakai KTP palsu di Istora") == (refined.event, refined.place)
+    talk = first.model_copy(update={"main_kind": "commentary"})
+    said = refined.model_copy(update={"main_kind": "commentary"})
+    assert grounded_card(said, talk, [beside]).event == refined.event
+
+
+@pytest.mark.parametrize(
+    ("name", "role", "reason"),
+    [
+        ("Budi Contoh", "terduga pelaku penipuan tiket", "story"),
+        ("Budi Contoh", "Penipu tiket", "story"),
+        ("Budi Contoh", "korban penipuan tiket", None),
+        ("Budi Contoh", "pengacara tersangka", None),
+        ("Budi Contoh", "pelaku usaha kuliner", None),  # a trader is accused of nothing
+        ("HP", "tersangka pencurian", None),  # initials: no other caption can be asked for them
+        ("Pria Bertopi", "pelaku pencurian", None),  # a description, not a name
+        ("bocah", "pelaku penganiayaan hewan", None),
+    ],
+)
+def test_a_clip_must_name_a_suspect_the_post_names(
+    name: str, role: str, reason: str | None
+) -> None:
+    """wf_70ee8eb1: four clips of the same wave of fraud were kept, none of them on its suspect."""
+    card = ContextCard(
+        people=[CardPerson(name=name, role=role)], event="Penipuan tiket GRUP", place="Istora"
+    )
+    assert context_reason("Penipuan tiket GRUP di Istora, pelaku diamankan", card) == reason
+    assert context_reason(f"{name} bicara", card) is None or name == "HP"
+
+
 def _people(*names: str) -> ContextCard:
     return ContextCard(people=[CardPerson(name=name) for name in names])
 

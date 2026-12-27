@@ -32,6 +32,7 @@ from adrie_control_plane.domain.narration import (
     NarrationState,
     ScriptBeat,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE
 from adrie_control_plane.domain.skills import WorkspaceSkill
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES, DeliveryRules
 from adrie_control_plane.infrastructure.style_template_repository import (
@@ -193,6 +194,16 @@ def test_active_script_skills_sit_before_the_fact_rules_and_the_contract() -> No
     assert block in system and "Never in the script." not in system
     assert system.index(block) < system.index(SOURCE_RULES) < system.index(ANSWER_CONTRACT)
     assert built.skills.asked == [("ws_one", "narration_script")]
+
+
+def test_every_script_is_told_to_keep_an_accused_person_accused() -> None:
+    """wf_70ee8eb1: the post calls someone a scammer and nothing kept the script from it."""
+    built_in, custom = styled_ports(), styled_ports(TPL)
+    custom[0].style_templates = styles()
+    for project in (built_in, custom):
+        system = script_system(*project)
+        assert ACCUSED_RULE in system
+        assert system.index(ACCUSED_RULE) < system.index(ANSWER_CONTRACT)
 
 
 def test_no_skill_leaves_the_script_prompt_byte_identical() -> None:

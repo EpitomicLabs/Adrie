@@ -75,6 +75,7 @@ from adrie_control_plane.footage.context import (
     has_event_term,
     in_window,
     keep_story,
+    named_suspect,
     names_discussed_with_context,
     names_subject,
     names_subject_with_context,
@@ -2561,6 +2562,9 @@ class FootageBuilder:
         """Clips an earlier run kept for the same people join this run admitted: copied from
         storage, never searched, downloaded or checked again (spec 2026-11-15, 4.6)."""
         if state.workspace is None or self._ports.library_media is None:
+            return
+        # A stored clip bears its old card's names, not those of whom it shows (wf_70ee8eb1).
+        if named_suspect(card):
             return
         workflow, root = inputs.workflow_id, inputs.artifact_root
         now = self._clock()
