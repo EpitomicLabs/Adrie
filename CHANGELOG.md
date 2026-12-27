@@ -13263,3 +13263,11 @@ See docs/research/case-001-d-photo-real-results.md. Paid test on 35 real picture
 ### Next steps
 
 Operator decision: stop, or one new small test with new pictures and a different question, namely which new fact a picture gives away and which phrase says it. The approved product design is on hold until then. Separate decisions: the closing quotation mark fix, fetching every photo of a post and opening a photo by parts. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Second picture test, what a picture gives away
+
+See docs/research/case-001-d-photo-facts-results.md. Second paid test, Qwen 3.7 Flash alone, asking what a picture gives away instead of when it is safe. The fourth version of the question met the bar in both practice runs on the 35 used pictures. In the single exam on 32 new pictures it failed: definite waits 10 of 10 and 9 of 9, but one clear picture too early in both runs and 2 of 15 and 2 of 14 harmless ones held back, mostly because of leftover subtitles. One story got no answer in run 2. Recorded cost USD 0.061. Script tests 26/26 and scoring identical in two clean copies. The Python suite was not run because no product code changed. No push.
+
+### Next steps
+
+Stopped as agreed: creator photos stay as they are and the approved product design stays on hold. Operator decision on what follows, suggested the closing quotation mark in the phrase splitter after measuring how often it occurs. Separate decisions: fetching every photo of a post and opening a photo by parts. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
