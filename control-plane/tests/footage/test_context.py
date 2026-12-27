@@ -525,11 +525,72 @@ def test_a_refined_card_keeps_only_people_its_material_names() -> None:
         ],
     )
 
-    kept = grounded_card(card, "Heboh pria topi, begini kata Budi")
+    first = ContextCard(people=[CardPerson(name="Pria Topi")])
+    kept = grounded_card(card, first, ["Heboh Nama Asli si pria topi, begini kata Budi Contoh"])
 
     assert [person.name for person in kept.people] == ["Nama Asli", "Budi Contoh"]
     assert kept.queries == ["Nama Asli viral", "Budi Contoh klarifikasi"]
     assert [event.query for event in kept.related] == ["klarifikasi Budi"]
+
+
+def test_an_incident_takes_no_name_from_a_case_beside_it() -> None:
+    """wf_46377350: one suspect was made of three women from three titles about the same wave of
+    ticket fraud, and none of those titles spoke of the post or of anyone in it."""
+    from adrie_control_plane.footage.context import grounded_card
+
+    first = ContextCard(
+        people=[CardPerson(name="korbanasli", aliases=["korban"], accounts=["@korbanasli"])],
+        event="Penipuan tiket GRUP",
+        place="Jakarta",
+    )
+    refined = ContextCard(
+        people=[
+            CardPerson(name="korbanasli", aliases=["PW"]),
+            CardPerson(name="Rahayu", aliases=["R", "NF"]),
+            CardPerson(name="Lestari", aliases=["Tari", "NF"]),
+        ],
+        event="Penipuan tiket GRUP oleh Rahayu",
+        place="Istora",
+        queries=["Rahayu tiket GRUP", "Lestari tiket GRUP", "NF tiket GRUP"],
+    )
+    beside = ["Rahayu diduga menipu korban tiket GRUP", "NF jual tiket GRUP", "PW diamankan"]
+    linked = "korbanasli bertemu Lestari alias Tari soal tiket GRUP"
+
+    kept = grounded_card(refined, first, [*beside, linked])
+
+    assert [(p.name, p.aliases) for p in kept.people] == [
+        ("korbanasli", []),
+        ("Lestari", ["Tari"]),
+    ]
+    assert kept.queries == ["Lestari tiket GRUP"]
+    assert (kept.event, kept.place) == (first.event, first.place)  # it named the wrong person
+
+
+def test_a_described_subject_gets_a_real_name_only_from_a_linked_title() -> None:
+    from adrie_control_plane.footage.context import grounded_card
+
+    first = ContextCard(people=[CardPerson(name="pria bawa pedang"), CardPerson(name="Tuan Rumah")])
+    refined = first.model_copy(
+        update={"people": [CardPerson(name="Orang Baru", aliases=["pria bawa pedang"])]}
+    )
+
+    def subject(title: str) -> tuple[str, list[str]]:
+        person = grounded_card(refined, first, [title]).people[0]
+        return person.name, person.aliases
+
+    assert subject("Orang Baru ditangkap") == ("pria bawa pedang", [])
+    assert subject("Orang Baru datang ke\nTuan Rumah") == ("Orang Baru", ["pria bawa pedang"])
+
+
+def test_a_commentary_still_takes_the_figures_its_titles_name() -> None:
+    from adrie_control_plane.footage.context import grounded_card
+
+    first = ContextCard(main_kind="commentary", people=[CardPerson(name="Komentator")])
+    refined = first.model_copy(
+        update={"people": [*first.people, CardPerson(name="Pejabat", aliases=["Pak Menteri"])]}
+    )
+    kept = grounded_card(refined, first, ["Pejabat bantah kritik"])
+    assert kept.people == refined.people
 
 
 def _people(*names: str) -> ContextCard:

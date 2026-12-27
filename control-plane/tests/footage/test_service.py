@@ -1471,6 +1471,7 @@ async def test_sneakers_are_rejected_and_saiful_passes(store: FootageStore, tmp_
         _hits(
             _video(1, caption="Master Saiful ngamuk di USS"),
             _video(2, caption="Sneakers hitam putih yang simpel"),
+            _video(3, caption="Saiful alias Mutant minta maaf"),  # ties the name to the post
             query="Mutant USS Denny Sumargo",
         )
     )
@@ -1623,6 +1624,41 @@ async def test_an_older_case_never_rewrites_the_story(store: FootageStore, tmp_p
     assert [p["name"] for p in run.context["people"]] == ["wanita di loket tiket"]
     assert "penipuan tiket Orang Lama" not in _searched(search)
     assert "tiket ditukar orang lain" in _searched(search)
+
+
+async def test_a_suspect_of_a_case_beside_the_post_never_joins_its_story(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350: the titles were of the same days and the same kind of fraud, yet of other
+    sellers. The claims about them stay out of the notes too."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        people=[CardPerson(name="korbanasli")],
+        event="Penipuan tiket konser GRUP",
+        queries=["penipuan tiket GRUP"],
+        notes="Penjual menghilang di hari konser.",
+    )
+    refined = card.model_copy(
+        update={
+            "people": [*card.people, CardPerson(name="Rahayu", aliases=["R", "PW"])],
+            "queries": ["Rahayu penipuan tiket GRUP", "korban tiket GRUP lapor polisi"],
+            "notes": "Pelaku memakai KTP palsu.",
+        }
+    )
+    titles = ("Penipuan tiket GRUP, Rahayu dikawal polisi", "Penipuan tiket GRUP: PW diamankan")
+    search = Search(
+        _hits(*(_video(i, caption=t) for i, t in enumerate(titles, 1)), query=card.queries[0])
+    )
+    await _builder(store, search=search, card=Cards(card, refined), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert [(p["name"], p["aliases"]) for p in run.context["people"]] == [("korbanasli", [])]
+    assert run.context["notes"] == card.notes
+    assert "Rahayu penipuan tiket GRUP" not in _searched(search)
+    assert "korban tiket GRUP lapor polisi" in _searched(search)
 
 
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
