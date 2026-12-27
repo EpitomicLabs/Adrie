@@ -11,10 +11,12 @@ All notable changes to this project will be documented in this changelog.
 - **Proxy test:** after a failure the proxy is tested without the held address, so one dead address does not mark the proxy of all five accounts as failing.
 - **Threads search:** a fourth platform beside TikTok, YouTube and X. Signed out the search page holds no results, so one lease serves the queries, 5 to 10 seconds apart, at most three per search round. A login page, a challenge or a refusal stops it, and an expired session or a refusal is reported on the account.
 - **Reviewed by a second agent** (Codex) before the deploy. Fixed after it: a platform set to `anonymous` no longer spends its account on an X or Threads search; every part of Adrie agrees on an account's address; a site outage does not count against the account; other providers' proxy names stay untouched; a clip whose length the search did not list is measured against the 3 second and 15 minute limits.
+- **PR #212 reviewed by a third agent** (Antigravity). Fixed on this branch: more words that name another accused person ("membekuk", "dilaporkan", "DPO", "divonis", "calo") keep a clip from standing as background; more kinds of lists of accused people are refused ("nama-nama penipu", "top 3 scammer"), and "masuk dalam daftar buron" or "deretan fakta kasus tersangka" no longer are; a capital that only opens the event is not a distinctive word; an X error beside an empty result, and X's lock page, count as a refusal; a YouTube block followed by a slow address stays a block, where it was kept as an empty search for a day; slow addresses leave a download time for the leased account.
+- **Tests restored:** three tests of silent TikTok searches had been removed by mistake with the old X tests in `8a5d332c`.
 - **Threads clips:** the file is read from the post's page signed out, so no account is spent on a download.
 - **Tried live on the VPS**, no paid model and no run: one signed-in request returned six posts, four with a video. One of two found videos downloaded signed out, in 3 seconds.
 - **Not covered:** some Threads posts open only when signed in, as the other of those two; they count as a failed download. The new search code itself was not run live, only the request it is built on. Instagram is still not searched.
-- **Checks:** the new tests failed before the code. Python suite in eight parallel parts, 6,141 passed and 265 skipped. `make lint` clean. Self-reviewed.
+- **Checks:** the new tests failed before the code. Python suite in eight parallel parts, 6,185 passed and 265 skipped. `make lint` clean. Self-reviewed.
 
 **Next steps**
 
