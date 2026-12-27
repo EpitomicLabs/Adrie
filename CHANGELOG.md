@@ -13223,3 +13223,27 @@ See docs/research/case-001-d-reuse-results.md. In a synthetic draft a withdrawn 
 ### Next steps
 
 Return to Reviewer. Keep D and Stage 2 open. Decide separately whether the product should compare reused picks with current materials, and what to do with a leftover clip. Angell's own photos are still not planner candidates. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Push, PR, merge, deployment, render, audio, sources, R12, providers, imports, viewer contact, sharing, product edits and publication need separate authorization.
+
+## 2026-12-27 · Creator photos as planner choices, design and plan
+
+See docs/superpowers/specs/2026-12-27-creator-photo-choice-design.md. The operator chose approach 2: offer creator photos, hold one across phrases and keep a picture from giving away an unspoken phrase. The operator approved the design and one separate agent for the test stories on 2026-12-27. The execution plan is docs/superpowers/plans/2026-12-27-creator-photo-choice.md. Nothing was run, no product change. Reading the code also showed that one image per photo post is fetched and that the fallback video can disclose the role.
+
+### Next steps
+
+Operator review of the plan and a direct Executor assignment to run it offline. Keep D and Stage 2 open. Fetching every image of a post and opening a photo by parts stay separate and later. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of these notes, push, PR, merge, deployment, render, audio, sources, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Creator photo choice prototype, results
+
+See docs/research/case-001-d-photo-choice-results.md. Offline prototype outside the product, run as an approved Executor assignment. Holding a photo as one clip works and every pick reached the draft. The word rule that should keep a picture from giving the answer away caught one of four on eight new stories, and holding made a miss last longer. The design's bar was not met, so this stays in research. Separate product finding, not fixed: a closing quotation mark after a full stop hides the end of a phrase from the planner's splitter. 28 prototype tests passed, two clean runs matched. No product code, render, provider, commit or push.
+
+### Next steps
+
+Operator decisions: a paper test of whether a reader of meaning can say when a picture is safe, with new stories and separate agents, and whether the quotation mark finding becomes a small product fix. Keep D and Stage 2 open. Joining inside the product, fetching every image of a post, opening a photo by parts, first-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit, push, PR, merge, deployment, render, audio, sources, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · A reader of meaning decides when a picture is safe
+
+See docs/research/case-001-d-photo-meaning-results.md. Twelve new stories by a fresh Claude worker, judged blind by Antigravity on Gemini and by another Claude worker, started through Orca. Both matched the key on all 37 clear pictures. The unchanged word rule showed 17 of 18 spoiling pictures too early. The locked bar for writing a product design is met on paper. Readers saw descriptions, not pixels. Scorer tests 4 of 4, two clean runs matched. AGENTS.md no longer fixes a Reviewer and an Executor role: at the operator's request the Orca orchestration skill now decides how work is split. No product code, render, paid provider call, commit or push.
+
+### Next steps
+
+Operator decisions: a product design for choosing, holding and holding back photos that starts with a small real-picture test, and whether the quotation mark problem in the phrase splitter becomes a small fix. Keep D and Stage 2 open. Joining inside the product, fetching every image of a post, opening a photo by parts, first-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit, push, PR, merge, deployment, render, sources, providers, viewer contact and product edits need separate authorization.
