@@ -13281,3 +13281,21 @@ Source: only the `narrations` table of the local backup of 2026-12-27, read in a
 ### Next steps
 
 Suggested: measure in the same way how many posts behind real drafts have more than one photo before deciding on fetching every photo. Opening a photo by parts stays a separate decision. Creator photo waits stay on hold. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Commit of this note, push, PR, merge, deployment, render, providers, viewer contact and product edits need separate authorization.
+
+## 2026-12-27 · Creator photos never reach a draft, one cause found
+
+Asked how many posts behind real drafts have several photos, before deciding on fetching every photo of a creator's post. The stored data cannot answer that for creators' posts, because the number of images in a post is not kept. It showed something more basic instead: **no creator photo has ever reached a stored draft.**
+
+- The stored footage searches saw 209 photo posts on creators' profiles, all on TikTok. 162 did not fit the story. The other 47, 19 different posts in 10 runs, were all rejected as `media_failed`. None was admitted. All 56 Content Sets with a photo list have an empty one, and none of the 45 drafts holds a creator photo.
+- **A defect that can be reproduced offline:** `FfmpegFrameSource.frame_at` calls ffmpeg with `-ss 0` before the picture. For a JPEG this returns no frame, and the photo is thrown away. PNG and WebP work. Leaving `-ss` out makes JPEG work. Four JPEG variants fail on ffmpeg 8.0.1 in WSL, and the same command fails on 5.1.9 in two stored Adrie images. The footage tests use a fake frame reader, so they could not see it.
+- The same call reads the first photo of a post that has only photos (`footage/service.py`, `_reference`), so footage for such a post is chosen without its picture.
+- Not proven: that all 47 failed for this reason. A failed download is stored under the same reason, and neither is logged. Only a real run can show it.
+- Posts the operator starts from already bring all their photos. Of 52 different known posts, 1 has only photos and 5 mix photos and videos.
+
+The two paid tests on creator photos stand, but the feature they were for would have had no photos to work with. Fetching every photo of a creator's post has no effect until photos arrive at all.
+
+Source: the tables `workflow_reports`, `studio_import_drafts`, `footage_runs`, `footage_searches` and `footage_candidates` of the local backup of 2026-12-27, read in an offline container. The extracted copies were deleted. No product code, provider or TikTok request, restore or push.
+
+### Next steps
+
+Suggested: fix `frame_at` in the product, test first with a real JPEG, on its own branch from master, and log why a photo failed. Then one real run to see whether creator photos arrive. Decide on fetching every photo only after that. Product edit, commit, push, PR, merge, deployment and the real run need separate authorization. Creator photo waits stay on hold. Keep D and Stage 2 open. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked.
