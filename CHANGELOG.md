@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Hold one address per account, and search Threads for clips
+
+- On the local branch `feat/held-address-threads-search`, on top of `fix/footage-sources` (PR #212). The work is approved by the operator in chat; push and deploy are not. Not pushed.
+- **Record:** the VPS runs the branch image `cf9aebed` of PR #212 (`api` and `worker`, no migration) since 2026-12-27 18:47 UTC.
+- **Why:** all five accounts share one mobile proxy that gives every connection another address, so a signed-in account seemed to jump between networks within a minute. The last story came from Threads, and Threads was not searched for clips.
+- **Held address:** a lease now asks the proxy for an address of that account's own, through DataImpulse's session id. The provider holds it for 30 minutes, so an account can still change address between leases. A failure, or a lease that ends without an answer, moves the account to another. Other providers' proxies stay as they are. Twelve of twelve held addresses answered on the VPS.
+- **Proxy test:** after a failure the proxy is tested without the held address, so one dead address does not mark the proxy of all five accounts as failing.
+- **Threads search:** a fourth platform beside TikTok, YouTube and X. Signed out the search page holds no results, so one lease serves the queries, 5 to 10 seconds apart, at most three per search round. A login page, a challenge or a refusal stops it, and an expired session or a refusal is reported on the account.
+- **Threads clips:** the file is read from the post's page signed out, so no account is spent on a download.
+- **Tried live on the VPS**, no paid model and no run: one signed-in request returned six posts, four with a video. One of two found videos downloaded signed out, in 3 seconds.
+- **Not covered:** some Threads posts open only when signed in, as the other of those two; they count as a failed download. The new search code itself was not run live, only the request it is built on. Instagram is still not searched.
+- **Checks:** the new tests failed before the code. Python suite in eight parallel parts, 6,136 passed and 265 skipped. `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run on PR #212, then its merge after a look at the branch graph; push, pull request and deploy of this branch.
+- Open: whether posts that open only when signed in may be downloaded through the account; four questions of the embedded sign-in design; the X account.
+
 ## 2026-12-28 - Count an empty search as answered, and let plainly written events have background clips
 
 - On the branch `fix/footage-sources` (PR #212). Push and deploy approved by the operator in chat; merge is not.
