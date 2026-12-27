@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -39,6 +40,7 @@ from adrie_control_plane.acquisition.accounts.policy import (
     after,
 )
 from adrie_control_plane.acquisition.accounts.proxies import ProxyEntry, ProxyImport
+from adrie_control_plane.acquisition.accounts.route import pinned
 from adrie_control_plane.acquisition.accounts.vault import Vault, VaultError
 from adrie_control_plane.auth.models import BOOTSTRAP_WORKSPACE_ID
 from adrie_control_plane.infrastructure.account_models import WorkspaceRow
@@ -191,6 +193,8 @@ class SourceAccountStore:
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._vault = vault
         self._clock = clock
+        # Leases that ended without an answer, per account; a restart forgets them, which is fine.
+        self._unanswered: Counter[uuid.UUID] = Counter()
 
     @classmethod
     def connect(cls, database_url: str, vault: Vault) -> SourceAccountStore:
@@ -555,7 +559,9 @@ class SourceAccountStore:
             if leased_until is not None and row.leased_until != leased_until:
                 return
             row.leased_until = None
-            if outcome is not None:
+            if outcome is None:
+                self._unanswered[row.id] += 1  # maybe its address: the next lease takes another
+            else:
                 health = after(
                     Health(
                         status=row.status,  # type: ignore[arg-type]
@@ -755,7 +761,11 @@ class SourceAccountStore:
         proxy = None
         if row.proxy_id is not None:
             proxy_row = session.get(SourceProxyRow, row.proxy_id)
-            proxy = self._vault.open(proxy_row.proxy_ciphertext) if proxy_row else None
+            if proxy_row:
+                # One address per account, as a phone keeps its own; a failure moves it to another.
+                moved = self._unanswered[row.id]
+                held = f"{row.id.hex[:12]}{row.failure_count}n{moved}"
+                proxy = pinned(self._vault.open(proxy_row.proxy_ciphertext), held)
         # Spec 3.4 (amended 2026-10-14): only Camoufox gets a fingerprint, made on first use.
         fingerprint = None
         if engine == "camoufox":

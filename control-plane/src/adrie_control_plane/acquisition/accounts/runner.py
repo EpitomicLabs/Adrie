@@ -25,6 +25,7 @@ from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.policy import Outcome
 from adrie_control_plane.acquisition.accounts.profiles import AccountProfiles, leased_access
 from adrie_control_plane.acquisition.accounts.proxy_check import check_proxy
+from adrie_control_plane.acquisition.accounts.route import unpinned
 from adrie_control_plane.acquisition.models import AccountUse, AcquisitionReason, AcquisitionResult
 from adrie_control_plane.acquisition.platforms import platform_of
 from adrie_control_plane.infrastructure.source_account_store import (
@@ -71,7 +72,8 @@ async def proxy_verdict(check: Check, lease: AccountLease) -> str | None:
     """The failing proxy's test result, or None when it passes (a blip) or there is none."""
     if not lease.access.proxy:
         return None
-    verdict = await check(lease.access.proxy)
+    # The proxy itself, not the account's held address: one dead address says nothing about it.
+    verdict = await check(unpinned(lease.access.proxy))
     return None if verdict == "ok" else verdict
 
 

@@ -9,6 +9,7 @@ the direct way, then a few fresh ones. No account is spent.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from urllib.parse import urlsplit
@@ -30,6 +31,11 @@ def pinned(proxy: str, session: str) -> str:
     user = f"{parts.username}{joint}sessid.{session}"
     netloc = f"{user}:{parts.password}@{parts.hostname}:{parts.port}"
     return parts._replace(netloc=netloc).geturl()
+
+
+def unpinned(proxy: str) -> str:
+    """The proxy without the address `pinned` holds."""
+    return re.sub(r"(?:;|__)sessid\.[^:@;]*", "", proxy, count=1)
 
 
 class SignedOutRoute:
