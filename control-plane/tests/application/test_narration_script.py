@@ -577,6 +577,25 @@ def test_parse_script_sanitizes_caps_and_drops_tags_where_they_cannot_go() -> No
     assert len(fits.beats) == 3
 
 
+def test_the_initials_of_a_name_in_the_facts_are_supported() -> None:
+    """A script calls someone who is only accused by initials (operator, 2026-12-27)."""
+    facts = ScriptFacts(description="Penipu tiket Budi Contoh ngaku di kantor polisi")
+
+    def missing(text: str) -> dict[str, list[str]]:
+        beats = [{"beat": "main", "text": text}]
+        return unsupported_tokens(NarrationScript.model_validate({"beats": beats}), facts, [])
+
+    assert missing("Kata terduga pelaku B, uangnya habis.") == {}
+    assert missing("Kata terduga pelaku B.C., uangnya habis.") == {}
+    assert missing("Kata terduga pelaku BC. Uangnya habis.") == {}
+    assert missing("Kata terduga pelaku R, uangnya habis.") == {"main": ["R"]}
+    assert missing("Kata terduga pelaku CB, uangnya habis.") == {"main": ["CB"]}
+    script = NarrationScript.model_validate(
+        {"beats": [{"beat": "main", "text": "Uang habis."}], "headline": "Pengakuan terduga B"}
+    )
+    assert supported_headline(script, facts, []).headline == "Pengakuan terduga B"
+
+
 def test_unsupported_tokens_ignores_tags_and_preserves_sentence_start() -> None:
     script = NarrationScript(
         beats=[

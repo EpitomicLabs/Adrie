@@ -11,14 +11,14 @@ All notable changes to this project will be documented in this changelog.
 - **Event and place:** on an incident, both stay as read from the post when the new wording holds a distinctive word that neither the post's card nor a title naming someone from the post says.
 - **Clips:** when the post gives its suspect a real name, a searched clip must name that suspect. Initials and descriptions are exempt, because other captions word them differently. So are victims and traders ("pelaku usaha"). Such a story also takes no clip from the library, whose rows bear the names of their old card and not of whom they show.
 - **Accused people:** the narration script and Story Assist are now always told that an accused person is only accused ("terduga", "diduga"), whatever the post, a photo or a comment says. The card prompt asks for the same in a role. The run's card had said "pelaku"; that role never reaches the script, but the post's own words do.
+- **Names:** by the operator's decision, a private person who is only accused is called "terduga pelaku" with initials when the name is known, else "terduga pelaku" alone. Public figures and officials may be named. The check that drops a headline with a word the facts lack now knows the initials of the names in the facts. Story Assist gets a shorter rule, and its input now holds a saved prompt of full length, which failed before.
 - **Replayed offline** on the 22 stored incident stories, with the first card's event rebuilt because it is not stored. Only the five clips of the two runs on this post are newly refused.
-- **Not covered:** a post about a victim still takes clips of other suspects. With the new rule this post would have kept no clip at all. The new prompt sentences were not tried on a paid model, and nothing checks the finished script for them.
-- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,068 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
+- **Not covered:** a post about a victim still takes clips of other suspects. With the new rule this post would have kept no clip at all. The new prompt sentences were not tried on a paid model, and nothing checks the finished script for them. A picture of the post still shows whatever name or face it holds.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,070 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
 
 **Next steps**
 
 - Operator gates: push, pull request, deploy and merge, each on its own yes. Then a fresh run.
-- Operator decision: whether a script may name a private person who is only accused.
 - Open: clips of other suspects on a victim's post; YouTube and X searches fail on the VPS.
 
 ## 2026-12-27 - Keep suspects of other cases out of commentary posts too
