@@ -104,8 +104,8 @@ class FfmpegFrameSource:
                     "-nostdin",
                     "-v",
                     "error",
-                    "-ss",
-                    f"{second:.6f}",
+                    # Behind any `-ss`, even 0, ffmpeg gives no frame for a JPEG photo.
+                    *(["-ss", f"{second:.6f}"] if second > 0 else []),
                     "-i",
                     str(video),
                     "-frames:v",

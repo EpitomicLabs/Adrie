@@ -22,8 +22,10 @@ from sqlalchemy import create_engine
 from adrie_control_plane.acquisition.models import DiscoveredPhoto, DiscoveredVideo, SourceReport
 from adrie_control_plane.assembly.ports import AssemblyError
 from adrie_control_plane.attribution.adapters.discovery import CreatorListing
+from adrie_control_plane.attribution.adapters.frames import FrameError
 from adrie_control_plane.attribution.ports import AttributionError, Frame, Segment, Transcript
 from adrie_control_plane.footage.adapters.downloader import ClipError
+from adrie_control_plane.footage.adapters.photos import PhotoError
 from adrie_control_plane.footage.adapters.vision import FootageAnswer
 from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.footage.queries import FootageQueryAnswer
@@ -1303,6 +1305,31 @@ async def test_creator_photos_are_capped_at_three(store: FootageStore, tmp_path:
     assert result.photos == 3
     rejected = {c.url: c.reason for c in store.candidates("wf_a") if c.status == "rejected"}
     assert rejected[str(photos[-1].canonical_url)] == "story"
+
+
+async def test_a_lost_creator_photo_logs_its_cause_without_its_url(
+    store: FootageStore, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Refused(Photos):
+        async def fetch(self, url: str, target: Path) -> Path:
+            raise PhotoError("status 403")
+
+    class Unreadable(Frames):
+        async def frame_at(self, video: Path, second: float, *, width: int) -> Frame:
+            raise FrameError("ffmpeg_failed")
+
+    listing = CreatorListing(videos=[], photos=[_photo(1)])
+    for name, ports, cause in (
+        ("wf_a", {**_creator(listing), "photos": Refused()}, "status 403"),
+        ("wf_b", {**_creator(listing), "frames": Unreadable()}, "ffmpeg_failed"),
+    ):
+        caplog.clear()
+        inputs = dataclasses.replace(_creator_inputs(tmp_path), workflow_id=name)
+        with caplog.at_level(logging.WARNING, logger="adrie_control_plane.footage.service"):
+            await _builder(store, **ports).build(inputs)
+        assert [c.reason for c in store.candidates(name)] == ["media_failed"]
+        assert f"footage creator photo failed cause={cause}" in caplog.text
+        assert "http" not in caplog.text
 
 
 async def test_the_tiktok_page_card_is_kept_on_the_run(store: FootageStore, tmp_path: Path) -> None:
