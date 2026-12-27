@@ -12339,3 +12339,887 @@ Evaluate the two story orders against the current planner. Playback and viewer t
 ### Case 001 offline comparison preparation
 
 Reviewed the planner at f150bf05. With no model, fresh model requests return no picks. Local soundbite matching can still operate on available speech. The [local cuts plan](docs/superpowers/plans/2026-12-24-case-001-local-cuts.md) separates this baseline from two controlled edits. WSL planner service and assignment checks passed 34 tests with two existing Starlette deprecation warnings. Execution, playback and comprehension checks remain open.
+
+### Case 001 local cuts rendered
+
+Rendered three silent 16-second cuts outside Git from the two matched posts: A follows the offline planner, B gives the answer first, C delays it. [Results](docs/research/case-001-local-results.md). The real planner ran with no model and picked nothing for all 8 phrases, so A is the August video running on by host fallback. It never considered the December photo. B and C are hand edits that differ only in frames 0-89, checked before encoding. Each file has 480 frames at 30 fps, 540 x 960, no audio, and decodes without errors. Planner and assignment tests: 34 passed, two existing Starlette warnings. No product code changed. Normal-speed viewing, sound and comprehension are untested.
+
+**Next steps**
+
+- Reviewer: watch the three cuts at normal speed, then decide whether the ending should say that the August post already named the role.
+- Roadmap stage 4: show B and C to separate first-time viewers. Needs the operator's approval.
+- Operator gates, each with its own approval: a planner run with a paid model, any new capture, push, PR, merge and deployment.
+- Carried forward: creator photos are not planner candidates, and text inside the picture can give the answer away.
+
+### Case 001 R3 controlled revision
+
+The Reviewer accepted R2 as a technical experiment and asked for an editorial revision before any audience test. Revised B and C are rendered outside Git; cut A stays as the R2 baseline. [R3 results](docs/research/case-001-r3-results.md). The ending now says first that the August 2026 post already named the role, then gives the concern about village education; the cropped quote is gone. C's opening has a neutral label in the slot where B shows the answer. The cuts differ only in frames 0-89, inside that label line. Both have 480 frames at 30 fps, 540 x 960, no audio, and decode without errors. All R1, R2 and source files are unchanged. Four planner findings are recorded as research only. No product code changed. Normal-speed viewing and comprehension are untested.
+
+**Next steps**
+
+- Reviewer: watch both R3 cuts at normal speed and accept or correct the copy.
+- R4 motion design: needs its own plan, with R3 as the control without motion.
+- Roadmap stage 4 viewer test: needs the operator's approval. B shows the answer for 6 s and C for 3 s, so recall alone cannot settle the timing question.
+- Operator gates, each with its own approval: commit, push, PR, merge, deployment, a paid planner run and any new capture.
+
+
+## 2026-12-24 — Case 001 R4.1 opening motion
+
+[Results](docs/research/case-001-r4-results.md). R3 reproduced at 39baf92a. The red check found one distinct opening frame, then both motion cuts passed with 90. Only portrait pixels in frames 1–89 changed relative to each control. Two 480-frame silent outputs decoded cleanly and reached approximately 105.97% scale. No human playback judgment.
+
+### Next steps
+
+- Compare each R4.1 cut at 1x against its matching R3 control. Human viewing and first-view comprehension remain untested. Viewer outreach requires separate authorization.
+- R4.2 proposal: test portrait size and placement with motion and wording fixed. Measure image softness and face visibility before adding any more movement.
+- No product changes, paid runs, live capture, commit, publication, PR, merge or deployment. Each operational gate remains separate.
+
+
+## Case 001 R4.2 — Portrait framing
+
+[Results](docs/research/case-001-r4-2-results.md). Local research only. Both silent cuts passed the 480-frame decode and raw frame checks. Portrait area grew from 26.7% to 49.6% of the canvas with a visible softness tradeoff. The 300 August frames were unchanged before encoding. No product changes.
+
+### Next steps
+
+- Review the matching R4.1 and R4.2 labels at 1x. Keep the earlier crop as a control for softness.
+- R4.3 proposal: test progressive typography without changing portrait geometry or the reveal time. Check that the question is not repeated unnecessarily.
+- Human comprehension is untested. Audience outreach, new capture, paid runs, commit, push, PR, merge and deployment remain separate decisions.
+
+
+## Case 001 R4.3 — Progressive headline emphasis
+
+[Results](docs/research/case-001-r4-3-results.md). Two local silent MP4s rendered. The R4.2 control failed the change assertion as expected. Both trials passed with 24 changed raw frames, 456 unchanged. No change to role disclosure, framing or product code.
+
+### Next steps
+
+- Review each cut against the matching R4.2 version at 1x. Human attention and comprehension remain untested.
+- R4.4 proposal: isolate caption grouping and the repeated opening question before adding subtitle motion. Keep attribution and the August chronology intact.
+- Viewer outreach, paid runs, new capture, commit, push, PR, merge and deployment remain separate decisions.
+
+
+## Case 001 R4.4 — Caption groups and motion
+
+[Results](docs/research/case-001-r4-4-results.md). Use rev1. Four local cuts with nine cues. Only 36 of 480 raw frames differ per matched static vs moving pair. The revised answer holds for three seconds. No product code changed.
+
+### Next steps
+
+- Compare moving and static captions for the same opening at 1x. No viewer or continuous human playback results yet.
+- R4.5 proposal: test selective emphasis on a meaningful phrase with cue boundaries fixed. Preserve the source date and compare against rev1.
+- Viewer outreach, paid runs, live capture, commit, push, PR, merge and deployment require separate operator decisions.
+
+
+## Case 001 R4.5 — Selective caption emphasis
+
+[Results](docs/research/case-001-r4-5-results.md). Six local variants plus two unchanged R4.4 rev1 controls. All passed full decode. The date and closing accents changed exactly 48 and 42 raw frames per opening, respectively. No product changes or viewer results.
+
+### Next steps
+
+- R4.6: compare integrated treatments against matching controls. Preserve a no-accent option. Carry source dates and uncertainty into the R5 visual association study.
+- Review at 1x. Audience testing, paid services, capture, commit, push, PR, merge and deployment remain separate operator decisions.
+
+
+## Case 001 R4.6 — Integrated motion
+
+[Results](docs/research/case-001-r4-6-results.md). Six local silent outputs plus the R4.5 pair. The timing contrast changes 18 raw frames per opening. Emphasis changes 80 against the matched plain version. The background is derived only from visible edges. No product changes or viewer results.
+
+### Next steps
+
+- R5: test visual associations with a hold control and an explicitly illustrative insert. Keep chronology and source attribution. Include a case where no insert is warranted.
+- Continuous 1x review and audience comprehension remain open. Outreach, external services, capture, paid runs, commit, push, PR, merge and deployment remain separate operator decisions.
+
+
+## Case 001 R5.1 — When to show two source dates
+
+[Results](docs/research/case-001-r5-1-results.md). Local rule prototype selected one illustration in seven groups. Ten offline tests passed. Both 16-second outputs changed only frames 270–359 against R4.6 full. No product code changed.
+
+### Next steps
+
+- R5.2: test an object relationship beyond dates, such as physical wear and a documented usage quantity. Include missing data, wrong object and a hold control. Test a different claim about the same subject and date before broadening the selector.
+- Human 1x playback and first-view understanding remain open. Audience outreach, paid services, new capture, commit, push, PR, merge and deployment require separate operator decisions.
+
+## R5.2 — Object evidence and a matched hold
+
+Local research at 39baf92a. Two synthetic object stories, seven new tests, ten R5.1 regression tests and twelve mock DOM states passed. The claim guard rejected an unrelated statement that previously triggered the timeline. No product changes or video render. See docs/research/case-001-r5-2-results.md.
+
+### Next steps
+
+Test the same captions and durations with and without the insert in a local Remotion study. Check whether a novel paraphrase can be bound to evidence without accepting an unrelated claim. Human playback and comprehension remain open. Audience outreach, new capture, provider spend, commit, push, PR, merge and deployment each require separate authorization.
+
+## R6 — Matched timeline motion
+
+On 39baf92a, Remotion 4.0.548 and HyperFrames 0.10.68 rendered the same three-second connector. Of 90 PNG pairs, 55 matched exactly and 35 differed by at most 271 pixels per frame. All six silent 16-second cuts decoded fully. The benchmark covers a single motion layer. Editorial benefit remains unknown. See docs/research/case-001-r6-results.md.
+
+### Next steps
+
+Compare static and moving versions within one opening at normal speed. Test a different visual explanation against the same control, retain the object and paraphrase tests from R5.2. Audience outreach, new capture, provider spend, commit, push, PR, merge and deploy each require separate authorization.
+
+## R7 — Full Remotion creative directions
+
+At 39baf92a three local C compositions rendered from the same source windows and nine cues. All three passed 480-frame decode, caption bounds and credit presence checks. Reviewed 22 sampled frames per cut. Three mock player switches and review ZIP integrity passed. See docs/research/case-001-r7-results.md. Human playback and comprehension remain untested.
+
+### Next steps
+
+Isolate the December star marker by holding the card layout fixed with and without it. Check whether it helps identify the post or suggests an endorsement. Keep the earlier object and paraphrase tests open. Audience outreach, new capture, provider spend, commit, push, PR, merge and deployment each require separate authorization.
+
+## Case 001 R8.1 — Star motif isolated
+
+[Results](docs/research/case-001-r8-1-results.md). Four silent ObjectStory cuts at 39baf92a: no star, no star in the date comparison, R7 unchanged, and star held still. R7 reproduced with 480 of 480 identical frames and a byte-identical MP4. The variants differ from it in 270, 90 and 26 frames, only inside the star region. All 1,920 encoded frames decoded. The star starts 18.7 px beside the accessory it echoes and appears only on December images. No human playback or comprehension result. No product changes.
+
+### Next steps
+
+- Reviewer: watch the four neutral clips at normal speed before opening the key, then keep, drop or replace the star.
+- Next research step, needing its own plan: choose an object from frames and evidence, with an answer key written first, a second story and a case where no motif is right.
+- Still open: the R5.2 paraphrase test and first-view comprehension.
+- Audience outreach, new capture, provider spend, commit, push, PR, merge and deployment each require separate authorization.
+
+## 2026-12-25 | R8.1 review and R8.2 planning
+
+R8.1 passed the independent PNG comparison at 39baf92a. A, B and D differed from C in 270, 90 and 26 frames. C matched R7. Prefer A provisionally because the extra star singles out December while the text refers to August. Review used sampled frames and paced decoding. Continuous human viewing remains open. Playback clocks do not prove simultaneous presentation. Reproduce with fresh outputs and use archive-relative manifests.
+
+Prepared docs/research/r8-2-decision-key.md with 15 cases plus local design and plan under docs/superpowers. Verified case numbering, new document links, whitespace and git diff --check. No R8.2 predictions, product changes or audience evidence.
+
+### Next steps
+
+Authorize the offline R8.2 diagnostic separately. Freeze inputs before prediction, compare visibility and editorial decisions, then return failures for review. Carry forward paraphrase testing, human playback, comprehension and transfer. Audience contact, capture, provider use, commit, push, PR, merge and deployment each require separate authorization.
+
+## 2026-12-25 | R8.2 offline diagnostic
+
+At 39baf92a, two hand-selected crops matched 16 visible instances with zero detections in four absent checks. All three tracks matched 15/15 planned decisions and evidence sets. Removing star detections changed no actions. Removing scarf detections changed one. Three of six extra sentences triggered unsupported comparisons. See docs/research/r8-2-results.md.
+
+Seven R5.2 tests and five new tests passed. All 28 frozen hashes remained stable. A clean repeat matched five outputs byte for byte. All 25 ZIP manifest entries verified. No product or render changes.
+
+### Next steps
+
+Review the three false comparisons and design an independent subject, certainty and question test before style selection. Keep open unprompted discovery, cross-story transfer, human playback, first-view comprehension and sound. Audience contact, capture, provider use, commit, push, PR, merge and deployment each need separate authorization.
+
+## 2026-12-25 | R8.2B subject and claim checks
+
+Local research at 39baf92a. R8.2 accepted three unsupported comparisons in six old probes. The scoped guard accepted none and matched all 30 designed cases. It then failed six extra self-role tests. A separate revision passed those known regressions. IndoBERT nearest-example retrieval missed three useful comparisons. CLIP retrieved 16/16 preselected crops. Eleven tests passed and nine JSON outputs matched on a fresh repeat. See docs/research/r8-2b-results.md.
+
+### Next steps
+
+Review the language failures before style selection. Test new natural narration with independently supplied evidence and ambiguous speakers. Open work includes object discovery without crops, human playback, comprehension, sound and transfer. Audience contact, new capture, provider use, commit, push, PR, merge and deployment each require separate authorization.
+
+## 2026-12-25 | R8.2C contextual editing
+
+At 39baf92a, the scoped raw rules matched all 22 development cases but only three of 12 additional sentences. Seven unsupported inserts and two missed opportunities remain. Three manual paper edits share five beats. Compare A and B first. Ten tests passed, 12 locked inputs were unchanged, five outputs reproduced exactly, six page views passed at two widths and 22 ZIP entries verified. See docs/research/r8-2c-results.md.
+
+### Next steps
+
+Review A versus B at 9–12 seconds. Keep automatic inserts off. Test fresh speaker and topic changes with independently annotated sources before style selection. Human playback, comprehension, audio and transfer remain open. Audience contact, capture, provider use, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | R8.3 creative direction pilot
+
+At 39baf92a the assistant authored three paper edits from a new synthetic coach brief. A deterministic check linked L54 to its two records. B's fourth beat has a reversible revision. Ten tests passed, five beats and the toggle passed at 390, 820 and 1150 pixels, and a clean rebuild matched. All 16 ZIP entries in the manifest verified. No independent preference result or automatic creative planner. See docs/research/r8-3-results.md.
+
+### Next steps
+
+Review B's two versions at 9–13 seconds. Test the ability to withhold a graphic when the departure record is absent. Keep the R8.2C speaker and topic failures open. First-view recall, sound and real-source transfer remain untested. Audience contact, new capture, provider use, commit, push, PR, merge and deployment each require separate authorization.
+
+## 2026-12-25 | R8.4 midnight motion study
+
+At 39baf92a, rendered three silent 16-second Remotion directions plus a matched B draft. All 1,920 final frames decoded. B differs from its draft only in the repeated source lines for frames 270–389. Ten Python tests, 480 timing states, a missing-record check, ten browser frame seeks and 44 ZIP entries passed. See docs/research/r8-4-results.md. No product changes or audience evidence.
+
+### Next steps
+
+Review the B pair at normal speed. Next test motion against a static control in a single design before interpreting cross-style preferences. Carry forward R8.2C speaker and topic failures, unprompted object discovery, human comprehension, sound and transfer. Audience contact, new capture, provider use, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | R8.5 motion and label timing
+
+On 39baf92a, five silent 480-frame Remotion cuts passed decoding and spatial isolation. B matched R8.4 B byte for byte. E retained C's marker positions and changed 28 label frames. Both labels settled for 68 frames versus 63 in C and 120 in static A. Ten Python tests, motion checks, 14 browser seeks and 53 archive entries passed. See docs/research/r8-5-results.md. No viewer result or product changes.
+
+### Next steps
+
+Compare A, C and E at normal speed, especially whether early numbers imply the interval has already finished. Keep the caption timing fixed. First-view recall, R8.2C attribution errors, sound and real-story transfer remain open. Audience contact, capture, provider use, commit, push, PR, merge and deployment each need separate authorization.
+
+## 2026-12-25 | R8 marker replication and R8.5 timing audit
+
+The selective, plain and marked outputs were byte-identical to R8.1 B, A and C respectively. Count only the new matching and abstention checks. Eleven tests passed. In R8.5 E, the seven-minute glyphs approached final appearance five frames before midnight. See docs/research/case-001-r8-results.md. The latest motion baseline remains R8.5.
+
+### Next steps
+
+Compare E against a matched revision that adjusts only the first label so it settles at midnight. Keep A and C as controls. Review at normal speed. Human comprehension, attribution, sound and transfer remain open. Audience outreach, new capture, provider use, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | Restore the Instagram research priority
+
+Reviewed the saved Venimee observations against Folkative Case 001. The synthetic coach pilot expanded into a motion study without resolving the original storytelling question. Keep its results as a side study. See docs/research/case-001-reference-return.md for all eight editorial decisions and the proposed paper edit. No fresh playback, render or product change.
+
+### Next steps
+
+Prepare the matched scarf detail and hold comparison on Angell. Check source attribution, privacy and unintended promotion inferences. Leave the coach timing revision parked. Human comprehension and audio remain open. Audience contact, new capture, provider use, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | R9 · Angell scarf and hold
+
+At 39baf92a two complete local Remotion cuts returned to the Instagram reference study. Both passed 480 paired state checks, 960 decoded frames in total, 390 identical PNG pairs and 90 differences limited to the picture. A draft caption overflow was corrected and both versions rendered again. ZIP integrity and 14 mock player switches passed. See docs/research/case-001-r9-results.md. The edit is manual. No viewer result.
+
+### Next steps
+
+Test scarf, accessory and hold selection against the purpose of the shot with missing-clue and unsupported-job controls. Keep the synthetic coach study parked. Audience testing, new capture, paid services, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | R10 · Scarf, accessory or hold
+
+The local selector maps the five supplied Angell beats to R9 Detail. The initial rule passed 20 designed cases but only 6 of 16 additional probes. The revision passed the known 36 and 10 of 16 further probes, missing three claim warnings. R9 timing and hashes, rule tests, 52 mock states and archive integrity passed. See docs/research/case-001-r10-results.md. No product changes, audience findings or new render.
+
+### Next steps
+
+Separate attribution review from visual selection on Angell. Preserve missed claims and paraphrases as regressions. Keep the coach study parked. Audience contact, new capture, provider spend, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | Angell creator carousel
+
+At 39baf92a four public creator photos were recovered at advertised dimensions and used with the August video in a manual 20-second Remotion study. Verified all 600 frames, 24 samples and 226 package entries. No product code changed. See docs/research/case-001-carousel-results.md.
+
+### Next steps
+
+Give the offline selector all four photos and the archive, preserving source order separately from cut order. Test claim handling, useful omissions and missing evidence. Human comprehension and audio remain open. New collection beyond this case, outreach, paid services, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | Angell style audit
+
+Re-decoded the final cut and eight Venimee references. Low visual change measured 63.11% versus a 21.20% median. The quietest exact repeats cluster around the guessing and answer beats. See docs/research/case-001-carousel-audit.md. No video edits, listener study or audience results.
+
+### Next steps
+
+Compare a clue-first opening and a clearer transition to education separately. Preserve attribution and chronology. Keep claim review open. Audience outreach, provider spending, new material, commit, push, PR, merge and deployment require separate authorization.
+
+## 2026-12-25 | Angell editorial revision
+
+Full edit, opening-only and closing-only controls rendered against the preserved original. All 2,400 frames decoded, both comparison windows verified before encoding, 16 mock switches and ZIP checks passed. Exact repeats fell from 158 to 9. Low-change pairs fell from 63.11% to 61.27%. No human preference finding. See docs/research/case-001-carousel-revision.md.
+
+### Next steps
+
+Review opening and closing separately. Check attribution and claim handling against the full creator inventory. Human tests, audio work, new material, paid providers, commit, push, PR, merge and deployment require separate operator decisions.
+
+## 2026-12-25 | Angell narrated pilot and free discovery research
+
+One authorized ElevenLabs request for 285 characters. Matched silent and narrated 23-second cuts share identical H.264. Verified 690 frames and ZIP contents. Synthetic 100k SFX prompt sizing gave 8.65 million characters versus 1,038 for 12 candidates. See docs/research/angell-narration-search-library.md, free-search-audit.md and asset-source-audit.md. No product, import, provider-account configuration or deployment changes.
+
+### Next steps
+
+Review the voice against the matched silent control. Freeze the claim and rights test set before introducing bounded library retrieval or optional web search. Keep all automatic publication off. Audience contact, new material, further provider spending, product implementation, commit, push, PR, merge and deployment require separate operator decisions.
+
+## 2026-12-25 | Angell R11 claim review and visual decisions
+
+Stage 2, research 39baf92a. See docs/research/case-001-r11-results.md. The manual pilot is unchanged. The label starts at frame 335, after the formal portrait at 294. Matched streams, R9 hashes, four timeline checks, isolated tests and fresh-copy reproduction passed. R10, R10b and R11 scored 32, 46 and 52 of 52 known cases, then 6, 5 and 9 of 16 reserved. R11 missed all four useful reserved details, falsely warned five times and accepted two unsafe compound claims in separate probes. No unattended use or product verification.
+
+### Next steps
+
+Keep Stage 2 open. Review each clause against the named speaker and dated source, including mixed true and unsupported statements. Freeze fresh paraphrases before retesting. Then consider separately authorized R12 bounded asset research with rights and no-insert controls. Human 1x validation and first-view recall remain open. Audience contact, new collection, provider use, imports, rendering, product changes, commit, push, PR, merge, deployment, restart and publication each require separate approval.
+
+## 2026-12-25 | Angell R11.1 clause review and editorial relationships
+
+Stage 2, research 39baf92a. See docs/research/case-001-r11-1-results.md and docs/research/case-001-r11-1-editorial.md. R11 gave one verdict per line, so one safe phrase cleared the rest. R11.1 judges each clause, its speaker and its attached source separately from the picture. On 48 reserved lines it accepted 0 of 15 unsupported (R11 2), with 9 false warnings (R11 11), 7 of 11 details missed (R11 11) and no false inserts. All 102 known rows passed. In a post-lock audit 9 of 25 bad lines still passed (R11 11), because the rules do not read relationships between known words. "Kepala SD" was also misread. Neither was tuned after opening. Fourteen tests and a byte-identical fresh-copy run passed, and 24,431 earlier case files are unchanged. The editorial study names the joke-to-archive turn at f450 as the weakest cut and prepares paper edits only. No product code, render, narration or audience evidence.
+
+### Next steps
+
+Keep Stage 2 open. The Reviewer decides whether R11.1 stays a warning list for a human or whether R11.2 plans explicit who-did-what records with fresh reserved cases. Decide separately whether to render paper edits A, B and C against the pilot. Human 1x viewing and first-view recall remain open. R12 bounded asset research stays separate, with rights and no-insert controls. Audience contact, new collection, provider use, imports, rendering, narration, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-25 | Angell R11.2 relationships between beats
+
+- Studied the turns in all eight local Venimee references, with observation and reading kept apart. Most turns that change clothing, place or date safely have a stated reason or carry something across. Eight videos support no general rule.
+- Built an offline critic for consecutive beats and a relation layer over the frozen R11.1 word lists. All six Reviewer findings are now regression tests.
+- It returns BRIDGE at pilot frame 450 for a possible job change. A person must supply the clothing action, and the rule was written after the assignment named the frame. This is not independent discovery.
+- It does not notice that the question at frame 554 belongs to the joke, gives one false warning at frame 294 and cannot value a pause.
+- Reserved cuts, opened once after the lock: 42 of 48 exact actions and 1 of 26 risks missed, against 18 missed when the last beat is judged alone. Gold and code share one rubric, so this does not measure viewer judgment.
+- Reserved lines: 26 of 40 correct against 22 for R11.1, 0 of 12 unsupported accepted, 9 of 18 safe lines flagged.
+- Challenge after the lock: 3 of 10 unsupported lines accepted and 4 of 12 cut risks missed. Not repaired.
+- Compared the pilot with paper versions A to E. Removing or moving the joke does not clear the frame-450 warning. No winner declared.
+- Verification: 24 tests, 14 outputs byte-identical in a fresh copy, four timeline checks, 24,431 earlier files and the pilot unchanged. Repository `unittest discover` finds 0 tests and exits 5. `git diff --check` exits 0.
+- One separate agent wrote the reserved cases. Self-review only. No product code, render, narration, network, provider call or commit.
+- Notes: `docs/research/case-001-r11-2-results.md` and `docs/research/case-001-r11-2-editorial.md`.
+
+### Next steps
+
+Keep Stage 2 open. The Reviewer decides whether the critic is useful as a checklist for a human editor. The suggested experiment is the pilot against version E with identical sound. Before more rules, test whether two people describe the same pictures alike. Open repairs are one source per statement, a job mentioned inside a caveat, "sebelum" read as a date, and setup and question as a pair. Human 1x viewing and first-view recall remain open. R12 bounded asset research stays separate. Rendering, narration, audience contact, new collection, provider use, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-25 | Angell R11.3A visible events, setup and timing
+
+- Two isolated local model readers described the prepared pictures and the archive without critic answers. Both reported assignment text in their inherited context, so they were not fully blind. They agree on subject, text, hands, clothing state and 11 changes of movement within one 4-frame tile. They disagree on "nearly still" (overlap 0.33).
+- The blazer is already worn at frame 450 and only adjusted. R11.2's "dressing" was wrong. The collar movement falls on the spoken words "jabatan itu" (525 to 547), and movement starts again near 676.
+- Corrected in the new note, with R11.2 left frozen: frame 450 never needed earlier job words, version E at 554 to 594 is not still, and the picture is not still to the end.
+- All seven Reviewer findings reproduced first. Six are now regression cases with a new answer. The length of a silent gap still changes nothing, by choice, and gives `unknown`. `probes4` remains skipped in the frozen R11.2 test.
+- Built `timeline.py`, 74 lines, with sources, visible events, texts and lines kept apart. A late action in one source gets the same answer as the same action at a cut.
+- Scores against the key: known 60 of 60, development 69 of 69, reserved 56 of 56, after lock 33 of 34. The miss is a wrong label of ours, unchanged. The reserved author objected to 14 of 56 key answers, and only 10 of 17 free reader notes match the prototype. The picture value answer should not be used.
+- Without the manual note that a blazer can suggest a job, every reading disappears. This is the strongest remaining weakness.
+- Neither reader connected the joke to the question about change. With this recording the joke stays in silence only for gaps of 94 to 109 frames.
+- Paper plans: E1 face first is feasible but has hands in about 45 of 109 frames and is 2.5 times enlarged. E2 larger date is the cleanest single change. E3 card needs its own date and repeats a photo. Nothing rendered.
+- Verification: 9 tests, 13 outputs byte-identical in a fresh copy, 11 broken rules each caught, 24,700 earlier files, the pilot and four timeline checks unchanged. Repository `unittest discover` finds 0 tests and exits 5. `git diff --check` exits 0.
+- Two readers and one case author were separate agents. Self-review only. No product code, render, audio, network, provider call or commit.
+- Notes: `docs/research/case-001-r11-3a-results.md`, `docs/research/case-001-r11-3a-perception.md` and `docs/research/case-001-r11-3b-render-plan.md`.
+
+### Next steps
+
+Keep Stage 2 open and return to the Reviewer before rendering. The Reviewer decides whether event timing replaces source changes in the human checklist and whether the picture value answer is dropped. R11.3B would render E2 and E1 next to the pilot with identical sound. Before more rules, ask real people what the blazer suggests, without hints. Open follow-ups are noticed against merely visible text, quiet waits after a question, near-simultaneous events, one definition of "nearly still", and `probes4`. Rendering R11.3B, viewer contact, new narration or sound, new sources, R12 asset research, provider use, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-25 | Angell R11.3B matched archive renders
+
+See docs/research/case-001-r11-3b-results.md. On research 39baf92a, E2 changed the date for 104 frames and E1 changed the crop for 109. Raw pixel isolation, three full decodes (2,070 frames), matching AAC packets and PCM, 30 simulated switches and four ZIP entries passed. E1 visibly softens the face and retains hand movement. No human playback verdict, audience result or product change.
+
+### Next steps
+
+Keep Stage 2 open. Review one cut at 1× with sound before comparing. For any separately approved first-view study, ask for the sequence unaided, then which post was earlier and what Angell wanted to change. Record invented appointment dates or promotions separately from preference. Keep the meaning of the blazer, perceived stillness, the final hand movement and probes4 open. Viewer contact, additional renders, new audio, providers, collection, R12, imports, product work, commit, push, PR, merge, deployment and publication remain separate decisions.
+
+## 2026-12-25 | Angell R11.3B rev1
+
+The operator preferred E2 and found the upper archive label distracting. E2A removes the label for 240 frames. E2B also colors “Agustus” for 104 frames. Verified raw isolation, 2,070 decoded frames, identical audio and an offline Edge comparison. No audience result. See docs/research/case-001-r11-3b-rev1.md.
+
+### Next steps
+
+Keep Stage 2 open. Compare E2A and E2B at 16 and 17.8 seconds, then watch a full cut at normal speed. Check whether the post order is clear without the year. The recording and appointment dates remain unknown. Keep the blazer interpretation, final hand movement and probes4 open. Audience contact, more renders, new audio, providers, collection, R12, imports, product work, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-26 | Angell R11.4A creative planning
+
+- Main find: photo 1 holds six typed lines by Angell. The two wrong guesses in the voice are her own dodges, and the fixed recording has a gap or a matching phrase for every line. E2B shows only the lower selfie. No earlier note recorded this.
+- One isolated agent read E2B without its history. Three isolated proposers wrote 71 raw ideas and nine plans, one of them without the references. All three used her typed lines.
+- Re-read all eight Venimee references for 30 links: idea, question, object, link, return and what would mislead. Nine candidate principles, each with a counterexample.
+- 56 candidates in nine stretches with source, risk, removal cost and material status. Three directions A, B and C as frame-accurate paper edits, plus one deliberately bad edit.
+- Two isolated critics judged five unnamed versions with eleven frozen questions and no total. They agreed on 7 of 9 picks and rejected the bad edit. Both would remove the closing edge, the returning scarf and the comic opening first. They disagree on the joke before "Sejak Agustus".
+- Selection rule, 37 lines, frozen before use: 1 and 2 of 9 critic picks, noun matching 4 and 3, E2B 3 and 3. It refused 17 unsafe ideas and no critic picked any of them. One changed label moved 94 of 496 picks. All ideas and labels came from people or model agents.
+- Render candidates V1, V2 and V3 each change one stretch of frames. They were built after the critique and nobody has judged them as wholes.
+- Verification: 38 tests, red first, 11 data files identical in a fresh copy, 28,852 earlier case files and 25,107 archive files unchanged, E2B hash matches. Repository `unittest discover` finds 0 tests and exits 5. `git diff --check` exits 0.
+- All agents share a model family and saw parts of the project context. No viewer, render, audio, network, provider call, product change or commit.
+- Notes: `docs/research/case-001-r11-4a-results.md`, `case-001-r11-4a-associations.md`, `case-001-r11-4a-directions.md` and `case-001-r11-4b-render-plan.md`.
+
+### Next steps
+
+Keep Stage 2 open and return to the Reviewer before rendering. The suggested next stage is R11.4B: render V1, her own typed lines as the opening, next to the unchanged E2B. V2 tests the joke before "Sejak Agustus", V3 tests an ending at rest.
+
+Operator gates, each needing its own approval:
+
+- a new crop of photo 1, already collected, with the upper selfie and her six typed lines
+- rendering V1, V2 or V3
+- any crop of her own August text
+- viewer contact
+- new narration, sound or drawn shapes
+- new sources, R12 asset research, provider use and imports
+- product changes, commit, push, PR, merge, deployment and publication
+
+Open follow-ups: whether "Gen z ambil alih, sejak Agustus" suggests a start date, whether the returning smile is a payoff or a repeat, her slightly parted lips at 573 to 595, readability of her small type on a phone, the meaning of the blazer, perceived stillness, the post order without a year, and `probes4`.
+
+## 2026-12-26 | Angell R11.4B V1
+
+The operator authorized one photo 1 crop and one offline render. V1 reveals the six lines and the smile in frames 0–297. E2B remains the control. Five isolated tests passed. Both 23-second files decoded fully. All 392 subsequent frames match exactly, as do AAC, PCM and audio packet timing. Offline Edge reached the end at 1× with output muted. No human verdict. See docs/research/case-001-r11-4b-results.md.
+
+### Next steps
+
+Keep Stage 2 open. Watch V1 once with sound, then compare E2B. Check authorship of the guesses, reading time, empty space and the payoff. Keep location and appointment date unknown. V2, V3, further crops, viewer contact, narration, sound, new assets, R12, providers, imports, product changes, commit, push, PR, merge, deployment and publication each need separate approval. Carry forward the three paired tests, August interpretation, motion and stillness, post order and probes4.
+
+### V1 playback follow-up
+
+The operator could not open V1. Windows WPF MediaPlayer started both originals locally, so the exact cause remains unknown. Added review/V1-Windows.mp4 and review/compare-windows.html alongside the originals. The viewing copy uses H.264 High 3.1, 720 × 1280, 690 frames, 23 seconds. Full FFmpeg decode passed and Windows playback started with muted output. AAC payload matches both originals. Recompression changes pixels, so keep the original for exact frame checks. Operator playback remains pending. No change to the next steps or gates.
+
+### V1 operator feedback | 2026-12-26
+
+The operator found V1 more engaging than E2B, comfortable to read and naturally humorous. The joke came through without a big laugh. This is one informed viewer's preference for the opening as a whole. The contribution of each change, who viewers think supplied the guesses, reactions to empty space and first-view comprehension remain unknown. The edit was manually designed. There is no evidence of automated editorial improvement.
+
+### Next steps
+
+Keep the V1 opening for the next comparison and preserve E2B as the original control. There is no reason from this feedback to intensify the joke. If separately authorized, compare V2 against V1 by replacing only frames 397–449 with the portrait and role. Check whether the transition suggests an August appointment and whether the shift to education feels natural. Ask for free recall before probing dates and school location in any separately authorized first-view study. Stage 2 stays open. All other gates remain unchanged.
+
+## 2026-12-26 | Angell R11.4B V2
+
+The operator authorized V2 only. The manual edit extends the formal portrait's slow push and keeps the printed role and underline through frame 449. The spoken caption ends on 396. No new crop, audio or source. This removes the filter joke but also increases time on the job title. Either treatment could invite a false start-date inference. No viewer result yet.
+
+In %TEMP%/adrie-DhNarQlkwc5/cuts-20261226-r11-4b-v2, node test.cjs first failed on the joke, then on the August highlight, then passed all 690 plan positions. This tests the insert against the prior template. The actual control outside the insert is V1. After previewing endpoints, node render.cjs rendered only 53 frames. Python deliver.py decoded all four files. Only frames 397–449 differ in the lossless comparison, with 637 exact matches. AAC, decoded PCM and timing match across all four. The two Windows viewing copies use lossy H.264 High 3.1. Windows playback started in the changed interval. Python play.py against the archived review folder passed six paired seeks and the 360 px layout check. Offline Edge played V2 at 1× with muted output, 690 frames and zero drops. No listening test or product changes.
+
+Private files under D:/Adrie-Research-Archive/Editorial-Intelligence/R11.4B-V2 include review/compare.html, review/V2-Windows.mp4, review/V1-Windows.mp4 and evidence/verified.json. V1 remains intact.
+
+### Next steps
+
+Keep Stage 2 open. Watch V2 once with sound and compare V1 at 13.23–15 seconds. Check pacing and whether the sequence suggests a start date. Preserve uncertainty about school location. V3 remains a separate proposed ending test. Viewer contact, other renders, new crops, audio, providers, R12, sources, imports, product work, commit, push, PR, merge, deployment and publication each require separate approval.
+
+### V2 operator feedback | 2026-12-26
+
+The operator preferred V2 over V1 at this stage. The longer portrait felt more engaging and natural and did not drag. The filter joke might still add personality with different placement or a sound cue. Both possibilities are untested. This preference does not establish what first-time viewers infer about the appointment date or school location.
+
+### Next steps
+
+Use V2 as the current creative reference. For an ending test, propose a separate V2-based variant that keeps frames 0–449 and audio intact and starts the August footage 12 frames earlier. The original V3 plan uses V1. Comparing that cut directly with V2 would also change the joke. Check the whole eight-second gesture alignment as well as the last frame. Defer placement and sound tests and vary them separately. Stage 2 remains open. No new render, audio or viewer contact authorized. All existing gates remain in force.
+
+## 2026-12-26 | Angell R11.4B V3 based on V2
+
+The operator explicitly chose V2 as the control for this ending experiment, superseding the original V1 pairing. The manually specified change starts the August source at 48 instead of 60 and ends at 287 instead of 299. The cut remains at frame 450. Gestures occur 0.4 s later against the unchanged sound and captions. No frame was frozen.
+
+In paired stills the hands stay low at the end of V3. She blinks around 683 and reopens her eyes before 689. Her head and shoulders still move. The collar gesture extends into the question at 554, and her hands are more visible at the start of the rights caption at 638. This affects all eight seconds. A preference cannot be attributed solely to the final pose. No human verdict yet.
+
+Scratch is %TEMP%/adrie-DhNarQlkwc5/cuts-20261226-r11-4b-v3. In the private R11.4B-V3 archive use review/compare.html, review/V3-Windows.mp4 and evidence/Gestures.png. The control master stays in R11.4B-V2/evidence. The 240 prepared frames came from R9. No new crop, recording, provider, product code or product tests.
+
+- node test.cjs failed first against the old mapping, then passed 240 source, caption, credit and emphasis checks. node render.cjs rendered just the last 240 frames. Python inspect_frames.py verified 240 source copies and borders, plus 228 shifted interior regions against the original raw sequence.
+- Python deliver.py decoded four 23 s files at 720 × 1280 and 30 fps. The lossless masters differ only on frames 450–689. Both Windows copies are lossy H.264 High. AAC, PCM and audio packet timing match all four. See evidence/verified.json.
+- Python play.py with the archived review folder tested six paired seeks and the 360 px layout. Muted Edge reached 23 s at 1× with one skipped display frame out of 690. Windows WPF playback reached 22.96 s. No listening test. Technical checks do not establish editorial quality.
+
+### Next steps
+
+Keep Stage 2 open. Watch V3 with sound before comparing V2. Judge the question, the rights line and whether the ending feels complete. V2 remains the reference pending operator feedback. Keep school location, appointment date, first-view recall, joke placement, sound, paired tests and probes4 open. Further renders, crops, sound, narration, viewer contact, sources, providers, R12, imports, product work, commit, push, PR, merge, deployment and publication each require separate approval.
+
+### V3 operator feedback | 2026-12-26
+
+The operator preferred V3, found the ending more complete and described the whole edit as natural and flowing. V3 is now the creative reference for Angell. The 12-frame shift affected all eight seconds of the August footage, so this comparison cannot isolate the final pose. The edit was manually designed. This preference does not establish first-view comprehension or automated editorial judgment.
+
+### Next steps
+
+Keep Stage 2 open. Preserve V3 as the control. The proposed next study compares the existing Venimee references with V3 to identify where motion, typography or sound directs attention and where restraint helps. Keep school location, appointment date and first-view recall open. Further renders, sound, viewer contact and all other existing gates still require separate authorization.
+
+## 2026-12-26 | Angell R11.5 offline reference comparison
+
+See docs/research/case-001-r11-5-results.md. Reviewed eight Venimee openings and later examples against V3. The yellow month leads its spoken word by 22 frames. The long quiet run spans the source change. A one-frame shift changes the +6 dB count from 0/8 to 4/8. No effects inferred. Six tests passed, 10,354 frames checked and two JSON pairs reproduced byte for byte. The CEO marker was corrected after larger-frame inspection. No listening test, render, audio change, audience study or product change.
+
+### Next steps
+
+Keep Stage 2 open and V3 unchanged. Proposed R11.5B is a paper test of the onset of the yellow August cue, with V3 as control. Review the hypothesis before any render. Keep first-view chronology, school location, recall, joke placement, paired checks and probes4 open. New renders, crops, sound, narration, viewer contact, providers, sources, R12, imports, product work, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-26 | Angell R11.5B August emphasis
+
+The operator authorized only the delayed color test in docs/research/case-001-r11-5-results.md. The word remains visible from 450, cream through 471 and yellow from 472 (15.733 s), the existing narration alignment. This manually chosen timing does not establish what a viewer infers. No heading, new audio, source or product change.
+
+Scratch is %TEMP%/adrie-DhNarQlkwc5/cuts-20261226-r11-5b. The private R11.5B archive holds review/compare.html and evidence. Keep the original control master in R11.4B-V3/evidence. Use the same local Remotion paths as V3. In a fresh copy, node test.cjs failed against the old plan at 450 and passed all 240 archive positions after the change. Node render.cjs drew 22 frames. Python pixels.py found the same 5,130 changed pixel positions relative to the moving word on each raw frame, with matching solid letter masks. An initial red-channel invariance check failed at antialiased edges. The replacement checks the full change footprint, both solid colors and the direction of green and blue changes.
+
+Python deliver.py decoded four 690-frame, 23 s files. Exactly frames 450–471 differ between lossless masters. AAC, decoded PCM and packet timing match. Windows copies are lossy. Python switch.py checked the color in both viewing copies across all 104 frames of the line. Python play.py with the review directory tested six paired seeks, both 13 s replay controls and 360 px layout. Offline muted Edge reached the end at 1× with one dropped display frame. No listening test or viewer verdict. Files and checksums are in evidence/verified.json.
+
+### Next steps
+
+Keep Stage 2 open. Compare the two versions at normal speed with sound and allow a tie. Keep V3 on a tie. Separate the timing preference from first-view recall of post order, appointment date, school location and student rights. Keep paired tests and probes4 open. Further renders, crops, sound, narration, viewers, providers, new sources, R12, imports, product changes, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+### R11.5B operator feedback | 2026-12-26
+
+The operator preferred the speech-timed yellow emphasis in R11.5B over V3. The change felt more natural and lively, was noticeable enough to matter and did not distract. Use R11.5B as the creative reference for Angell and preserve V3 as the comparison. This informed preference concerns one word in a manually timed edit. It does not establish first-view understanding of August, automatic timing ability or a general rule for every caption.
+
+### Next steps
+
+Keep Stage 2 open. A possible transfer test would isolate emphasis on the student-rights phrase while preserving the accepted August timing. Check whether the ending still feels complete. Keep first-view recall, appointment date, school location, paired tests and probes4 open. No further render or audio change was authorized. All other gates remain in force.
+
+## 2026-12-26 | Angell R11.5C student rights
+
+The operator authorized only this offline comparison. R11.5B showed the entire last line in yellow. Here the full line enters in cream at 638 and only the two words for student rights switch to yellow from 659 through 689 (21.967 s onward). The period remains cream. The manually selected cue uses the aligned onset of the first word. This changes both the scope and timing of emphasis. A preference cannot isolate which mattered. No first-view recall result.
+
+Scratch is %TEMP%/adrie-DhNarQlkwc5/cuts-20261226-r11-5c. Private review/compare.html and evidence are under R11.5C in the existing archive. Use the R11.5B control master and original V3 raw tail. Run node test.cjs, node render.cjs in fresh scratch, then python -B with compose.py, pixels.py, deliver.py, switch.py review and play.py review in order.
+
+- The first test failed on 638. The updated plan passed 240 archive checks. An inline span changed 44 solid pixels in a sample. That draft was rejected. Rendering the whole cream line and reusing the original gold letters preserved the solid letter mask for all 52 raw frames. The inherited composition name V3 is internal only.
+- Four files decoded to 690 frames at 30 fps, 23 seconds. Only frames 638–689 differ between lossless masters. Audio payload, PCM and packet timing matched. Windows viewing copies use lossy compression. Both copies passed August and closing color checks. Muted offline Edge completed at 1× with two dropped display frames. Six paired seeks, both 19 s replay buttons and 360 px layout passed. No listening test, product change or provider use.
+
+### Next steps
+
+Keep Stage 2 open and R11.5B as the reference pending operator review. Compare both endings with sound. Assess whether the accent helps the phrase and whether the finish still feels complete. A tie favors the existing control. Keep first-view recall, post order, appointment date, school location, paired checks and probes4 open. Further renders, crops, sound, narration, viewer contact, providers, sources, R12, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+### R11.5C operator feedback | 2026-12-26
+
+The operator preferred R11.5C over R11.5B. The emphasis on student rights made the message feel more memorable and the ending felt natural. R11.5C is the current creative reference for Angell. This manual edit changed both the words highlighted and the timing. The preference cannot distinguish their contributions or establish first-view recall.
+
+### Next steps
+
+Keep Stage 2 open. Preserve R11.5C and retain R11.5B for comparison. The proposed next study examines motion in the existing Venimee references and Angell, starting with the reveal of the smile after the answer. Keep first-view recall, chronology, school location, paired checks and probes4 open. No new render or sound work was authorized. All other gates remain unchanged.
+
+## 2026-12-26 | Angell R11.6 motion study
+
+See docs/research/case-001-r11-6-results.md. The reveal begins at 265. Both eyes are visible at 270, the full smile at 272 and the whole photo at 277. The prior word track places the last word at 278. In eight local references and Angell, 11 of 19 local tracks survived. Independent patch checks recovered two fixed elements across changes. Six tests passed, both output pairs reproduced exactly, and the offline inspection page passed nine seeks, keyboard navigation and playback through the reveal. No render, new audio, viewers, provider or product change.
+
+### Next steps
+
+Keep Stage 2 open and R11.5C as the reference. Review the existing smile at normal speed first. If testing motion is still useful, compare the current reveal with a direct reveal at 272 on paper before requesting a render. Preserve the original audio and all other cues. Carry forward first-view recall, post order, school location, appointment date, the three paired checks and probes4. Further renders, crops, sound, narration, viewer contact, providers, sources, R12, imports, product changes, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-26 | Angell R11.7 offline sound study
+
+See docs/research/case-001-r11-7-results.md. Spectral changes coincided with 10 of 16 Venimee markers versus 7 earlier and 9 later, and 2 of 12 Angell narration-only markers. Do not infer effects. The second challenge at f161 offers a possible pause for a listening comparison. Seven tests passed, three JSON outputs repeated byte for byte, nine inputs matched prior hashes, and the private R11.7/review.html passed 15 offline seeks. No render, new audio, provider, audience or product change.
+
+### Next steps
+
+Keep Stage 2 open and R11.5C as the preferred control. Review the question at normal speed with and without the picture. Defer R11.6B. If warranted, consider R11.7B with one original 120 ms cue at f161 against the unchanged control. Sound creation and rendering require separate approval. Preserve earlier cuts. Carry forward first-view recall, post order, appointment date, school location, the three paired checks and probes4. Viewer contact, crops, narration, sources, R12, providers, imports, product changes, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-26 | Angell R11.7B offline listening comparison
+
+See docs/research/case-001-r11-7b-results.md. A is R11.5C. B adds one manually timed original synthetic paper tap at f161. The cue lasts 84 ms. AAC differences span 170.67 ms within the word gap, leaving 66.7 ms leading clearance. Negative control failed as intended, candidate and repeat passed with identical output bytes. All 690 video packets match. Muted offline Edge completed both full videos and both short replays. No listening verdict, provider or product changes.
+
+### Next steps
+
+Stage 2 stays open. Keep R11.5C as control pending operator listening. Play A and B at the same volume and normal speed, then compare the short interval. Ask what stood out first and whether the pause feels natural. Prefer A on a tie or if B distracts from reading, resembles a notification or spoils the joke. Keep R11.6B deferred. Carry forward first-view recall, chronology, appointment date, school location, three paired checks and probes4. Further sound, renders, narration, crops, viewer contact, new sources, R12, providers, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-26 | Angell R11.8 meme reaction study
+
+See docs/research/case-001-r11-8-results.md. The operator liked B but found the tap flat. Exact timing preference is unknown. Public catalogue and rights review only. No Myinstants reuse grant established. Two CC0 candidates exceed the available interval at full length. Prefer testing skepticism about the evasions at f161. Reserve a separate reaction after the understatement at f290. No sound, import, provider, viewer contact or render in this study.
+
+### Next steps
+
+Keep Stage 2 open. Preserve B and the clean R11.5C control. The next proposed comparison is R11.8B, one original nonverbal reaction at f161 against B. Request direct assignment and separate sound and render approvals before execution. Hold the f290 alternative, R11.6B and R12. Keep first-view recall, chronology, school location, appointment date, paired checks and probes4 open. Asset import, additional sources, viewer contact, narration, crops, providers, product changes, commit, push, PR, merge, deployment and publication require separate approval.
+
+## 2026-12-26 | Myinstants roadmap side track
+
+Recorded a proposed searchable sound catalogue and a separate inventory of verified local downloads in docs/research/ROADMAP.md. The operator clarified personal, noncommercial use. No indexing, local inventory scan, downloads or media changes in this task.
+
+### Next steps
+
+Continue Stage 2 with the original Angell case and Venimee as primary reference. Revisit the R11.8B cue choice at f161 before execution. Preserve R11.5C and R11.7B. The catalogue is optional and does not block editorial work. Existing gates remain unchanged.
+
+## 2026-12-26 | Angell R11.8B private meme comparison
+
+See docs/research/case-001-r11-8b-results.md. After Raise Eyebrow was held, the operator authorized three additional candidates. C uses one Huh Cat reaction at f161 from clean A, sped up to 248 ms. B stays intact. The source leaves 85 ms before the next aligned word, decoded AAC differences leave 56 ms. The 690 video packets match A. Repeat build identical. Three full videos and three replays passed muted Edge. No listening verdict, site index, paid provider, product change or publication.
+
+### Next steps
+
+Keep Stage 2 open. Listen to A, B and C at the same volume, then replay the short interval. Ask what stood out, whose reaction it felt like and whether the answer still lands naturally. Retain all three until operator review. Keep the Myinstants catalogue parked. Preserve first-view recall, chronology, school location, appointment date, paired checks, probes4, R11.6B and the f290 alternative. Additional sources, sound, renders, narration, crops, viewer contact, R12, providers, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+### R11.8B operator listening feedback
+
+The operator could barely hear the SFX in C. Leave humor, timing and preference undecided. The reaction measured −26.01 dBFS RMS over its 248 ms source window. The preceding question (f140–157) and full following word (f171–200) measured −14.22 and −14.65 dBFS RMS. The earlier comparison against only the first 500 ms of the following word understated this gap. Both C buttons loaded C.mp4 at element volume 1, unmuted and 1× in an isolated Edge test with browser output suppressed. The operator's playback settings are unknown.
+
+### Next steps
+
+Preserve A, B and C. Proposed private C+ changes only reaction gain by +10 dB at f161. In-memory simulation estimates a −8.23 dBFS local peak and unchanged global sample peak. Confirm after encoding and listen again before judging the reaction. Keep other Stage 2 gates unchanged.
+
+## 2026-12-26 | Angell R11.8B C+ gain comparison
+
+The operator reported that the Huh Cat reaction in C was too quiet and authorized a 10 dB increase to this cue only. C+ uses the same source, cut, fades, 1.25× speed, 248 ms duration and f161 onset. The original A, B and C are preserved. No downloads, provider or product changes.
+
+The unchanged control failed the gain test at 0 dB. C+ measured +10.004 dB over C after AAC decoding with the aligned clean A signal subtracted. RMS is −16.00 dBFS over the reaction versus −14.65 over the next word. Local sample peak is −8.23 dBFS and whole-file true peak is −1.9 dBTP. Decoded audio outside samples 257024–270911 matches C exactly. All 690 picture packets match A. No editorial verdict.
+
+Private archive R11.8B-plus/review/compare.html compares C with C+. In fresh scratch, use the scripts from R11.8B-plus/evidence with A.mp4 and C.mp4 from R11.8B/review and huh.mp3 from R11.8B/evidence. Run `python -B build.py`, `python -B check.py` and `python -B play.py <absolute-path-to-compare.html>`. The separate build matched byte for byte. Muted Edge completed both videos and both short replays at normal speed.
+
+### Next steps
+
+Listen to C and C+ at the same device volume. Check whether the reaction reads clearly without pulling attention from the answer. Keep Stage 2 open and preserve all controls. The Myinstants index remains parked. Existing editorial follow-ups and separate operator gates remain unchanged.
+
+## 2026-12-26 | Angell R11.8B D · operator-selected HUH? Cat meme
+
+The operator requested a replacement from [Myinstants item 88154 by mithras6](https://www.myinstants.com/en/instant/huh-cat-meme-88154/). Private comparison only. The downloaded MP3 SHA-256 is f260f5ec4a2f9931556eb05ce61b4c49f0b6bf950a0cb9df5034c421947dfaba. The earlier source was item 21280. Peak normalized cross-correlation against the speed-restored C+ difference was approximately 0.993, suggesting related material. This cannot establish provenance or perceived quality.
+
+D uses the whole 302.125 ms reaction at original speed with the existing 5 ms and 12 ms fades and −16 dBFS RMS target. It starts at f161 over clean A. C+ used a 248 ms sped-up reaction. To retain the selected sound's pitch, this comparison relaxes the earlier exploratory 80 ms guard. The source ends 31.21 ms before the next aligned word. AAC differences from A span indices 257024–273406, leaving about 4 ms before f171. The peak residual after the source ends measures −71.4 dBFS and the last 10 ms before f171 peak at −90.4 dBFS. Word alignment is approximate. Evaluate the transition by ear.
+
+A negative test rejected unchanged C+. All 690 picture packets match A, audio timing is unchanged, and decoded samples outside the tested gap match C+. D measures −16.00 dBFS cue RMS, −1.9 dBTP file peak, 23 s at 30 fps. Repeat output SHA-256 matches 169b0e51dc0bd899487726bc49463f6171b71b8e71d8e3d478c162db60259bcb. Muted offline Edge tested both full playbacks and both short replays. No human listening result yet.
+
+Private archive R11.8B-D/review/compare.html. To repeat in fresh scratch, copy A.mp4 from R11.8B/review, Cplus.mp4 from R11.8B-D/review, and the scripts and huh88154.mp3 from R11.8B-D/evidence. Run `python -B build.py`, `python -B check.py` and `python -B play.py <absolute-path-to-compare.html>`.
+
+### Next steps
+
+Listen to D and C+ at the same volume and judge how the reaction leads into the narrator's answer. Keep Stage 2 open. Preserve earlier controls. The optional catalogue stays parked and all other gates remain unchanged.
+
+### R11.8B operator listening feedback on D
+
+The operator preferred D over C+ because the joke landed better. Keep D as the current Angell reference for humor. Both reactions start at f161 at approximately −16 dBFS RMS. Source, speed, duration and clearance before the next word changed together. This preference cannot isolate the cause or establish a general rule for Adrie.
+
+### Next steps
+
+Keep Stage 2 open. Preserve D and all controls. First-view recall, appointment timing and school location remain untested. Keep the optional Myinstants catalogue parked and existing gates unchanged.
+
+## R11.9 | Review of D and proposed comparison
+
+See docs/research/case-001-r11-9-review.md. The role immediately precedes 50 frames of an incomplete date caption. The month is highlighted for 28 frames before the qualifier appears. This is an inference risk, untested with first-time viewers. Verified D hash, inspected 16 frames, measured local levels and reused the eight Venimee studies. No new media.
+
+### Next steps
+
+Keep D as the reference. Proposed E introduces the cream qualifier from 450 through 499 with no extra sound. Direct assignment and render approval required. Keep Stage 2, chronology, school location and first-view recall open. The side catalogue remains parked and other gates unchanged.
+
+## R11.9 | Angell E August comparison
+
+See docs/research/case-001-r11-9-review.md. The full qualifier appears in cream at 450. The month and lower line turn gold at 472 and 500 respectively. Master changes only 450–499. Viewing compression also affects 500–509. Both E audio streams match D exactly. Two new tests and 240 earlier plan checks passed. Edge completed two full videos and both short replays muted. No viewer inference yet.
+
+### Next steps
+
+Keep D as the reference pending operator viewing. Ask for recall before asking what August means. Compare readability and pacing at normal speed. Favor D on a tie. Keep Stage 2 open with first-view recall, appointment timing, post order, school location, paired checks and probes4 unresolved. Keep the Myinstants catalogue parked. Further renders, crops, sound, narration, sources, R12, providers, imports, viewer contact, product changes, commit, push, PR, merge, deployment and publication require separate approval.
+
+### R11.9 operator feedback on D and E
+
+The operator preferred D over E. Retain D as the Angell reference with the second line appearing at f500. Preserve E for comparison. No reason was given. This preference alone does not establish readability, pacing, or how first-time viewers interpret August.
+
+### Next steps
+
+Continue Stage 2 with D. For a future authorized first-view test, collect unprompted recall before asking what the date refers to and where the school is located. The Myinstants catalogue remains parked. All other gates remain unchanged.
+
+### D first-view preparation
+
+See docs/research/case-001-d-first-view.md. The operator authorized in-chat guidance only after a readiness signal. Verified the standalone D hash. No viewer answers yet.
+
+### Next steps
+
+Wait for readiness. Use D alone and collect free recall before any prompts. Keep Stage 2 open. No external contact, sharing or further edits.
+
+### Stage 2 · D first-view session status and reviewer handoff
+
+The chat session ended with prior research exposure disclosed. No independent first-view result. No answers stored here. D stays the reference and the roadmap is unchanged. See docs/research/case-001-d-reveal-review.md for the distinction between choosing one image and controlling when its answer becomes visible.
+
+### Next steps
+
+The proposed offline interface check requires direct assignment. Preserve D and the existing gates. Independent first-view validation remains open.
+
+### D opening · offline assignment verification
+
+See docs/research/case-001-d-reveal-review.md. Both built-in styles produced a single answer window from 243 to 298 exclusive in a synthetic main beat. Five intentions using one card ID produced identical assignments. Manually split cards worked at the lower layer, while a forced split at 265 failed the host range check. Twelve tests passed twice with identical probe JSON. The fixture used a 1080 × 1920 schema canvas after the initial 720 × 1280 fixture was rejected. No live model, render or product change. D and the roadmap hashes are unchanged.
+
+### Next steps
+
+Keep D and Stage 2. Consider a separate offline test of timing from words and annotated regions, withholding target frames. Independent first-view validation remains open. All external, product, media and publication gates remain unchanged.
+
+### Stage 2 · D timing diagnostic
+
+See docs/research/case-001-d-reveal-timing-results.md. Manual inputs and a separate offline rule produced f243 for the first answer and f271 for the full mouth band. D uses 243 and 272. Of ten complete fixtures, the guarded policy matched nine answer starts and withheld one. Five cases share D. Three later adversarial phrases triggered unsafe disclosure. An inserted pause did not affect the reaction. Eight unit tests passed twice and eight outputs reproduced identically. No blind validation, product change, media change or roadmap change.
+
+### Next steps
+
+Keep D and Stage 2. Seek independent minimal pairs for guesses, denials, confirmations and pauses before further rule changes. First-view testing remains open. Keep the catalogue parked and all external, product, media and publication gates unchanged.
+
+### Stage 2 · D sentence context and pause checks
+
+See docs/research/case-001-d-context-pause.md. Agreement with one separate model author's keys rose from 25 to 37 of 40. On eight adversarial probes the candidate matched two versus four before. D's proposed reaction starts at 265 and fully exposes the mouth at 273, one frame late. A gap change from 15 to 16 frames makes the rule abstain only for a recognized particle. Seven unit tests passed twice and both result files reproduced exactly. No product, roadmap or media changes.
+
+### Next steps
+
+Keep D as the reference. Isolate what a negative modifies and test pause handling independently of particle identity and available duration. Independent viewer evidence remains open. Keep existing operator gates and the parked catalogue unchanged.
+
+### Stage 2 · D scope and duration review
+
+See docs/research/case-001-d-scope-review.md. In four paired sentences the frozen rule withheld both roles with a comma and distinguished the roles with a period. At a fixed shot end of 298 a synthetic gap of 11 frames misses the intended still budget by one frame. With extra room the separate 16-frame cutoff still triggers review. No rule change or new media.
+
+### Next steps
+
+Keep D. Separate the scope of denial from the timing budget. A proposed prototype comparison awaits direct assignment. Keep the roadmap, independent first-view requirement and other gates unchanged.
+
+## 2026-12-26 · Angell D scope and fixed-duration comparison
+
+See docs/research/case-001-d-scope-results.md. Local scope matched 19/30 fresh keys versus 17 frozen and 22 comma-only. Four false releases versus three frozen. Do not adopt. Bounded advance recovered three feasible starts without changing D's original timing. Removing the cutoff also accepted a 62-frame pause. Six tests failed before revision, ten passed twice after it. Five files matched across directories. D, frozen context and roadmap digests unchanged. Private evidence in D-scope. No product or media edits.
+
+### Next steps
+
+Retain Angell D and keep Stage 2 open. Return to Reviewer. Define the full assertion and its speaker before testing further word rules. Review short advances separately from long pauses. Independent first-view evidence on August and school location remains pending. Keep the optional Myinstants catalogue parked. Each viewer contact, render, audio, source, provider, import, product change, commit, push, PR, merge, deployment and publication requires separate authorization.
+
+## 2026-12-26 · D claim timing review
+
+See docs/research/case-001-d-claim-timing-review.md. D-scope locks and both viewing hashes verified. One transient release in 30 prefix checks. The original score cannot distinguish a subject label from the assertion it might imply. D accents the month 28 frames before its explanatory line. No audience conclusion or media change.
+
+### Next steps
+
+Keep D and Stage 2 open. Pending direct assignment, compare the existing D and E cues by channel against the intended claim. Preserve the independent first-view requirement and parked catalogue. Separate authorization remains required for viewers, media, sources, providers, imports, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · Angell D and E claim timing
+
+See docs/research/case-001-d-claim-timing-results.md. D accents August 28 frames before the predicate appears. E has 22 frames of full text before accent. Both reach the spoken verb at 511 and finish the object at boundary 548. Neither establishes appointment or school location. The manually supplied setup distinction recovered one needless hold. No viewer conclusion. Eight baseline failures, 11 tests passed twice, identical JSON across clean runs. D, E, D-scope locks and roadmap unchanged. Private evidence in D-claim-timing.
+
+### Next steps
+
+Return to Reviewer. Retain Angell D, preserve E and keep Stage 2 open. Before another timing rule, compare completeness with visual load at the August transition using existing evidence. Keep independent first-view recall of dates and location pending. Leave Myinstants parked. Viewer contact, media, sources, providers, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-26 · D and E visual load review
+
+See docs/research/case-001-d-visual-load-review.md. Old hand annotations require the V3 shift of twelve frames. D introduces the explanatory line during the mapped near-face movement. E introduces it at the cut and changes it again at 500. D, E, prior report and roadmap hashes match. No gaze evidence.
+
+### Next steps
+
+Keep D and Stage 2 open. Compare overlap under different inspection windows after direct assignment. Independent first viewing pending. Keep catalogue parked. Separate authorization for viewers, media, providers, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · D and E visual load comparison
+
+See docs/research/case-001-d-visual-load-results.md. E offers four extra words for 50 frames. At 500 both edits cue the line during a mapped near-face gesture. The overlap depends on when a look starts. First twelve frames unmapped. No gaze result. Ten empty-baseline failures, punctuation check corrected, 13 tests passed twice and report plus summary reproduced. D, E, prior report and roadmap hashes unchanged. Private D-visual-load archive.
+
+### Next steps
+
+Retain D and preserve E. Return to Reviewer with Stage 2 open. No further timing rule or render recommended from these overlaps. The next discriminating evidence is independent first-view recall using the existing neutral protocol, with separate authorization for contact or sharing. Keep August, school location, and actual reading unresolved. Keep Myinstants parked. Each media, provider, source, import, product, commit, push, PR, merge, deployment and publication gate remains separate.
+
+## 2026-12-26 · Angell D automation review
+
+See docs/research/case-001-d-automation-review.md. One subsequent qualitative account, independence unverified. Free recall included the role, education issue and rights. Job onset remains unresolved. Reviewed six decision paths without a live model or render. The standard word highlight and beat/word SFX anchor justify a focused offline timeline check.
+
+### Next steps
+
+Keep D, E and Stage 2 open. Pending direct assignment, test what the timeline executes when supplied narration and cue metadata. No creative quality score. Keep independent comprehension evidence open and Myinstants parked. Separate approvals for viewer contact, media, provider, sources, import, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · D caption and reaction timeline check
+
+See docs/research/case-001-d-timeline-check-results.md. Actual Python timeline plus fallback predicate inspection, no render. Full closing line 0/52 frames, grouped emphasis 0/31. Adjacent effect anchors start at 140 and 171. Only an injected beat boundary reproduced 161 among these cases. Three stub failures and eight errors. Corrected the synthetic canvas after validation failed. 13 checks passed in two copies. JSON, text summary and exploratory split results reproduced. D, previous report and roadmap hashes unchanged. Private evidence in D-timeline-check.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Test whether a plan can preserve a meaningful phrase and a deliberate pause without supplying target frames. Separate phrase selection from pagination, emphasis duration and pause eligibility. Include a negative control where no effect belongs. Keep first-view independence, August and school location unresolved. Myinstants stays parked. Viewer contact, new sources, media, provider use, imports, product changes, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-26 · D phrase and pause proposals
+
+See docs/research/case-001-d-cue-choice-results.md. Text-only proposals recovered the group at 659 but the final-two baseline did too. Page 641 and effect 159 differ from authored 638 and 161. Manual synthetic keys yielded 9/14 phrase decisions and 8/14 reaction decisions with four false reactions. Four initial failures, eleven tests passed twice, three outputs identical. D, prior timeline report and roadmap unchanged. Private evidence D-cue-choice.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Reject unattended scheduling. Before another timing rule, test whether evidence about speaker intent and the prior visual challenge changes a reaction decision, including abstention when tone is ambiguous. Test whether a story objective survives a sign-off. Preserve unresolved first-view independence, August and location. Keep Myinstants parked. Separate authorization for contact, media, sources, providers, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · D editorial context review
+
+See docs/research/case-001-d-context-choice-review.md. Tone alone predicts all 14 binary reaction labels in the old challenge. The old function never saw the field. Keep the original result and avoid reusing those labels to measure added context.
+
+### Next steps
+
+Retain D and open Stage 2. On direct assignment compare matched contexts including playful silence and a changed objective under the same script. Keep viewer independence and chronology open. Preserve separate gates for contact, media, sources, providers, imports, product changes, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · Angell D context choice
+
+See docs/research/case-001-d-context-choice-results.md. On manual matched cases the context path achieved 17/24 reaction and 19/24 phrase decisions. The simple tone shortcut found 8/11 wanted gaps versus 7/11 with context. Three false reactions and two negated accents remain. D retained the phrase through a sign-off but still led the challenge by two frames. Seven stub failures then ten checks passed twice. Report, summary and audit reproduced. D, prior results and roadmap unchanged. Private D-context-choice archive.
+
+### Next steps
+
+Return to Reviewer. Retain D, preserve E and keep Stage 2 open. Reject unattended decisions. Prioritize an independent check of context annotation and speaker attribution on existing materials before adding rules. Separate the decision to use a reaction from where to place it. Keep first-view independence, August and location unresolved and Myinstants parked. Separate approval for viewers, sources, media, providers, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · D context input review
+
+See docs/research/case-001-d-context-input-review.md. Verified all 23 selected local inputs are readable and the prior lock matches. Exclude the R11.4A README from reader materials because it supplies interpretation and preferences. Separate delivery from written attribution, and visible action from inferred function.
+
+### Next steps
+
+Keep D and Stage 2 open. Await direct assignment and reader authorization for the input comparison. Keep Myinstants parked. First-view independence, August and location remain unresolved. Separate gates for contact, sources, media, providers, import, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-26 · D context input comparison
+
+See docs/research/case-001-d-context-input-results.md. Two isolated model readers changed opening attribution after seeing source material. The August distinction remains. Reference function labels agreed on eight of eight under a shared rubric. Manual priority and purpose mapping still determine previous-rule outputs. Eight stub failures, twelve tests passed twice. Three outputs identical from frozen reader observations. All 23 inputs, D, roadmap and prior report verified. Private D-context-input archive.
+
+### Next steps
+
+Return to Reviewer. Retain D and preserve E. Keep Stage 2 open. Test a source-linked comparison of written exchange versus spoken paraphrase before any further timing work. Separate the narrator, the attributed person, the evidence carrier and the date of the statement. Keep missing material unknown. First-view independence, appointment, school location and the parked Myinstants branch remain open. Separate authorization for viewer contact, new sources, media, providers, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · D source link review
+
+See docs/research/case-001-d-source-link-review.md. Manual audit separates publication IDs, wording, source support, visible region and timing. S1 and S3 are both selfies. The prior generic selfie label cannot be reused without identifying the picture. D holds the portrait before August. No source mutation or render.
+
+### Next steps
+
+Keep D and Stage 2 open. After direct assignment test source swaps, missing evidence and early disclosure with frozen controls. Preserve first-view independence, appointment and location questions. Myinstants remains parked. Each contact, source, media, provider, import, product, commit, push, PR, merge, deployment and publication gate remains separate.
+
+## 2026-12-27 · D source support and display
+
+See docs/research/case-001-d-source-link-results.md. With manually aligned records 32 Angell and four reference actions matched. Six decisions reverted to review under prepared evidence alone. Stale metadata permitted unsupported appointment, location and achievement claims. Eleven stub failures, fourteen tests passed twice. Three outputs reproduced. Private D-source-link archive. Prior locks, D and roadmap unchanged.
+
+### Next steps
+
+Keep D, preserve E and return to Reviewer with Stage 2 open. Next test whether a revised sentence or crop invalidates its old interpretation before any scheduling. Include unchanged meaning after paraphrase, real changes in predicate or speaker, uncertain language, and a changed visible region on the same source. Do not auto-approve refreshed labels. Keep independent viewing, appointment date, location and the optional Myinstants catalogue pending. Contact, new material, providers, imports, product work, commit, push, PR, merge, deployment and publication remain separate gates.
+
+## 2026-12-27 · D revision checks
+
+See docs/research/case-001-d-revision-results.md. Selective checks matched 32 of 38 constructed Angell revisions and four reference controls. Missed line wrap, preceding denial, intermediate mask exposure and word offset. Two paraphrases were held unnecessarily. Ten stub failures, 15 checks passed twice. Three outputs reproduced. Private D-revision archive. Prior source locks, D and roadmap unchanged.
+
+### Next steps
+
+Return to Reviewer. Keep D and preserve E. Stage 2 stays open. Move back to an integrated paper edit on existing materials. Compare the written exchange, portrait hold and return to the earlier concern against the same brief with the key source withheld. Carry the four revision failures into review of the continuous sequence. Do not authorize a render from static checks. Keep first-view independence, August and school location unresolved and Myinstants parked. Separate gates remain for viewer contact, media, providers, sources, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Whole-story comparison review
+
+See docs/research/case-001-d-integrated-review.md. Withholding S1 display access preserves the record. Withholding the source record itself also requires reviewing the attributed narration. Separate these controls. D, roadmap and three prior locks verified.
+
+### Next steps
+
+Retain D and open Stage 2. On direct assignment, compare complete and display-restricted fixed-voice plans, with a missing-record negative check. Keep first-view independence, August and location open and Myinstants parked. Separate authorization for contact, sources, media, providers, imports, product, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Integrated Angell paper comparison
+
+See docs/research/case-001-d-integrated-results.md and case-001-d-integrated-paper.md. Two 690-frame plans share the last 392 frames. Withholding S1 display loses the written exchange and smile reveal. Withdrawing its records stops scheduling. The author supplied the narrative and visual choices. No media or product changes. Both runs passed 17 tests and reproduced JSON and paper exactly. Four of six post-lock corruptions escaped the validator. Targeted inspection passed on both originals. Verified 26 archive copies in D-integrated, four prior locks, D and roadmap hashes, HEAD 39baf92a and git diff --check.
+
+### Next steps
+
+Return to Reviewer. Keep D as the reference and Stage 2 open. Review the reaction against the instant challenge and the August paraphrase first. Any normal-speed media comparison needs separate render approval. Carry forward the four validation gaps, phone readability, appointment and location ambiguity, attribution and first-view recall. Separate operator gates cover new media or sound, sources, R12, providers, imports, viewer contact, product work, commits, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Integrated comparison review
+
+See docs/research/case-001-d-integrated-verification-review.md. Preserve D at 161 and the existing August transition. A changes too many variables to isolate either decision. D and report hashes and ten locked inputs verified. No media, viewer test or implementation.
+
+### Next steps
+
+Keep D and Stage 2 open. On direct assignment, verify the four missed corruptions against fresh controls offline. Keep independent first-view recall, phone reading, date and location unresolved. Separate gates for render, contact, sharing, audio, sources, R12, providers, import, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Integrated paper schedule checks
+
+See docs/research/case-001-d-integrated-check-results.md. The additional offline checker reproduced and caught the four misses. Exact flags matched 17 author and 15 reserved examples under a shared rubric. Both guards allow a one-frame lead, loss of the understated ending in B and missing source credit. The original guards still catch errors outside these four checks. Both runs passed 19 tests and reproduced the prior report and paper plus identical scores. Verified D, ten original lock entries, roadmap, 40 new archive copies, git diff --check and HEAD 39baf92a. No product or media change.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Review whether preserving the understatement, source credit and enough reading time should be explicit requirements before more automation. Preserve the independent first-view protocol for August and school location, phone readability and attribution. Keep Myinstants parked. Render, audio, sources, R12, contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication each require separate approval.
+
+## 2026-12-27 · What survives an omission
+
+See docs/research/case-001-d-channel-loss-review.md. Verified D and score hashes and inspected limits.py and aligned words. B loses the visible understatement while the adapted narration remains. Credit and speaker attribution serve different purposes. No new implementation or media.
+
+### Next steps
+
+Keep D and Stage 2 open. On direct assignment, test channel-specific losses and surviving cues on paper. Carry forward reading time, phone readability, independent first-view recall, August and location ambiguity. Keep Myinstants parked. Separate authorization for render, audio, sources, R12, viewer contact, sharing, providers, imports, product changes, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Channel loss experiment
+
+See docs/research/case-001-d-channel-loss-results.md. B retains the understatement in voice after caption loss. A retains creator text on mute. Exact role and understatement decisions matched 20/20 authored pairs and 11/18 reserved pairs versus substring 18/20 and 9/18. Reserved prototype missed two losses, issued one false warning and withheld five of 36 decisions. Post-lock speaker replacement escaped detection. Five test methods, evaluation and nine supplemental probes passed execution twice with matching outputs. Verified 25 archived copies, D, previous locks, roadmap, HEAD 39baf92a and git diff --check. No media, product edits or audience evidence.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Review the two observed failures first, especially a change of speaker with intact text and a qualifier attached to a different object. Check prior scope and source-link work before any new experiment. Preserve independent first-view recall of August and school location, phone reading, and the unresolved humor question. Leave Myinstants parked. Render, audio, new sources, R12, contact, sharing, providers, import, product edits, commit, push, PR, merge, deployment and publication each need separate authorization.
+
+## 2026-12-27 · Attribution and modifier review
+
+See docs/research/case-001-d-attribution-review.md. Verified D, channel results and prior guard locks. In memory the older export checker flags a changed speaker caption and returns review when the copied word clock changes too. The channel checker alone missed replacement. The original record lacks an explicit participant identity. Separate a modest tone from its target. No media or product changes.
+
+### Next steps
+
+Keep D and Stage 2 open. On direct assignment test one source-linked exchange with alternate interpretations and missing evidence. Preserve prior checks and separate speaker risk from creative interpretation. Keep independent recall, phone reading, date and location open. Myinstants stays parked. Render, audio, sources, R12, contact, sharing, providers, import, product work, commit, push, PR, merge, deployment and publication require separate approval.
+
+## 2026-12-27 · Respondent and modifier target comparison
+
+See docs/research/case-001-d-attribution-results.md. Both judgments matched in 1/16 reserve cases with words, 4/16 with records and 4/16 with links. Eleven assisted speaker decisions required review. Identical anonymous inputs need independent identity evidence. A stale participant and negation outside a surviving phrase remain unsafe. Eight tests passed twice, outputs matched, 21 archive files verified. D, prior locks, roadmap, HEAD 39baf92a and git diff --check verified. No changes to media or product.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Review negation outside a surviving span, changed speaker links and caption versus voice meaning before any integration. Preserve independent first-view recall, August, school location and phone readability. Keep Myinstants parked. Render, audio, new sources, R12, viewer contact, sharing, providers, import, product work, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-27 · Review of a second editorial read
+
+See docs/research/case-001-d-second-read-review.md. The phrase planner already uses model choices. Prior critic agreement and technical checks do not establish incremental correction. Proposed paired offline review keeps natural and seeded errors apart and counts new harm. D and attribution report hashes verified. No media, model experiment or product change.
+
+### Next steps
+
+Keep D and Stage 2 open. On direct assignment test the incremental value and cost in errors of a second editorial read. Keep speaker, modifier, August, location, phone readability and independent recall unresolved. Myinstants stays parked. Separate authorization for render, sound, sources, R12, contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Paired editorial read
+
+See docs/research/case-001-d-second-read-results.md. The critic preserved 16 natural and eight control decisions. It corrected six seeded violations and resolved two structural holds. Seven of eight final seed choices matched a visible alternative. No natural violations were available to repair. Seven tests passed twice, saved decisions scored identically and 23 archived copies matched. Verified D, prior locks, roadmap, HEAD 39baf92a and git diff --check. No media or product changes.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Before adopting a critic, test one proposal per situation without a visible counterpart, preferably on independently authored open decisions. Keep attribution, modifier scope, independent first-view recall, date, location, humor and phone reading unresolved. Leave Myinstants parked. Render, audio, sources, R12, contact, sharing, providers, import, product work, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-27 · Open edit review
+
+See docs/research/case-001-d-open-edit-review.md. Verified D, previous comparison and locks. Remove the instructed visual sequence and counterpart proposals from the next packet. Fixed narration already constrains story order. No new experiment or media.
+
+### Next steps
+
+Keep D and Stage 2 open. On direct assignment test a single open Angell paper edit and critique without counterpart proposals. Keep attribution, modifier scope, August, location, independent recall, phone readability and humor unresolved. Myinstants stays parked. Separate authorization for render, audio, sources, R12, viewer contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Single open paper edit
+
+See docs/research/case-001-d-open-edit-results.md. One editor chose 12 intervals and reused the answer position. One critic clarified the December upload label across two rows. No hard violation appeared before or after critique. The early smile, returning joke and two long lines remain open. Six tests passed twice. Saved responses reproduced identical outputs. Verified 24 archive copies, D, earlier locks, roadmap, HEAD 39baf92a and git diff --check. No media or product changes.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Preserve the repeated answer position as a hypothesis. Before a new render, isolate the early smile versus delayed smile, retain the prior portrait hold, and resolve caption fit without changing the audio. Keep date, location, attribution, joke timing, phone reading and independent recall open. Myinstants stays parked. Render, audio, new sources, R12, contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication require separate authorization.
+
+## 2026-12-27 · Position and expression review
+
+See docs/research/case-001-d-position-review.md. Verified open edit locks, D and result hashes. The new answer band and title box centers differ by approximately 279 px. Matching them by moving the title alone would overlap the portrait. Earlier top-down opening would expose the intervening answer. No new media or implementation.
+
+### Next steps
+
+Retain D and Stage 2. Prioritize checking whether an early smile can be shown without revealing the answer or moving the text. Defer title relocation and full-plan rendering. Keep posture, phone fit, chronology, location, independent recall and humor open. Myinstants stays parked. Separate gates for render, crops, new sound, sources, R12, contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication.
+
+## 2026-12-27 · Early smile window
+
+See docs/research/case-001-d-smile-window-results.md. A lower band at 161 preserves the answer at 243–246, but separates the photo for 107 frames and extends full expression availability from 26 to 137 frames. The naive control exceeds scheduled answer exposure on 85 frames. All 298 D opening boundaries agreed with the local detector. Nine tests passed twice with identical evaluation outputs. Verified 15 archived copies, earlier locks, D, roadmap, HEAD 39baf92a and git diff --check. No media or product changes.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Treat the lower window as a different composition. Resolve whether the proposed setup is worth a normal-speed comparison before authorizing any render. Keep seam visibility, reading, humor, attribution, August, location and independent recall open. Myinstants stays parked. Render, crop export, audio, new sources, R12, viewer contact, sharing, providers, imports, product work, commit, push, PR, merge, deployment and publication each need separate authorization.
+
+## 2026-12-27 · Stage 2 evidence review
+
+See docs/research/case-001-d-stage-two-review.md. Verified D, smile report and locks. The early window confounds onset, exposure and composition. Existing load counts and prior qualitative responses leave first-view comprehension open. Paper fallback and product behavior remain separate. No contact or media changes.
+
+### Next steps
+
+Keep D and Stage 2 open. Park the early smile. Use the existing first-view protocol only after a new, separately authorized session with an unexposed viewer. Keep the product fallback gap independent of viewer preference. Preserve source attribution, humor, reading, chronology and location questions. Leave Myinstants parked. Contact, sharing, render, crops, audio, new sources, R12, providers, imports, product work, commit, push, PR, merge, deployment and publication each require separate authorization.
+
+## 2026-12-27 · Review of plan reuse after a source change
+
+See docs/research/case-001-d-reuse-review.md. Unchanged narration may return stored choices before checking current candidates. Timeline resolution can use plan assets. Final clip behavior and upstream invalidation require a controlled test. No runtime claim, viewer contact, media or product change.
+
+### Next steps
+
+On direct assignment run a synthetic offline comparison of plan reuse and source withdrawal. Keep D and Stage 2 open. Preserve independent first-view recall, August and location uncertainty, missing evidence, attribution and reading time. Myinstants stays parked. Contact, sharing, render, crops, audio, sources, R12, providers, imports, product edits, commit, push, PR, merge, deployment and publication need separate authorization.
+
+## 2026-12-27 · Reused picks after a withdrawal
+
+See docs/research/case-001-d-reuse-results.md. In a synthetic draft a withdrawn card returned when a beat was voiced again with the same words, because the stored plan is reused before current materials are read. A second cause is separate: an untouched beat keeps its old clip. 17 locked cases, 12 checks, two clean copies with identical results. The product's draft write ran with in-memory doubles. No product, media, provider or roadmap change. Angell's photos do not use this route.
+
+### Next steps
+
+Return to Reviewer. Keep D and Stage 2 open. Decide separately whether the product should compare reused picks with current materials, and what to do with a leftover clip. Angell's own photos are still not planner candidates. First-view recall, August and location uncertainty, attribution and reading time stay open. Myinstants stays parked. Push, PR, merge, deployment, render, audio, sources, R12, providers, imports, viewer contact, sharing, product edits and publication need separate authorization.

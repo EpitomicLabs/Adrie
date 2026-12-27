@@ -1,0 +1,15 @@
+# R11.8B · Proposed handoff
+
+Use only after explicit operator assignment and both cue and render authorization. Follow the selected source option below. The Myinstants index and download inventory remain parked.
+
+```text
+Mode: IMPLEMENT_PLAN
+Repository C:/Users/mfr/Documents/MyTools/ADRIE-RESEARCH, research/editorial-intelligence.
+Read the complete ../Adrie-handoff-20261225.txt, AGENTS.md, applicable Superpowers instructions, .superpowers/sdd/editorial-intelligence/progress.md, docs/research/ROADMAP.md and case-001-r11-7-results.md, case-001-r11-7b-results.md and case-001-r11-8-results.md under docs/research in order. Use English artifacts and Indonesian chat.
+Inspect git status --short, branch and HEAD against 39baf92a. Preserve uncommitted work. Verify A and B under D:/Adrie-Research-Archive/Editorial-Intelligence/R11.7B/review against both documented hashes. Stop on conflicting changes, missing permission or input mismatch.
+Use isolated fresh scratch, existing local dependencies, test-first checks and verification-before-completion. The operator uses Adrie privately and noncommercially. Test whether a skeptical reaction makes the second challenge feel more playful without ridiculing Angell. Keep Venimee as the primary editorial reference.
+For an explicitly authorized authentic sample, inspect the Myinstants Raise Eyebrow candidate first. Verify that it is a nonmusical effect suitable for the approved use. Limit network access to the approved source and one permitted sample. Record provenance, scope of use, source hash, timing and edits privately. If unsuitable, unavailable or uncertain, report why and stop before rendering. Do not silently substitute a synthetic sound. For an explicitly selected original cue instead, work offline and create one original nonmusical, nonverbal raised-eyebrow reaction of 140–180 ms.
+Build C from clean A at frame 161 (sample 257600 at 48 kHz). No tap underneath. Allow up to 253 ms for the source cue before the 80 ms trailing margin at frame 171. Reject a trim that loses the reaction. Keep the same picture and narration. Compare with B and clean A under a new private R11.8B archive folder. No other variant.
+Adapt the private R11.7B checks for the longer cue. Run python -B build.py, python -B check.py and python -B play.py <comparison-path> in scratch. Confirm 690 identical video packets and timestamps, 23 seconds at 30 fps, intact narration outside the gap, no clipping, exact decoded difference boundaries, cue level and duration, repeatable output, offline full playback and short replays. Stop on failures. Record codec spread separately. Run git diff --check and verify original hashes again.
+Update only research note, roadmap, checkpoint and changelog in the repo. No master writes, product changes, other network access, paid providers, library imports, indexing, viewers, publication, commit, push, PR, merge or deploy. Report local links, manual decisions, verification, limitations and Next steps. Return to Reviewer for operator listening. Keep Stage 2 open.
+```
