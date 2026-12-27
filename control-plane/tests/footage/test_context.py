@@ -17,6 +17,7 @@ from adrie_control_plane.footage.context import (
     CardPerson,
     ContextCard,
     RelatedEvent,
+    background_report,
     card_material,
     card_names,
     card_objects,
@@ -662,6 +663,41 @@ def test_a_clip_must_name_a_suspect_the_post_names(
     )
     assert context_reason("Penipuan tiket GRUP di Istora, pelaku diamankan", card) == reason
     assert context_reason(f"{name} bicara", card) is None or name == "HP"
+
+
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Puluhan korban penipuan tiket GRUP melapor ke polisi", True),
+        ("Ratusan orang laporkan penipuan tiket GRUP di Istora", True),
+        ("Polisi menerima 14 laporan penipuan tiket GRUP", True),
+        ("Korban penipuan tiket GRUP melapor, pelaku masih dicari", False),
+        ("Korban melapor, wanita berinisial PW menipu tiket GRUP", False),
+        ("Penipuan tiket GRUP: polisi tangkap seorang wanita usai laporan korban", False),
+        ("Korban penipuan tiket GRUP menangis", False),  # nobody reports anything
+        ("Korban investasi bodong melapor ke polisi", False),  # another kind of case
+    ],
+)
+def test_general_reports_by_victims_may_stand_behind_a_named_suspects_story(
+    text: str, general: bool
+) -> None:
+    """Operator, 2026-12-27: such clips are background, as long as they show no other suspect."""
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga pelaku")],
+        event="Penipuan tiket GRUP",
+        place="Istora",
+    )
+    assert background_report(text, card) is general
+    assert context_reason(text, card) == (None if general else "story")
+
+
+def test_only_a_named_suspects_story_has_background_clips() -> None:
+    text = "Puluhan korban penipuan tiket GRUP melapor ke polisi"
+    event = ContextCard(event="Penipuan tiket GRUP")
+    victim = event.model_copy(update={"people": [CardPerson(name="Budi Contoh", role="korban")]})
+    named = event.model_copy(update={"people": [CardPerson(name="Budi Contoh", role="terduga")]})
+    assert not background_report(text, event) and not background_report(text, victim)
+    assert not background_report(f"{text}, Budi Contoh dicari", named)  # it is about them
 
 
 def _people(*names: str) -> ContextCard:
