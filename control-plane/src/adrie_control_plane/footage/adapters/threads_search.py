@@ -122,6 +122,8 @@ class ThreadsSearchDiscovery:
             moved = host not in PYTHON_PLATFORM_HOSTS["threads"] or (
                 not urlsplit(final).path.startswith("/search")
             )
+            if not moved and response.status >= 500:  # the site is down, not the account
+                return XSearchBatch(found=found, unavailable=True)
             if moved or response.status >= 400:
                 return XSearchBatch(found=found, refused=True)
             posts = _posts(json_roots(t for t in response.css(SCRIPT_SELECTOR).getall() if t))

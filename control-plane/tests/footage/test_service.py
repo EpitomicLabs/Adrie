@@ -1793,6 +1793,25 @@ async def test_tiktok_answers_with_more_results_than_the_others(
     assert limits == {"tiktok": 20, "youtube": 8, "x": 8, "threads": 8}
 
 
+async def test_a_clip_whose_length_was_not_listed_is_measured(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """Threads lists no length; the limits of 3 seconds and 15 minutes hold for it too."""
+
+    class Short:
+        async def duration(self, path: Path) -> float:
+            return 2.0
+
+    video = _video(1).model_copy(update={"duration_seconds": None})
+    judge = Judge()
+    await _builder(store, search=Search(_hits(video)), probe=Short(), judge=judge).build(
+        _inputs(tmp_path)
+    )
+    assert [(row.status, row.reason) for row in store.candidates("wf_a")] == [
+        ("rejected", "duration")
+    ]
+
+
 async def test_threads_is_asked_for_the_first_few_searches_only(
     store: FootageStore, tmp_path: Path
 ) -> None:

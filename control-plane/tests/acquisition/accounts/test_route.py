@@ -71,7 +71,13 @@ async def test_a_proxy_that_does_not_rotate_is_tried_once() -> None:
 
 
 @pytest.mark.parametrize(
-    "proxy", [ROTATING, "http://user:secret@gw.dataimpulse.com:823", "http://1.2.3.4:8080"]
+    "proxy",
+    [
+        ROTATING,
+        "http://user:secret@gw.dataimpulse.com:823",
+        "http://1.2.3.4:8080",
+        "http://user__sessid.own:secret@proxy.example:823",  # another provider's own words
+    ],
 )
 def test_a_held_address_can_be_let_go(proxy: str) -> None:
     assert unpinned(pinned(proxy, "abc")) == proxy

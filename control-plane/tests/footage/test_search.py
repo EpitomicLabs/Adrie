@@ -535,3 +535,22 @@ async def test_an_x_proxy_failure_marks_the_proxy_not_the_account(
         check=check,  # type: ignore[arg-type]
     ).search("x", ["a"], 8)
     assert batch.failed and seen == [released] and checked == ["http://1.2.3.4:80"]
+
+
+@pytest.mark.parametrize("platform", ["x", "threads"])
+async def test_an_anonymous_platform_never_spends_its_account(platform: str) -> None:
+    from adrie_control_plane.footage.adapters.x_search import XSearchBatch
+
+    class Anonymous(_Leases):
+        async def mode(self, platform: str) -> str:
+            return "anonymous"
+
+    leases = Anonymous()
+    stub = _XStub(XSearchBatch(found={"a": [_video(1)]}))
+    batch = await PlatformSearch(
+        ProfileDiscoverer({}, leases=leases),  # type: ignore[arg-type]
+        leases,  # type: ignore[arg-type]
+        x_search=lambda access: stub,
+        threads_search=lambda access: stub,
+    ).search(platform, ["a"], 8)
+    assert leases.leased == [] and stub.calls == [] and batch.failed

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -193,8 +192,6 @@ class SourceAccountStore:
         self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._vault = vault
         self._clock = clock
-        # Leases that ended without an answer, per account; a restart forgets them, which is fine.
-        self._unanswered: Counter[uuid.UUID] = Counter()
 
     @classmethod
     def connect(cls, database_url: str, vault: Vault) -> SourceAccountStore:
@@ -559,9 +556,7 @@ class SourceAccountStore:
             if leased_until is not None and row.leased_until != leased_until:
                 return
             row.leased_until = None
-            if outcome is None:
-                self._unanswered[row.id] += 1  # maybe its address: the next lease takes another
-            else:
+            if outcome is not None:
                 health = after(
                     Health(
                         status=row.status,  # type: ignore[arg-type]
@@ -763,8 +758,9 @@ class SourceAccountStore:
             proxy_row = session.get(SourceProxyRow, row.proxy_id)
             if proxy_row:
                 # One address per account, as a phone keeps its own; a failure moves it to another.
-                moved = self._unanswered[row.id]
-                held = f"{row.id.hex[:12]}{row.failure_count}n{moved}"
+                # ponytail: a dead address is not a failure of the account, so it stays until the
+                # provider lets it go, 30 minutes at most; a stored counter would move it sooner.
+                held = f"{row.id.hex[:12]}n{row.failure_count}"
                 proxy = pinned(self._vault.open(proxy_row.proxy_ciphertext), held)
         # Spec 3.4 (amended 2026-10-14): only Camoufox gets a fingerprint, made on first use.
         fingerprint = None

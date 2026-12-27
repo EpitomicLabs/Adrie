@@ -96,6 +96,7 @@ async def test_the_search_page_answers_with_its_video_posts() -> None:
         (_Page(url="https://www.threads.com/login?next=x"), "login_wall"),
         (_Page(url="https://www.instagram.com/challenge/?next=x"), "refused"),
         (_Page(status=429), "refused"),
+        (_Page(status=503), "unavailable"),  # the site is down: nothing against the account
         (_Page({"other": 1}), "unavailable"),  # signed out, the page holds no results at all
         (TimeoutError(), "unavailable"),
     ],

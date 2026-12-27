@@ -109,6 +109,7 @@ from adrie_control_plane.footage.frames import (
 )
 from adrie_control_plane.footage.gates import (
     MAX_SECONDS,
+    MIN_SECONDS,
     MainIdentity,
     mentions,
     norm,
@@ -2088,6 +2089,11 @@ class FootageBuilder:
                 )
             steps[candidate.url] = "frames"
             duration = await self._ports.probe.duration(path)
+            unlisted = candidate.source == "search" and candidate.source_duration is None
+            if unlisted and not MIN_SECONDS <= duration <= MAX_SECONDS:
+                return await self._reject(
+                    workflow, root, candidate, location, owned, "duration", state
+                )
             frames = [
                 await self._ports.frames.frame_at(path, second, width=VISION_WIDTH)
                 for second in vision_seconds(ocr.trim_start, duration)

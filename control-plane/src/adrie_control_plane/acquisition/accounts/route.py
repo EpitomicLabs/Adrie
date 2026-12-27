@@ -22,12 +22,17 @@ FRESH_TRIES = 3
 ROTATING_HOST, ROTATING_PORT = "gw.dataimpulse.com", 823
 
 
+def _rotates(proxy: str) -> bool:
+    parts = urlsplit(proxy)
+    return (parts.hostname, parts.port) == (ROTATING_HOST, ROTATING_PORT) and bool(parts.username)
+
+
 def pinned(proxy: str, session: str) -> str:
     """The proxy held to one address, or the proxy as it is when it does not rotate."""
-    parts = urlsplit(proxy)
-    if (parts.hostname, parts.port) != (ROTATING_HOST, ROTATING_PORT) or not parts.username:
+    if not _rotates(proxy):
         return proxy
-    joint = ";" if "__" in parts.username else "__"
+    parts = urlsplit(proxy)
+    joint = ";" if "__" in (parts.username or "") else "__"
     user = f"{parts.username}{joint}sessid.{session}"
     netloc = f"{user}:{parts.password}@{parts.hostname}:{parts.port}"
     return parts._replace(netloc=netloc).geturl()
@@ -35,7 +40,7 @@ def pinned(proxy: str, session: str) -> str:
 
 def unpinned(proxy: str) -> str:
     """The proxy without the address `pinned` holds."""
-    return re.sub(r"(?:;|__)sessid\.[^:@;]*", "", proxy, count=1)
+    return re.sub(r"(?:;|__)sessid\.[^:@;]*", "", proxy) if _rotates(proxy) else proxy
 
 
 class SignedOutRoute:

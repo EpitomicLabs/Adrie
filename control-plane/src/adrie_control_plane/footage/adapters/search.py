@@ -113,7 +113,9 @@ class PlatformSearch:
     async def _leased(self, platform: Any, queries: Sequence[str], limit: int) -> SearchBatch:
         if not queries:
             return SearchBatch(found={}, failed=False)
-        lease = await self._leases.lease(platform) if self._leases is not None else None
+        # `anonymous` never spends the account (operator's setting on the Accounts page).
+        allowed = self._leases is not None and await self._leases.mode(platform) != "anonymous"
+        lease = await self._leases.lease(platform) if self._leases and allowed else None
         if lease is None:
             # Signed out, neither platform's search returns anything; never spend a request on it.
             logger.warning("footage search stopped platform=%s reason=no_free_account", platform)

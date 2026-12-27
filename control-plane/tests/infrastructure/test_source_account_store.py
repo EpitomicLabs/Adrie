@@ -849,5 +849,6 @@ def test_an_account_holds_one_address_of_a_rotating_proxy(
     assert address("x", "blocked") == first
     second = address("x", None)
     assert second != first  # a refused address is not used again
-    assert address("x", "success") not in (first, second)  # nor one that never answered
+    # An empty answer also ends without an outcome, and every store must agree on the address.
+    assert address("x", "success") == second
     assert address("instagram", "success") not in (first, "http://u:p@gw.dataimpulse.com:823")
