@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-27 - Read JPEG photos of a creator
+
+- On the local branch `fix/creator-photo-frames`, approved by the operator in chat. Not pushed.
+- **Record:** PR #207 merged as `01160974`, which this branch starts from, and was deployed to the VPS on 2026-12-25.
+- **Why:** no creator photo ever reached a stored draft. In the backup of 2026-12-27, 47 photos had passed the story check and all were rejected as `media_failed`.
+- **Cause:** `FfmpegFrameSource.frame_at` put `-ss 0` before the picture. ffmpeg then gives no frame for a JPEG. PNG and WebP were not affected. The footage tests use a fake frame reader and could not see it.
+- **Fix:** no `-ss` for second 0. The first frame of a test video stays byte for byte the same. The first photo of a post that has only photos is read by the same call and works again too.
+- **Log:** a creator photo that cannot be downloaded or read now logs its cause, never its link.
+- **Not proven:** that all 47 failed for this reason. A refused download was stored under the same reason. Only a real run can show it.
+- **Checks:** both new tests failed before the fix. In a stored Adrie image with ffmpeg 5.1.9 the old code fails on a JPEG and the new code reads four variants. Python suite in six parallel parts, 6,043 passed and 265 skipped; `make lint` clean. No dashboard change. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Only the worker's code changes. No migration.
+- After the deploy: a run of a TikTok post whose creator also posts photos on the story, and a look at the log and the draft.
+- After that: decide on fetching every photo of a creator's post, today only the first is used, and on the creator photo design that is on hold.
+
 ## 2026-12-25 - Read the post's own story before looking for clips
 
 - On the local branch `fix/threads-own-videos`, second commit, approved by the operator in chat. Not pushed.

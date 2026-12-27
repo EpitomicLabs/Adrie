@@ -1637,13 +1637,15 @@ class FootageBuilder:
             target = root / "reports" / workflow / "footage" / f"photo-{photo.post_id}"
             try:
                 path = await self._ports.photos.fetch(str(photo.image_urls[0]), target)
-            except PhotoError:
+            except PhotoError as error:
+                logger.warning("footage creator photo failed cause=%s", error)
                 await asyncio.to_thread(self._store.reject, workflow, url, "media_failed")
                 continue
             try:
                 frame = await self._ports.frames.frame_at(path, 0.0, width=VISION_WIDTH)
                 answer = await self._ports.judge.judge([frame], visual)
-            except FrameError:
+            except FrameError as error:
+                logger.warning("footage creator photo failed cause=%s", error)
                 reason, seen = "media_failed", {}
             except AttributionError:
                 reason, seen = "vision_unavailable", {}
