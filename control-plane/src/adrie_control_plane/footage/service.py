@@ -1143,7 +1143,6 @@ class FootageBuilder:
         if refined is not None:
             # Round two sees titles only, never the main: the kind stays round one's.
             refined = refined.model_copy(update={"main_kind": card.main_kind})
-            refined = keep_story(refined, card)
             # A new person must come from a title on this story, not only from a recent one.
             named_by = [
                 f"{c.caption} {c.owner_handle}"
@@ -1153,7 +1152,7 @@ class FootageBuilder:
                     c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
                 )
             ]
-            refined = grounded_card(refined, card, named_by)
+            refined = grounded_card(keep_story(refined, card, named_by), card, named_by)
             refined = _repost_card(refined, attribution, reposter)
         if refined is None or not card_names(refined):
             await asyncio.to_thread(

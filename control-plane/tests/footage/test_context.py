@@ -534,6 +534,21 @@ def test_a_rejected_event_takes_its_searches_with_it() -> None:
         assert [r.query for r in kept.related] == ["asal rekaman"]
 
 
+def test_a_reworded_event_keeps_the_searches_its_own_titles_support() -> None:
+    from adrie_control_plane.footage.context import grounded_card, keep_story
+
+    first = ContextCard(event="Rekaman Candapura", place="Candapura")
+    refined = ContextCard(
+        event="Pengakuan Tara Rekaan",
+        place="Candapura",
+        queries=["Tara Rekaan minta maaf", "Rektor UI"],
+    )
+    titles = ["Tara Rekaan akui rekaman di Candapura"]
+    kept = grounded_card(keep_story(refined, first, titles), first, titles)
+    assert kept.event == first.event
+    assert kept.queries == ["Tara Rekaan minta maaf"]
+
+
 def test_a_refined_card_keeps_only_people_its_material_names() -> None:
     from adrie_control_plane.footage.context import grounded_card
 

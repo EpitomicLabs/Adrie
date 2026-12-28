@@ -219,9 +219,10 @@ def follows_post(card: ContextCard) -> bool:
     )
 
 
-def _restore_event(card: ContextCard, first: ContextCard, source: str = "") -> ContextCard:
-    """wf_1927361bad088456f7a979cd: drop searches for the other case, even initials like UI."""
-    own = set((source or norm(json.dumps(first.model_dump(), ensure_ascii=False))).split())
+def _restore_event(card: ContextCard, first: ContextCard, source: str) -> ContextCard:
+    """The first card's event and place. A search goes with the other case when it carries a
+    proper noun, even initials like UI, that `source` never says (wf_1927361bad088456f7a979cd)."""
+    own = set(source.split())
 
     def terms(text: str) -> set[str]:
         return _terms(text) | {
@@ -300,17 +301,19 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     )
 
 
-def keep_story(refined: ContextCard, card: ContextCard) -> ContextCard:
+def keep_story(refined: ContextCard, card: ContextCard, titles: Sequence[str] = ()) -> ContextCard:
     """The refined card on the post's own story: titles of another case once put their suspect in
     the place of the person the post shows (wf_9c80e5634d597494d36c85b8). An incident's event and
     place change only when every distinctive word of the event is still there, and its notes stay
     the post's: titles of other cases added their claims (wf_46377350). Whoever the model put in
-    the subject's place stays as an added person, for `grounded_card` to judge."""
+    the subject's place stays as an added person, for `grounded_card` to judge. `titles` are the
+    ones on the story: what they say may be searched."""
     told = _terms(card.event) - _named_words(card)
     if follows_post(card):
         refined = refined.model_copy(update={"notes": card.notes})
         if not told <= set(event_terms(refined)):
-            refined = _restore_event(refined, card)
+            own = json.dumps(card.model_dump(), ensure_ascii=False)
+            refined = _restore_event(refined, card, norm("\n".join([own, *titles])))
     if not card.people:
         return refined
     own = set(_names(card.people[0]))
