@@ -81,6 +81,7 @@ async def test_the_catalogue_holds_exactly_the_spec_codes() -> None:
         "source.capture_profile",
         "source.login_wall",
         "source.content_gated",
+        "source.video_too_large",
         "source.save_report",
         "attribution.read_text",
         "attribution.ask_vision",

@@ -75,6 +75,7 @@ _STAGE_SUFFIXES: dict[AcquisitionStrategy, str] = {
     AcquisitionStrategy.SCRAPLING_HEADLESS: "headless",
     AcquisitionStrategy.TIKWM_CDN: "cdn",
     AcquisitionStrategy.SCRAPLING_REQUEST: "request",
+    AcquisitionStrategy.YT_DLP: "ytdlp",
 }
 
 

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Let YouTube runs finish, and say when a video is too long
+
+- Branch `fix/youtube-runs`. Fix, push, pull request and deploy approved by the operator; the merge waits for a real run that works.
+- **Fault:** run `wf_41d3e20c38d6777de81bb50e` failed three times at "Fetch the source" with `KeyError: yt_dlp`. The step that writes down how a post was read had no name for the YouTube reader, so it crashed after every read, good or bad. Shown on the deployed image: the other three readers pass, `yt_dlp` crashes. The database holds two YouTube runs, both failed.
+- **Why it was missed:** the link proof of the same day called the reader directly and never reached this step. The new test covers every reader, so a new one without a name fails it.
+- **Fix:** one line in `activities/source_investigation.py`.
+- **Too long:** that run's video lasts 85:45. Even at 480p, picture and sound together are over the 450 MB limit. The run page now says "The video is too long to download. Use a shorter one." The limit itself is unchanged, and a video without a usable format keeps its old answer.
+- **Checks:** three tests failed first, for the reasons above. The shorter video for the acceptance run (18:20) was read by the deployed reader: 102 MB at 480p, 49 comment cards, full decode without errors. Python 6,290 passed and 270 skipped, dashboard 2,289 passed, ruff, build and lint clean.
+
+**Next steps**
+
+- Deploy api, worker and web (no migration), then one real run. Merge after it works.
+
 ## 2026-12-28 - Say why YouTube cookies and a 407 proxy are refused
 
 - Branch `fix/accounts-messages`, dashboard texts only. Approved by the operator up to a local commit.

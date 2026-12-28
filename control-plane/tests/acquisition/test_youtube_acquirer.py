@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from adrie_control_plane import progress
 from adrie_control_plane.acquisition.card_browser import Cards
 from adrie_control_plane.acquisition.materializer import MediaMaterializationError
 from adrie_control_plane.acquisition.models import AcquisitionReason, AcquisitionStrategy
@@ -217,6 +218,27 @@ async def test_no_fitting_format_is_a_media_failure_without_a_download(tmp_path:
     assert result.failure.code == "media_validation_failed"
     assert [name for name, _ in client.calls] == ["extract"]
     assert headless.card_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("video_bytes", "said"), [(450 * MB, ["source.video_too_large"]), (None, [])]
+)
+async def test_only_a_video_over_the_cap_is_called_too_large(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, video_bytes: int | None, said: list[str]
+) -> None:
+    video, audio = _info()["formats"]
+    info = _info(formats=[{**video, "filesize": video_bytes}, audio])
+    steps: list[str] = []
+
+    async def step(code: str, **_extra: Any) -> None:
+        steps.append(code)
+
+    monkeypatch.setattr(progress, "step", step)
+    result = await _inspect(tmp_path, FakeClient(info=info), FakeHeadless())
+    assert result.failure is not None
+    assert result.failure.code == "media_validation_failed"
+    assert [code for code in steps if code != "source.fetch_post"] == said
 
 
 @pytest.mark.asyncio

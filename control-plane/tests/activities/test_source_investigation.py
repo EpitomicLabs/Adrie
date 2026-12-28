@@ -25,6 +25,7 @@ from adrie_control_plane.acquisition.models import (
 )
 from adrie_control_plane.activities.source_investigation import (
     SourceInvestigationActivityInput,
+    _attempt_events,
     build_production_acquisition_runner,
     build_source_investigation_activity,
 )
@@ -683,6 +684,16 @@ async def test_threads_attempts_use_platform_stage_names(tmp_path: Path) -> None
         "threads_cleanup",
     ]
     assert result.events[1].payload["reason"] == "request_blocked"
+
+
+@pytest.mark.parametrize("strategy", list(AcquisitionStrategy))
+def test_every_strategy_has_a_stage_name(strategy: AcquisitionStrategy) -> None:
+    # Every YouTube run crashed here: `yt_dlp` had no name (wf_41d3e20c, 2026-12-28).
+    attempt = AcquisitionAttempt(
+        strategy=strategy, status=AttemptStatus.SUCCEEDED, attempt_count=1, elapsed_ms=5
+    )
+    started, completed = _attempt_events([attempt], "youtube")
+    assert started.payload["stage"] == completed.payload["stage"]
 
 
 @pytest.mark.asyncio

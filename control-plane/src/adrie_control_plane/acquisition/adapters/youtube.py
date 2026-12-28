@@ -207,7 +207,9 @@ def _plain_https(fmt: object) -> bool:
     )
 
 
-def select_formats(formats: object, duration: float | None) -> FormatChoice | None:
+def select_formats(
+    formats: object, duration: float | None, cap: float = MAX_DOWNLOAD_BYTES
+) -> FormatChoice | None:
     """The highest of 1080p, 720p, 480p whose MP4 video plus M4A audio stays under the cap."""
     listed = [f for f in (formats if isinstance(formats, list) else []) if _plain_https(f)]
     audios = [
@@ -237,7 +239,7 @@ def select_formats(formats: object, duration: float | None) -> FormatChoice | No
             continue
         video = max(fitting, key=lambda f: (_short_side(f) or 0, _number(f.get("tbr")) or 0.0))
         total = (_size(video, duration) or 0) + audio_bytes
-        if total < MAX_DOWNLOAD_BYTES:
+        if total < cap:
             return FormatChoice(
                 video_format=video["format_id"],
                 audio_format=audio["format_id"],

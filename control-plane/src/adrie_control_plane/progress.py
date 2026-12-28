@@ -37,6 +37,7 @@ CATALOGUE: dict[str, StepKind] = {
     "source.capture_profile": "info",
     "source.login_wall": "warning",
     "source.content_gated": "warning",
+    "source.video_too_large": "error",
     "source.save_report": "info",
     "attribution.read_text": "info",
     "attribution.ask_vision": "info",
