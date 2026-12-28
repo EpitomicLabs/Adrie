@@ -17,8 +17,9 @@ import time
 import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, TypeVar
 
@@ -160,9 +161,8 @@ from adrie_control_plane.footage.recording import (
 from adrie_control_plane.footage.reposts import (
     CreditRef,
     credited_in_attribution,
-    credited_source,
-    frame_credited_source,
     is_own_account,
+    origin_lead,
 )
 
 logger = logging.getLogger(__name__)
@@ -274,12 +274,19 @@ class _Build:
     recordings: dict[str, _Recording] = field(default_factory=dict)
     displaced: list[str] = field(default_factory=list)
     copy_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    # Spec 2026-11-27 ocr video credit, 3.3 and 3.5: the accounts traced (from captions or
-    # frames), the frame credits waiting for the next batch, how many accounts frames traced,
-    # and the long videos whose captions were read.
-    traced_keys: set[tuple[str, str]] = field(default_factory=set)
-    ocr_credits: list[tuple[CandidateView, CreditRef]] = field(default_factory=list)
-    ocr_traced_count: int = 0
+    listings: dict[tuple[str, str], list[DiscoveredVideo]] = field(default_factory=dict)
+    ocr_credits: list[tuple[CandidateView, CreditRef, list[Any]]] = field(default_factory=list)
+    origin_attempts: Counter[tuple[str, str]] = field(default_factory=Counter)
+    origin_counts: Counter[str] = field(default_factory=Counter)
+    observed_urls: set[str] = field(default_factory=set)
+    matches: dict[str, str] = field(default_factory=dict)  # rejected URL -> aligned upload
+    confirmed: set[str] = field(default_factory=set)
+    probes: dict[str, list[Any]] = field(default_factory=dict)
+    downloads: dict[str, Path] = field(default_factory=dict)
+    origin_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    origin_seconds: float = 30.0
+    deadline: float = float("inf")
+    root: Path = Path()
     sectioned: set[str] = field(default_factory=set)
     # The main is a repost whose original was not found (operator, 2026-12-02): a clean original
     # of its recording is kept as the main's replacement instead of rejected as its copy.
@@ -454,6 +461,17 @@ def quota_key(candidate: CandidateView) -> str:
     return candidate.query
 
 
+def _instant(value: str | None) -> datetime | None:
+    """A date without a clock and offset cannot order two uploads."""
+    if not value or len(value) < 19 or value[13:14] != ":" or value[16:17] != ":":
+        return None
+    try:
+        stamp = _when(value)
+        return stamp.astimezone(UTC) if stamp and stamp.tzinfo else None
+    except (ValueError, OverflowError):
+        return None
+
+
 def _before(candidate: CandidateView, repost_time: datetime | None) -> bool:
     """Published within the source window before the post (attribution's `plausible`)."""
     published = _when(candidate.published_at)
@@ -569,7 +587,34 @@ class FootageBuilder:
     async def build(self, inputs: FootageInputs) -> FootageResult:
         """The body under a hard deadline: a step that ignores cancellation cannot hold the
         activity past it; the run finishes with what was admitted."""
-        state = _Build()
+        state = _Build(root=inputs.artifact_root)
+        try:
+            return await self._run(inputs, state)
+        finally:
+            for path in state.downloads.values():
+                path.unlink(missing_ok=True)
+                path.with_suffix(".mp4.part").unlink(missing_ok=True)
+            state.probes.clear()
+            state.ocr_credits.clear()
+            c = state.origin_counts
+            if c["eligible"]:
+                observed = c["eligible"] - c["unavailable"]
+                c["observed"] = observed
+                c["confirmations"] = sum(url in state.confirmed for url in state.matches.values())
+                logger.info(
+                    "footage origin eligible=%(eligible)d unavailable=%(unavailable)d"
+                    " observed=%(observed)d"
+                    " named=%(named)d watermark=%(watermark)d self_only=%(self_only)d"
+                    " ambiguous=%(ambiguous)d none=%(none)d"
+                    f" coverage={observed / c['eligible']:.3f}"
+                    f" named_rate={c['named'] / observed if observed else 0:.3f}"
+                    " attempts=%(attempts)d date_failures=%(date_failures)d"
+                    " picture_failures=%(picture_failures)d confirmations=%(confirmations)d"
+                    " budget_skips=%(budget_skips)d",
+                    c,
+                )
+
+    async def _run(self, inputs: FootageInputs, state: _Build) -> FootageResult:
         if inputs.face_check and inputs.subject is not None:
             if self._ports.faces is None:
                 raise AssemblyError("face_model_missing")  # a required tool fails loud
@@ -626,6 +671,7 @@ class FootageBuilder:
 
     async def _build(self, inputs: FootageInputs, state: _Build) -> FootageResult:
         started = time.monotonic()
+        state.deadline = started + self._deadline
         workflow = inputs.workflow_id
         main = main_report(inputs)
         run = await asyncio.to_thread(self._store.run, workflow)
@@ -700,7 +746,7 @@ class FootageBuilder:
             [str(inputs.report.source.canonical_url)],
             main.post.text,
         )
-        creators = await self._creator(inputs, main, identity, objects, card)
+        creators = await self._creator(inputs, main, identity, objects, card, state)
         reused = await asyncio.to_thread(self._store.admitted, workflow)
         if failed and not creators and not reused:
             await asyncio.to_thread(self._store.finish_run, workflow, "unavailable")
@@ -816,7 +862,8 @@ class FootageBuilder:
         main: SourceReport,
         identity: MainIdentity,
         objects: Sequence[FootageObject],
-        card: ContextCard | None = None,
+        card: ContextCard | None,
+        state: _Build,
     ) -> int:
         """The creator's own videos and photos (spec 5c-2, G3, G3a, G4); how many are live.
 
@@ -842,6 +889,7 @@ class FootageBuilder:
             logger.warning("footage creator listing unavailable platform=%s", platform)
             await progress.step("footage.listing_failed", params={"platform": platform})
             return 0
+        state.listings[platform, normalize(handle)] = list(listing.videos)
         if listing.page_png is not None:
             await self._page_card(workflow, root, listing.page_png)
         visual = "; ".join(obj.visual for obj in objects if obj.visual)[:300] or DEFAULT_VISUAL
@@ -1124,65 +1172,13 @@ class FootageBuilder:
         state: _Build | None = None,
         attribution: SourceAttribution | None = None,
     ) -> None:
-        """A repost that credits another account is replaced by that account's original, when
-        its listing holds one on the story (spec 2026-11-15, 4.5). The accounts listed join
-        `state.traced_keys`, so a frame credit never lists them again. A main that is itself an
-        unresolved repost has the account attribution credited listed too (spec 2026-12-06)."""
+        """Only the main post and subject accounts are traced before screening."""
         if self._ports.creator is None:
             return
-        reposter = state.reposter if state is not None else ""
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         known = {c.url for c in candidates}
-        kept = sum(1 for c in candidates if c.status in ("admitted", "pending"))
-        # Plenty to screen already: only a YouTube original still earns a trace, since a long
-        # video is cut at its moments and a repost is often subtitled (spec 2026-11-27, 4.2).
-        full = kept >= MAX_FOOTAGE * 2
+        full = sum(c.status in ("admitted", "pending") for c in candidates) >= MAX_FOOTAGE * 2
         listings: dict[tuple[str, str], list[DiscoveredVideo]] = {}
-        searched: set[tuple[str, str]] = set()
-        for c in candidates:
-            if c.status != "pending" or c.source != "search" or c.media_kind != "video":
-                continue
-            ref = credited_source(c.caption)
-            if ref is None or normalize(ref.account) == normalize(c.owner_handle):
-                continue
-            # An own clip tagging someone is the original, unless it names the source platform.
-            if ref.platform is None and is_own_account(c.owner_handle, card):
-                continue
-            platform = ref.platform or ("youtube" if "youtube" in c.caption.lower() else c.platform)
-            if platform not in CREATOR_PLATFORMS or (full and platform != "youtube"):
-                continue
-            if platform != "youtube" and not PLAIN_HANDLE.fullmatch(ref.account):
-                continue  # a name, not a handle: only YouTube can search for one
-            key = (platform, normalize(ref.account))
-            if key not in listings and len(listings) >= MAX_TRACE_LISTINGS:
-                continue
-            if key not in listings:
-                listings[key] = await self._trace_listing(platform, ref.account)
-                if state is not None:
-                    state.traced_keys.add(key)
-            rows = self._trace_rows(
-                c, platform, listings[key], known, identity, main, card, reposter=reposter
-            )
-            if (
-                platform == "youtube"
-                and key not in searched
-                and not any(row.status == "pending" for row in rows)
-            ):
-                # A channel name is rarely its handle: one targeted search instead.
-                searched.add(key)
-                found = await self._trace_search(trace_query(ref.display, card))
-                listings[key] = [*listings[key], *found]
-                rows += self._trace_rows(
-                    c, platform, found, known, identity, main, card, reposter=reposter
-                )
-            if not rows:
-                continue
-            await asyncio.to_thread(self._store.add_candidates, workflow, rows)
-            originals = [row for row in rows if row.status == "pending"]
-            for row in originals:
-                await asyncio.to_thread(self._store.score, workflow, row.url, OWN_SCORE)
-            if originals:
-                await asyncio.to_thread(self._store.reject, workflow, c.url, "repost")
         if unresolved_repost(attribution):
             await self._trace_attributed(
                 workflow, main, identity, card, state, attribution, listings, known
@@ -1190,6 +1186,8 @@ class FootageBuilder:
         logger.info("footage trace credited_accounts=%d", len(listings))
         if not full:
             await self._trace_subject(workflow, main, identity, card, state, listings, known)
+        if state is not None:
+            state.listings.update(listings)
 
     async def _trace_subject(
         self,
@@ -1224,8 +1222,6 @@ class FootageBuilder:
             if len(listings) >= MAX_TRACE_LISTINGS:
                 break
             listings[key] = await self._trace_listing(key[0], handle)
-            if state is not None:
-                state.traced_keys.add(key)
             rows = self._trace_rows(
                 None,
                 key[0],
@@ -1273,8 +1269,6 @@ class FootageBuilder:
         key = (platform, normalize(ref.account))
         if key not in listings:
             listings[key] = await self._trace_listing(platform, ref.account)
-        if state is not None:
-            state.traced_keys.add(key)
         # The credited account films a person: the event's words would call its clips off the
         # object (wf_3e39eeda558fe2f1a2c64697: 4 of 5 rejected object_absent).
         visual = (
@@ -1535,6 +1529,43 @@ class FootageBuilder:
                 await asyncio.to_thread(self._store.reject, workflow, c.url, "duration")
             logger.info("footage long video sections=%d", len(rows))
 
+    async def _origin_work(self, state: _Build, work: Callable[[], Awaitable[T]]) -> T | None:
+        """Charge elapsed time even on failure. Concurrent masks share one clock."""
+        async with state.origin_lock:
+            start = time.monotonic()
+            seconds = min(state.origin_seconds, state.deadline - start)
+            if seconds <= 0:
+                state.origin_counts["budget_skips"] += 1
+                return None
+            try:
+                async with asyncio.timeout(seconds):
+                    result = await work()
+                    if time.monotonic() - start >= seconds:
+                        raise TimeoutError
+                    return result
+            except TimeoutError:
+                state.origin_counts["budget_skips"] += 1
+            except Exception:
+                logger.warning("footage verification unavailable")
+            finally:
+                state.origin_seconds -= time.monotonic() - start
+        return None
+
+    async def _origin_probe(
+        self, workflow: str, state: _Build, key: tuple[str, str], row: NewCandidate
+    ) -> list[Any]:
+        state.origin_attempts[key] += 1
+        state.origin_counts["attempts"] += 1
+        name = hashlib.sha256(row.url.encode()).hexdigest()[:20]
+        path = state.root / "reports" / workflow / "footage" / f"{name}.origin.mp4"
+        state.downloads[row.url] = path
+        window = None
+        if row.source_duration is None or row.source_duration > MASKED_CANDIDATE_SECONDS:
+            window = (0.0, float(MASKED_CANDIDATE_SECONDS))
+        await self._ports.downloader.download(row.url, window, path)
+        _, features = await self._recording(path)
+        return features
+
     async def _trace_ocr_credits(
         self,
         workflow: str,
@@ -1544,74 +1575,143 @@ class FootageBuilder:
         queues: dict[str, list[CandidateView]],
         queued: set[str],
     ) -> int:
-        """The credits burned into rejected subtitled reposts (spec 2026-11-27 ocr video
-        credit, 3.3): up to MAX_OCR_TRACES accounts per run are traced like a caption credit,
-        a long original is cut, and the new pending clips join the screening at the head of
-        their queue. Returns how many joined."""
-        credits = sorted(state.ocr_credits, key=lambda item: item[1].platform != "youtube")
-        state.ocr_credits.clear()
+        """Verify each lead against its own rejected clip before adding any rows."""
+        credits, state.ocr_credits = state.ocr_credits, []
         card = state.card
         if card is None or self._ports.creator is None:
             return 0
-        known = {c.url for c in await asyncio.to_thread(self._store.candidates, workflow)}
-        traced = 0
-        long_originals: set[str] = set()
-        for repost, ref in credits:
-            if state.ocr_traced_count >= MAX_OCR_TRACES:
-                break
+        known = {c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)}
+        counts = state.origin_counts
+        for repost, ref, masked in credits:
+            platform = ref.platform or repost.platform
             account = normalize(ref.account)
-            platform = ref.platform or (
-                "youtube" if "youtube" in ref.display.lower() else repost.platform
-            )
             key = (platform, account)
             if (
                 platform not in CREATOR_PLATFORMS
+                or not account
+                or account == state.reposter
                 or account == normalize(repost.owner_handle)
-                or key in state.traced_keys
+                or is_newsroom(platform, ref.account)
+                or (platform != "youtube" and not PLAIN_HANDLE.fullmatch(ref.account))
             ):
                 continue
-            state.traced_keys.add(key)
-            state.ocr_traced_count += 1
-            traced += 1
-            listing = await self._trace_listing(platform, ref.account)
-            rows = self._trace_rows(
-                repost,
-                platform,
-                listing,
-                known,
-                identity,
-                main,
-                card,
-                source="trace",
-                query=OCR_TRACED,
-                reposter=state.reposter,
-            )
-            if platform == "youtube" and not any(row.status == "pending" for row in rows):
-                found = await self._trace_search(trace_query(ref.display, card))
-                rows += self._trace_rows(
+            rejected = _instant(repost.published_at)
+            if rejected is None:
+                counts["date_failures"] += 1
+                continue
+            if (
+                state.origin_seconds <= 0
+                or time.monotonic() >= state.deadline
+                or (
+                    key not in state.origin_attempts
+                    and len(state.origin_attempts) >= MAX_OCR_TRACES
+                )
+            ):
+                counts["budget_skips"] += 1
+                continue
+            first = key not in state.origin_attempts
+            state.origin_attempts.setdefault(key, 0)
+            if key not in state.listings:
+                state.listings[key] = (
+                    await self._origin_work(
+                        state, partial(self._trace_listing, platform, ref.account)
+                    )
+                    or []
+                )
+
+            videos = state.listings[key]
+            # A channel display name may need one targeted search.
+            for fallback in (False, True):
+                if fallback:
+                    if platform != "youtube" or not first:
+                        break
+                    found = (
+                        await self._origin_work(
+                            state, partial(self._trace_search, trace_query(ref.display, card))
+                        )
+                        or []
+                    )
+                    videos.extend(found)
+                    videos = found
+                eligible = []
+                for video in videos:
+                    if normalize(video.owner_handle) != account or is_newsroom(
+                        platform, video.owner_handle
+                    ):
+                        continue
+                    published = _instant(video.published_at)
+                    if published is None or published >= rejected:
+                        counts["date_failures"] += 1
+                        continue
+                    eligible.append(video)
+                rows = self._trace_rows(
                     repost,
                     platform,
-                    found,
-                    known,
+                    eligible,
+                    set(),
                     identity,
                     main,
                     card,
-                    source="trace",
                     query=OCR_TRACED,
                     reposter=state.reposter,
                 )
-            if not rows:
-                continue
-            await asyncio.to_thread(self._store.add_candidates, workflow, rows)
+                rows = [row for row in rows if row.status == "pending"]
+                if rows:
+                    break
             for row in rows:
-                if row.status != "pending":
+                if state.origin_seconds <= 0 or time.monotonic() >= state.deadline:
+                    break
+                url = row.url
+                existing = known.get(url)
+                if existing and (
+                    existing.platform != platform
+                    or normalize(existing.owner_handle) != account
+                    or (existing.status == "rejected" and existing.reason != "duration")
+                ):
                     continue
-                await asyncio.to_thread(self._store.score, workflow, row.url, OWN_SCORE)
-                if platform == "youtube" and (row.source_duration or 0.0) > LONG_SECTION_SECONDS:
-                    long_originals.add(row.url)
-        if long_originals:
-            # Only these originals: the long videos the first call left unread stay as they are.
-            await self._sections(workflow, card, state.sectioned, long_originals)
+                if existing and _instant(existing.published_at) != _instant(row.published_at):
+                    counts["date_failures"] += 1
+                    continue
+                if url not in state.probes:
+                    if existing and existing.status == "admitted":
+                        if url not in state.recordings or existing.clip_start:
+                            continue
+                        state.probes[url] = state.recordings[url].frames
+                    else:
+                        if state.origin_attempts[key] >= 2 or counts["attempts"] >= 6:
+                            counts["budget_skips"] += 1
+                            continue
+
+                        state.probes[url] = (
+                            await self._origin_work(
+                                state, partial(self._origin_probe, workflow, state, key, row)
+                            )
+                            or []
+                        )
+                features = state.probes[url]
+                if state.origin_seconds <= 0:
+                    break
+                if not features or not await self._origin_work(
+                    state, partial(self._masked_copy_of, masked, features)
+                ):
+                    if state.origin_seconds > 0:
+                        counts["picture_failures"] += 1
+                    continue
+                state.matches[repost.url] = url
+                if existing is None:
+                    await asyncio.to_thread(self._store.add_candidates, workflow, [row])
+                    await asyncio.to_thread(self._store.score, workflow, url, PASS_SCORE)
+                    if platform == "youtube" and (row.source_duration or 0) > LONG_SECTION_SECONDS:
+                        await self._sections(workflow, card, state.sectioned, {url})
+                    known = {
+                        c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)
+                    }
+                elif existing.status == "admitted":
+                    recording = state.recordings[url]
+                    recording.facts = replace(recording.facts, original=True)
+                    await asyncio.to_thread(self._store.score, workflow, url, OWN_SCORE)
+                    state.confirmed.add(url)
+                break
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         # A medium video cut just now is no longer pending: it leaves its queue.
         open_now = {c.url for c in candidates if c.status == "pending"}
@@ -1627,7 +1727,7 @@ class FootageBuilder:
         for query in (SECTIONS, OCR_TRACED):
             queues[query] = _interleave_parents(queues.get(query, []))
         queued.update(c.url for c in joined)
-        logger.info("footage ocr trace credits=%d added=%d", traced, len(joined))
+
         return len(joined)
 
     async def _scores(self, main: SourceReport, texts: list[str]) -> list[float]:
@@ -1940,12 +2040,10 @@ class FootageBuilder:
                 admitted[query] -= 1
                 total -= 1
             state.displaced.clear()
-            if (
-                state.ocr_credits
-                and identity is not None
-                and total < MAX_FOOTAGE
-                and time.monotonic() - started < self._deadline
-            ):
+            if state.ocr_credits and (total >= MAX_FOOTAGE or time.monotonic() >= state.deadline):
+                state.origin_counts["budget_skips"] += len(state.ocr_credits)
+                state.ocr_credits.clear()
+            if state.ocr_credits and identity is not None:
                 total_pending += await self._trace_ocr_credits(
                     workflow, main, identity, state, queues, queued
                 )
@@ -2045,7 +2143,10 @@ class FootageBuilder:
         window = clip_window(candidate.source_duration) if owned else None
         if owned and moment:  # a long video's caption moment (spec 2026-11-15, 4.4)
             window = section(float(moment))
-        if owned:
+        if candidate.url in state.downloads and candidate.url in state.matches.values():
+            state.downloads[candidate.url].replace(path)
+            window = None
+        elif owned:
             try:
                 await self._ports.downloader.download(source, window, path)
             except ClipError as error:
@@ -2092,10 +2193,39 @@ class FootageBuilder:
                     }
                 )
             if texted or (candidate.source != "carousel" and text_heavy(ocr_rows, ocr.trim_start)):
-                # Its credit is traced between batches: no network inside the check's budget.
-                ref = frame_credited_source(ocr_frames) if ocr_frames else None
-                if ref is not None and normalize(ref.account) != normalize(candidate.owner_handle):
-                    state.ocr_credits.append((candidate, ref))
+                if (
+                    candidate.source == "search"
+                    and candidate.url not in state.observed_urls
+                    and not is_newsroom(candidate.platform, candidate.owner_handle)
+                ):
+                    state.observed_urls.add(candidate.url)
+                    counts = state.origin_counts
+                    counts["eligible"] += 1
+                    category, ref = origin_lead(
+                        candidate.caption,
+                        ocr_frames if ocr.valid_frames else None,
+                        candidate.owner_handle,
+                        candidate.platform,
+                    )
+                    counts[category] += 1
+                    if (
+                        ref
+                        and state.card
+                        and self._copy_check
+                        and self._ports.creator
+                        and hasattr(self._ports.matcher, "matrix")
+                        and hasattr(self._ports.matcher, "prepare_masked")
+                    ):
+
+                        async def mask() -> list[Any]:
+                            frames = await self._ports.recording_frames.frames(
+                                path, fps=1.0, seconds=MASKED_MAIN_SECONDS
+                            )
+                            return await self._masked_recording(frames)
+
+                        masked = await self._origin_work(state, mask)
+                        if masked:
+                            state.ocr_credits.append((candidate, ref, masked))
                 return await self._reject(
                     workflow, root, candidate, location, owned, "subtitle", state
                 )
@@ -2294,6 +2424,9 @@ class FootageBuilder:
             if candidate.url in state.closed:
                 return False
             await asyncio.to_thread(self._store.admit, workflow, candidate.url, clip)
+            if source in state.matches.values() and self._original(candidate, state):
+                await asyncio.to_thread(self._store.score, workflow, candidate.url, OWN_SCORE)
+                state.confirmed.add(source)
             # Only an admit that landed displaces a kept copy (final review, 1).
             await self._settle(
                 workflow, candidate, evidence, losers, hashes, admitted_hashes, state
@@ -2351,14 +2484,13 @@ class FootageBuilder:
             path = root / videos[0].location if videos else None
             if self._copy_check and path is not None and path.is_file():
                 frames, state.main_recording = await self._recording(path)
-                state.main_masked = await self._masked_recording(frames, state)
+                if state.repost_main:
+                    state.main_masked = await self._masked_recording(frames)
         return state.main_recording
 
-    async def _masked_recording(self, frames: list[Frame], state: _Build) -> list[Any]:
-        """A repost video's first seconds with their text masked; empty off a repost run, for
-        a matcher without masking, or when no frame has text."""
+    async def _masked_recording(self, frames: list[Frame]) -> list[Any]:
         matcher: Any = self._ports.matcher
-        if not state.repost_main or not hasattr(matcher, "prepare_masked") or not frames:
+        if not hasattr(matcher, "prepare_masked") or not frames:
             return []
         window = frames[:MASKED_MAIN_SECONDS]
         boxes = [await self._ports.text.read(frame) for frame in window]
@@ -2385,7 +2517,7 @@ class FootageBuilder:
             if self._copy_check:
                 frames, features = await self._recording(path)
                 state.slide_recordings.append(features)
-                if masked := await self._masked_recording(frames, state):
+                if masked := await self._masked_recording(frames):
                     state.slide_masked.append(masked)
             try:
                 duration = media.duration_seconds or await self._ports.probe.duration(path)
@@ -2464,6 +2596,16 @@ class FootageBuilder:
         """A creator's, a traced or an own account's clip (spec 9.4). In a repost run the post's
         own account is the reposter: its uploads are no originals (operator, 2026-12-02)."""
         if state.reposter and normalize(candidate.owner_handle) == state.reposter:
+            return False
+        source = candidate.url.partition(SECTION_MARK)[0]
+        if source in state.matches.values():
+            return True
+        # A retry can see a pending probe without the previous run's visual evidence.
+        if (
+            candidate.query == OCR_TRACED
+            and candidate.source in ("trace", "section")
+            and candidate.story_score != OWN_SCORE
+        ):
             return False
         return candidate.source in ORIGINAL_SOURCES or (
             state.card is not None and is_own_account(candidate.owner_handle, state.card)
@@ -2911,7 +3053,7 @@ class FootageBuilder:
     def _clean_parts(root: Path, workflow: str) -> None:
         """What a killed worker leaves: `.part` files and the downloader's scratch folders."""
         folder = root / "reports" / workflow / "footage"
-        for part in folder.glob("*.part"):
+        for part in itertools.chain(folder.glob("*.part"), folder.glob("*.origin.mp4")):
             part.unlink(missing_ok=True)
         for scratch in folder.glob(SCRATCH_GLOB):
             if scratch.is_dir():

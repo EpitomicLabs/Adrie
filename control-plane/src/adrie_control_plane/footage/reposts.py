@@ -8,8 +8,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from adrie_control_plane.attribution.credit import (
+    PLACEHOLDERS,
     caption_credits,
     frame_credits,
+    frame_handles,
     normalize,
     text_handles,
 )
@@ -56,6 +58,55 @@ def frame_credited_source(frames: Sequence[Sequence[str]]) -> CreditRef | None:
                 return ref
             first = first or ref
     return first
+
+
+def origin_lead(
+    caption: str, frames: Sequence[Sequence[str]] | None, uploader: str, platform: str
+) -> tuple[str, CreditRef | None]:
+    """Classify the screen independently of which credit wins."""
+    owner = normalize(uploader)
+    named = {}
+    marks: dict[str, set[int]] = {}
+    handles = {}
+    self_seen = False
+    for index, lines in enumerate(frames or []):
+        for credit in frame_credits(lines):
+            key = normalize(credit[0])
+            if key == owner:
+                self_seen = True
+            elif key:
+                named[key, credit[2] or platform] = CreditRef(*credit)
+        for handle in frame_handles(lines):
+            key = normalize(handle)
+            if key == owner:
+                self_seen = True
+            else:
+                marks.setdefault(key, set()).add(index)
+                handles.setdefault(key, handle)
+    lead = None
+    if frames is None:
+        category = "unavailable"
+    elif named:
+        category = "named" if len(named) == 1 else "ambiguous"
+        if len(named) == 1:
+            lead = next(iter(named.values()))
+    elif len(marks) > 1:
+        category = "ambiguous"
+    elif marks:
+        category = "watermark"
+        key, seen = next(iter(marks.items()))
+        if len(seen) >= 2:
+            lead = CreditRef(handles[key], handles[key], platform)
+    else:
+        category = "self_only" if self_seen else "none"
+    explicit = {
+        (normalize(a), p or platform): CreditRef(a, d, p)
+        for a, d, p in caption_credits(caption)
+        if normalize(a) and normalize(a) != owner
+    }
+    if explicit:
+        lead = next(iter(explicit.values())) if len(explicit) == 1 else None
+    return category, lead if owner and owner not in PLACEHOLDERS else None
 
 
 _RULE = re.compile(r"^@(\S+) on (\S+)$")
