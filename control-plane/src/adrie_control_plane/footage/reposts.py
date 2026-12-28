@@ -13,12 +13,10 @@ from adrie_control_plane.attribution.credit import (
     frame_credits,
     frame_handles,
     normalize,
-    text_handles,
 )
 from adrie_control_plane.attribution.models import SourceAttribution
 from adrie_control_plane.footage.context import ContextCard, account_ref, card_names
 
-YOUTUBE_WORD = re.compile(r"youtube|\byt\b", re.IGNORECASE)
 MIN_ACCOUNT_NAME = 6
 
 
@@ -31,33 +29,6 @@ class CreditRef:
     account: str
     display: str
     platform: str | None
-
-
-def credited_source(text: str) -> CreditRef | None:
-    """The source a caption credits (spec 2026-11-27, 4.1): a caption convention, then a named
-    credit, then the first usable @handle."""
-    credits = caption_credits(text)
-    if credits:
-        return CreditRef(*credits[0])
-    handles = text_handles(text)
-    if not handles:
-        return None
-    handle = handles[0].lstrip("@").rstrip(".")
-    return CreditRef(handle, handle, "youtube" if YOUTUBE_WORD.search(text) else None)
-
-
-def frame_credited_source(frames: Sequence[Sequence[str]]) -> CreditRef | None:
-    """The source burned into a repost's frames (spec 2026-11-27 ocr video credit, 3.2): each
-    frame's lines, and a prefix box joined to its neighbour in the same frame; the first YouTube
-    credit across frames, else the first credit. A bare @handle is the uploader's watermark."""
-    first: CreditRef | None = None
-    for lines in frames:
-        for named in frame_credits(lines):
-            ref = CreditRef(*named)
-            if ref.platform == "youtube":
-                return ref
-            first = first or ref
-    return first
 
 
 def origin_lead(
@@ -135,12 +106,6 @@ def credited_in_attribution(attribution: SourceAttribution | None) -> CreditRef 
     if not account or normalize(account) == normalize(attribution.input.owner_handle):
         return None
     return CreditRef(account, account, platform or attribution.input.platform)
-
-
-def credited_account(text: str) -> str | None:
-    """The account a caption credits, or None (see `credited_source`)."""
-    ref = credited_source(text)
-    return ref.account if ref is not None else None
 
 
 def is_own_account(owner_handle: str, card: ContextCard) -> bool:

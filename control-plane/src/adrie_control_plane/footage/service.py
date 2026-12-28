@@ -1529,7 +1529,9 @@ class FootageBuilder:
                 await asyncio.to_thread(self._store.reject, workflow, c.url, "duration")
             logger.info("footage long video sections=%d", len(rows))
 
-    async def _origin_work(self, state: _Build, work: Callable[[], Awaitable[T]]) -> T | None:
+    async def _origin_work(
+        self, state: _Build, work: Callable[[], Coroutine[Any, Any, T]]
+    ) -> T | None:
         """Charge elapsed time even on failure. Concurrent masks share one clock."""
         async with state.origin_lock:
             start = time.monotonic()
@@ -1537,19 +1539,32 @@ class FootageBuilder:
             if seconds <= 0:
                 state.origin_counts["budget_skips"] += 1
                 return None
-            try:
-                async with asyncio.timeout(seconds):
-                    result = await work()
-                    if time.monotonic() - start >= seconds:
-                        raise TimeoutError
-                    return result
-            except TimeoutError:
-                state.origin_counts["budget_skips"] += 1
-            except Exception:
-                logger.warning("footage verification unavailable")
+            task = asyncio.create_task(work())
+            try:  # a download can take long to stop: it is left behind, the lock is not
+                finished = await self._bounded(task, seconds)
             finally:
                 state.origin_seconds -= time.monotonic() - start
+            if not finished or task.cancelled() or time.monotonic() - start >= seconds:
+                state.origin_counts["budget_skips"] += 1
+            elif task.exception() is not None:
+                logger.warning("footage verification unavailable")
+            else:
+                return task.result()
         return None
+
+    @staticmethod
+    def _origin_key(repost: CandidateView, ref: CreditRef, state: _Build) -> tuple[str, str] | None:
+        """The platform and account a lead can be listed under, or None."""
+        platform = ref.platform or repost.platform
+        account = normalize(ref.account)
+        if (
+            platform not in CREATOR_PLATFORMS
+            or account in ("", state.reposter, normalize(repost.owner_handle))
+            or is_newsroom(platform, ref.account)
+            or (platform != "youtube" and not PLAIN_HANDLE.fullmatch(ref.account))
+        ):
+            return None
+        return platform, account
 
     async def _origin_probe(
         self, workflow: str, state: _Build, key: tuple[str, str], row: NewCandidate
@@ -1583,23 +1598,14 @@ class FootageBuilder:
             return 0
         known = {c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)}
         counts = state.origin_counts
+        long: set[str] = set()
+        first_up: list[CandidateView] = []
         for repost, ref, masked in credits:
-            platform = ref.platform or repost.platform
-            account = normalize(ref.account)
-            key = (platform, account)
-            if (
-                platform not in CREATOR_PLATFORMS
-                or not account
-                or account == state.reposter
-                or account == normalize(repost.owner_handle)
-                or is_newsroom(platform, ref.account)
-                or (platform != "youtube" and not PLAIN_HANDLE.fullmatch(ref.account))
-            ):
-                continue
+            key = self._origin_key(repost, ref, state)
             rejected = _instant(repost.published_at)
-            if rejected is None:
-                counts["date_failures"] += 1
+            if key is None or rejected is None:
                 continue
+            platform, account = key
             if (
                 state.origin_seconds <= 0
                 or time.monotonic() >= state.deadline
@@ -1664,10 +1670,17 @@ class FootageBuilder:
                     break
                 url = row.url
                 existing = known.get(url)
+                # A long video already cut lives on as its sections.
+                kept = [
+                    c
+                    for c in known.values()
+                    if c.url.partition(SECTION_MARK)[0] == url
+                    and c.status in ("pending", "admitted")
+                ]
                 if existing and (
                     existing.platform != platform
                     or normalize(existing.owner_handle) != account
-                    or (existing.status == "rejected" and existing.reason != "duration")
+                    or not kept
                 ):
                     continue
                 if existing and _instant(existing.published_at) != _instant(row.published_at):
@@ -1690,27 +1703,30 @@ class FootageBuilder:
                             or []
                         )
                 features = state.probes[url]
-                if state.origin_seconds <= 0:
-                    break
-                if not features or not await self._origin_work(
+                if not features:
+                    continue
+                same = await self._origin_work(
                     state, partial(self._masked_copy_of, masked, features)
-                ):
-                    if state.origin_seconds > 0:
-                        counts["picture_failures"] += 1
+                )
+                if not same:
+                    counts["picture_failures"] += same is False
                     continue
                 state.matches[repost.url] = url
                 if existing is None:
                     await asyncio.to_thread(self._store.add_candidates, workflow, [row])
                     await asyncio.to_thread(self._store.score, workflow, url, PASS_SCORE)
-                    if platform == "youtube" and (row.source_duration or 0) > LONG_SECTION_SECONDS:
-                        await self._sections(workflow, card, state.sectioned, {url})
+                    long.add(url)
                     known = {
                         c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)
                     }
-                elif existing.status == "admitted":
-                    recording = state.recordings[url]
-                    recording.facts = replace(recording.facts, original=True)
-                    await asyncio.to_thread(self._store.score, workflow, url, OWN_SCORE)
+                    break
+                for c in kept:
+                    if c.status == "pending":
+                        first_up.append(c)
+                        continue
+                    if recording := state.recordings.get(c.url):
+                        recording.facts = replace(recording.facts, original=True)
+                    await asyncio.to_thread(self._store.score, workflow, c.url, OWN_SCORE)
                     state.confirmed.add(url)
                 break
             if repost.url in state.matches:
@@ -1734,9 +1750,10 @@ class FootageBuilder:
             for row in rows:
                 if row.status == "pending":
                     await asyncio.to_thread(self._store.score, workflow, row.url, PASS_SCORE)
-            if platform == "youtube":
-                await self._sections(workflow, card, state.sectioned, {row.url for row in rows})
+            long.update(row.url for row in rows)
             known = {c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)}
+        if long:  # one call for all: its caption reads are capped
+            await self._sections(workflow, card, state.sectioned, long)
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         # A medium video cut just now is no longer pending: it leaves its queue.
         open_now = {c.url for c in candidates if c.status == "pending"}
@@ -1751,6 +1768,11 @@ class FootageBuilder:
             queues.setdefault(quota_key(c), []).insert(0, c)
         for query in (SECTIONS, OCR_TRACED):
             queues[query] = _interleave_parents(queues.get(query, []))
+        # A matched upload already waiting leaves its query, whose share may be used up.
+        moved = {c.url: c for c in first_up if c.url in open_now}
+        for queue in queues.values():
+            queue[:] = [c for c in queue if c.url not in moved]
+        queues[OCR_TRACED][:0] = moved.values()
         queued.update(c.url for c in joined)
 
         return len(joined)
@@ -2146,6 +2168,9 @@ class FootageBuilder:
         )
         if owned:
             (root / location).unlink(missing_ok=True)
+        if state.steps[candidate.url] == "origin":  # its text had already refused it
+            await asyncio.to_thread(self._store.reject, workflow, candidate.url, "subtitle")
+            return False
         self._media_failed(candidate, "timeout", state)
         await asyncio.to_thread(self._store.reject, workflow, candidate.url, "media_failed")
         return False
@@ -2219,7 +2244,8 @@ class FootageBuilder:
                 )
             if texted or (candidate.source != "carousel" and text_heavy(ocr_rows, ocr.trim_start)):
                 if (
-                    candidate.source == "search"
+                    state.card is not None
+                    and candidate.source == "search"
                     and candidate.url not in state.observed_urls
                     and not is_newsroom(candidate.platform, candidate.owner_handle)
                 ):
@@ -2235,7 +2261,7 @@ class FootageBuilder:
                     counts[category] += 1
                     if (
                         ref
-                        and state.card
+                        and self._origin_key(candidate, ref, state)
                         and self._copy_check
                         and self._ports.creator
                         and hasattr(self._ports.matcher, "matrix")
@@ -2248,9 +2274,12 @@ class FootageBuilder:
                             )
                             return await self._masked_recording(frames)
 
-                        masked = await self._origin_work(state, mask)
-                        if masked:
-                            state.ocr_credits.append((candidate, ref, masked))
+                        if _instant(candidate.published_at) is None:
+                            counts["date_failures"] += 1
+                        else:
+                            steps[candidate.url] = "origin"
+                            if masked := await self._origin_work(state, mask):
+                                state.ocr_credits.append((candidate, ref, masked))
                 return await self._reject(
                     workflow, root, candidate, location, owned, "subtitle", state
                 )

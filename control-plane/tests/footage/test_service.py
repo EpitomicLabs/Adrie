@@ -5069,6 +5069,176 @@ async def test_a_long_matched_original_keeps_the_usual_clip_window(
     assert [w for u, w in downloader.calls if u == good] == [(0.0, 60.0), (10.0, 30.0)]
 
 
+async def test_a_matched_original_leaves_a_full_query(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relay, original = _origin_video(3, "relay", LATE), _origin_video(4, "camera")
+    good = _url(4, "camera")
+    _ocr_credits(monkeypatch, {"@relay/": [["credit: @camera"]]})
+    card = _ffi()
+    card.people[0].accounts = []
+    full = [_origin_video(1, "aa1"), _origin_video(2, "aa2"), original]
+    await _builder(
+        store,
+        search=Search({("tiktok", card.queries[0]): full, ("tiktok", card.queries[1]): [relay]}),
+        creator=AnyCreator([original]),
+        card=Cards(card),
+        context_enabled=True,
+        photos=Photos(),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames(
+            {_url(3, "relay"): "scene", good: "scene"}, frozenset({_url(3, "relay")})
+        ),
+    ).build(_inputs(tmp_path))
+    row = {c.url: c for c in store.candidates("wf_a")}[good]
+    assert (row.status, row.story_score) == ("admitted", 1.0)
+
+
+@pytest.mark.parametrize("cut", [True, False])
+async def test_a_long_original_already_cut_is_known_by_its_sections(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cut: bool
+) -> None:
+    """Its admitted cut becomes the original; one that gave no cut leaves the turn to the next."""
+    short = "https://www.youtube.com/watch?v=shortgood01"
+    videos = [
+        v.model_copy(update={"published_at": EARLY})
+        for v in (_ceremony_video(), _ceremony_video(url=short, duration=25.0))
+    ]
+    relay = _url(1, "relay")
+    _ocr_credits(monkeypatch, {"@relay/": OCR_FRAMES})
+    card = _ffi()
+    card.people[0].accounts = []
+    query = "FFI 2026 3 jari"
+    await _builder(
+        store,
+        search=Search(
+            {
+                ("tiktok", query): [_origin_video(1, "relay", LATE)],
+                ("youtube", query): videos[:1],
+            }
+        ),
+        creator=AnyCreator(videos),
+        card=Cards(card),
+        context_enabled=True,
+        photos=Photos(),
+        captions_text=HintsCaptions(_chapter_hints()) if cut else Captions(None),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames(
+            {relay: "stage", CEREMONY_URL: "stage", short: "stage"}, frozenset({relay})
+        ),
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    rows = {c.url: c for c in store.candidates("wf_a")}
+    if cut:
+        cuts = [c for u, c in rows.items() if u.startswith(f"{CEREMONY_URL}#t=")]
+        assert [(c.status, c.story_score) for c in cuts] == [("admitted", 1.0)]
+    else:
+        assert (rows[short].status, rows[short].story_score) == ("admitted", 1.0)
+
+
+async def test_origin_work_that_ignores_its_cancellation_is_left_behind(
+    store: FootageStore,
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    state = _Build(origin_seconds=0.02, deadline=time.monotonic() + 5)
+    release = asyncio.Event()
+
+    async def stubborn() -> list[Any]:
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            await release.wait()
+            raise
+        return []
+
+    builder = _builder(store, grace_seconds=0.05)
+    assert await asyncio.wait_for(builder._origin_work(state, stubborn), 2) is None
+    assert state.origin_counts["budget_skips"] == 1 and not state.origin_lock.locked()
+    release.set()
+
+
+async def test_a_slow_mask_never_hides_the_text_rejection(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Slow(RecFrames):
+        async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> Any:
+            await asyncio.sleep(5)
+
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([]),
+        recording_frames=Slow({}, frozenset()),
+        per_candidate_seconds=0.4,
+    )
+    assert rows[_url(1, "relay")].reason == "subtitle"
+
+
+@pytest.mark.parametrize("case", ["date", "newsroom"])
+async def test_a_lead_that_cannot_be_traced_costs_no_masking(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    masked: list[Path] = []
+
+    class Counted(RecFrames):
+        async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> Any:
+            masked.append(video)
+            return await super().frames(video, fps=fps, seconds=seconds)
+
+    await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @detikcom" if case == "newsroom" else "credit: @camera"]]},
+        AnyCreator([]),
+        date=None if case == "date" else LATE,
+        recording_frames=Counted({}, frozenset()),
+    )
+    assert masked == []
+
+
+async def test_a_failed_download_is_no_picture_failure(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        await _origin_build(
+            store,
+            tmp_path,
+            monkeypatch,
+            {"relay": [["credit: @camera"]]},
+            AnyCreator([_origin_video(2, "camera")]),
+            downloader=Downloader({_url(2, "camera")}),
+        )
+    assert "attempts=1" in caplog.text and "picture_failures=0" in caplog.text
+
+
+async def test_a_run_without_a_card_counts_no_origin(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    _ocr_credits(monkeypatch, {"@relay/": [["credit: @camera"]]})
+    video = _origin_video(1, "relay", LATE)
+    builder = _builder(store, search=Search({}))
+    store.start_run("wf_a", [])
+    _seed(store, (_url(1, "relay"), "relay", video.caption))
+    state = _Build(root=tmp_path)
+    candidate = store.candidates("wf_a")[0]
+    await builder._timed("wf_a", tmp_path, candidate, None, [], [], state, False)
+    assert store.candidates("wf_a")[0].reason == "subtitle"
+    assert not state.origin_counts["eligible"]
+
+
 async def test_origin_does_not_promote_reposter_in_main_run(store: FootageStore) -> None:
     store.start_run("wf_a", [])
     state = _ocr_state(_saiful(), ("relay", "curhatbang"))
