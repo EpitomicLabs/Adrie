@@ -137,6 +137,7 @@ from adrie_control_plane.footage.moments import (
     pick_discussions,
     section,
 )
+from adrie_control_plane.footage.newsrooms import is_newsroom
 from adrie_control_plane.footage.ports import (
     ClipDownloader,
     CreatorPort,
@@ -2077,9 +2078,20 @@ class FootageBuilder:
             )
             # An overlay band is rejected too: the renderer blurs bands on the main only. So are
             # paragraphs that the caption check cleared, for they transcribe nobody (wf_46377350).
-            if ocr.outcome in ("subtitle", "overlay") or (
-                candidate.source != "carousel" and text_heavy(ocr_rows, ocr.trim_start)
-            ):
+            background = self._background(candidate, state)
+            texted = ocr.outcome in ("subtitle", "overlay")
+            if texted and background and is_newsroom(candidate.platform, candidate.owner_handle):
+                # The outlet's own titles stay as they are (operator, 2026-12-28): no blur box, and
+                # the assembly drops a clip whose text is still to be hidden.
+                texted = False
+                ocr = ocr.model_copy(
+                    update={
+                        "outcome": "cover" if ocr.trim_start else "clean",
+                        "mute_audio": False,
+                        "subtitle_blur": [],
+                    }
+                )
+            if texted or (candidate.source != "carousel" and text_heavy(ocr_rows, ocr.trim_start)):
                 # Its credit is traced between batches: no network inside the check's budget.
                 ref = frame_credited_source(ocr_frames) if ocr_frames else None
                 if ref is not None and normalize(ref.account) != normalize(candidate.owner_handle):
@@ -2114,7 +2126,6 @@ class FootageBuilder:
             return await self._reject(
                 workflow, root, candidate, location, owned, "media_failed", state
             )
-        background = self._background(candidate, state)
         screen = " . ".join(" ".join(frame) for frame in ocr_frames or [])
         accuses = candidate.source != "carousel" and lists_accused(screen)
         if accuses or (background and SUSPECT_WORDS.search(screen)):

@@ -1747,6 +1747,86 @@ async def test_a_background_clip_whose_screen_names_a_suspect_costs_no_vision_ca
     assert (row.status, row.reason) == ("rejected", "story") and judge.background == []
 
 
+@pytest.mark.parametrize(
+    ("owner", "caption", "outcome", "heavy", "kept"),
+    [
+        ("kompastv.indonesia", REPORTS, "subtitle", False, True),
+        ("RepublikaOnline", REPORTS, "overlay", False, True),
+        ("clipper.siapaaja", REPORTS, "subtitle", False, False),  # origin unknown
+        ("kompastv.fans", REPORTS, "subtitle", False, False),  # borrows the name
+        ("kompastv.indonesia", REPORTS, "subtitle", True, False),  # a page to read
+        (
+            "kompastv.indonesia",
+            "Budi Contoh dan penipuan tiket konser GRUP",
+            "subtitle",
+            False,
+            False,
+        ),
+    ],
+)
+async def test_an_outlets_own_text_may_stand_on_a_background_clip(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str,
+    caption: str,
+    outcome: str,
+    heavy: bool,
+    kept: bool,
+) -> None:
+    """wf_25aeecbf: four reports by outlets fell for their own titles (operator, 2026-12-28)."""
+    from adrie_control_plane.assembly.models import MainOcr
+    from adrie_control_plane.assembly.service import _footage_item
+    from adrie_control_plane.footage import service
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        return MainOcr(
+            analyzed_at=NOW,
+            requested_frames=4,
+            valid_frames=4,
+            outcome=outcome,
+            trim_start=1.0,
+            mute_audio=outcome == "subtitle",
+            subtitle_blur=[{"x": 0.1, "y": 0.8, "w": 0.8, "h": 0.1}],
+        )
+
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    monkeypatch.setattr(service, "text_heavy", lambda *_: heavy)
+    video = _video(1, caption=caption).model_copy(update={"owner_handle": owner})
+    await _builder(
+        store,
+        search=Search(_hits(video, query="penipuan tiket GRUP")),
+        judge=BackgroundJudge("no"),
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1)}),
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == (("admitted", None) if kept else ("rejected", "subtitle"))
+    if kept:  # it reaches the draft, with no box standing over the outlet's title
+        item = _footage_item(store.admitted("wf_a")[0])
+        assert item is not None and item.ocr.trim_start == 1.0 and not item.ocr.subtitle_blur
+
+
+@pytest.mark.parametrize(
+    ("platform", "handle", "outlet"),
+    [
+        ("tiktok", "merdekacom", True),
+        ("tiktok", "merdeka.com", False),  # someone else's
+        ("youtube", "merdekacom", False),  # someone else's too
+        ("youtube", "KOMPASTV", True),
+        ("threads", "detikcom", True),  # an Instagram name is the same account on Threads
+        ("carousel", "detikcom", False),
+    ],
+)
+def test_an_outlets_name_counts_only_on_its_own_platform(
+    platform: str, handle: str, outlet: bool
+) -> None:
+    from adrie_control_plane.footage.newsrooms import is_newsroom
+
+    assert is_newsroom(platform, handle) is outlet
+
+
 async def test_a_list_of_accused_people_is_never_footage(
     store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
