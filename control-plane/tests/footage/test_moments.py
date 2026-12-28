@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from adrie_control_plane.footage.moments import (
     CaptionLine,
@@ -137,23 +139,14 @@ def test_a_translated_track_is_never_asked_for() -> None:
     assert _json3_url({"automatic_captions": english}, "id") == "https://c/t?lang=en"
 
 
-class _Route:
-    """The signed-out ways of a video: the proxy that read the page, then the direct one."""
-
-    async def ways(self) -> AsyncIterator[str]:
-        for way in ("http://proxy.test", ""):
-            yield way
-
-    def worked(self, way: str) -> None: ...
-
-
 async def test_captions_go_the_way_the_page_did_and_a_refusal_ends_the_asking() -> None:
     import httpx
 
+    from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
     from adrie_control_plane.footage.adapters.captions import YtDlpCaptionFetcher
 
     info = {"automatic_captions": {"id": [{"ext": "json3", "url": "https://captions/id"}]}}
-    answers = iter([200, 429, 200, 429, 429])
+    answers = iter([200, 429, 200])
     asked: list[str] = []
 
     def connect(way: str) -> httpx.AsyncClient:
@@ -163,14 +156,45 @@ async def test_captions_go_the_way_the_page_did_and_a_refusal_ends_the_asking() 
             transport=httpx.MockTransport(lambda r: httpx.Response(status, content=CAPTIONS))
         )
 
-    route = _Route()
+    async def lookup() -> str | None:
+        return "http://proxy.test:1"
+
+    route = SignedOutRoute(lookup)
+    route.worked("http://proxy.test:1")
     fetcher = YtDlpCaptionFetcher(_Client(info), route=route, connect=connect)  # type: ignore[arg-type]
     assert await fetcher.captions("u", "id") == CAPTIONS
-    assert asked == ["http://proxy.test"]
-    assert await fetcher.captions("u", "id") == CAPTIONS  # refused there, served directly
-    assert await fetcher.captions("u", "id") is None  # refused both ways
+    assert await fetcher.captions("u", "id") is None  # refused
     assert await fetcher.captions("u", "id") is None  # not asked again
-    assert asked == ["http://proxy.test", *["http://proxy.test", ""] * 2]
+    assert asked == ["http://proxy.test:1"] * 2
+    # A refused caption says nothing about pages: they keep the way that works.
+    assert await anext(route.ways()) == "http://proxy.test:1"
+    route.worked("http://other.test:1")  # another address was not refused
+    assert await fetcher.captions("u", "id") == CAPTIONS
+    assert asked[-1] == "http://other.test:1"
+
+
+async def test_a_proxy_captions_cannot_use_or_wait_for_gives_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    import httpx
+
+    from adrie_control_plane.footage.adapters import captions
+
+    info = {"automatic_captions": {"id": [{"ext": "json3", "url": "https://captions/id"}]}}
+
+    def socks(way: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(proxy="socks5://proxy.test:1")  # socksio is not installed
+
+    async def trickle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, content=CAPTIONS)
+
+    monkeypatch.setattr(captions, "TIMEOUT_SECONDS", 0.05)
+    for connect in (socks, _connect(trickle)):
+        fetcher = captions.YtDlpCaptionFetcher(_Client(info), connect=connect)  # type: ignore[arg-type]
+        assert await fetcher.captions("u", "id") is None
 
 
 def test_malformed_events_are_skipped() -> None:  # final review, Minor 5 raised to Important

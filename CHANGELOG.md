@@ -16,14 +16,17 @@ All notable changes to this project will be documented in this changelog.
 
 - Branch `fix/footage-time`. Work, push, pull request, deploy and one new run approved by the operator; the merge waits for them.
 - **Fault:** the first YouTube run to finish (`wf_89ab57be6f55b79f758812a1`) kept no clip. 76 candidates passed the text rules and none was judged, because the stage passed its 720 s limit first: 254 s reading the post, 365 s searching, about 84 s asking YouTube for captions that it refused.
-- **Captions, the cause:** YouTube refused every caption request sent from the server's own address, and every translated track through the proxy (5 of 5). It served every track in the spoken language through the proxy (7 of 7). The run now asks only for tracks as spoken, on the way that read the page. After a refusal on every way it goes on without captions for 10 minutes; before, it waited 8 s and asked again for each video.
+- **Captions:** YouTube refused every request from the server's own address and every translated track through the proxy (5 of 5), and served the tracks as spoken through the proxy (7 of 7). The run now asks only for tracks as spoken, on the way that read the page. After a refusal it goes on without captions for 10 minutes; before, it waited 8 s and asked again for each video.
+- **Correction, after the deploy:** about 20 minutes later the same tracks as spoken were refused through the same proxy too (2 videos, 8 of 8 requests). A yt-dlp maintainer says only translated tracks are refused ([yt-dlp #13831](https://github.com/yt-dlp/yt-dlp/issues/13831)), and a contributor says that many requests bring a 429 as well. A limit on the address after this evening's tests would explain both results; it is not proven. So captions stay a bonus: this change saves the time lost on refusals, and does not promise captions. Without them a long video still offers its chapters.
+- **After an independent review** (Antigravity): captions are asked for once, only on the way that read the page. The first version went over the other ways too, and so made pages forget the proxy that worked. A proxy that captions cannot use (`socks5`) or that answers too slowly now costs the captions, not the stage. Two tests failed first.
 - **Limit:** 900 s instead of 720 s. With its overrun it stays below the activity's 20 minutes.
 - **Log:** the stage writes how long it listened to the post's own video. The 180 s of speech took 152 s in a test beside a Studio job; the rest of the 254 s is not explained yet.
 - **Checks:** five tests failed first. Python 6,292 passed and 270 skipped, ruff clean.
 
 **Next steps**
 
-- Deploy api and worker (no migration), then one run with the same link. Merge when the operator agrees.
+- Deployed to the VPS on 2026-12-29 (`b1b7a40a`, api and worker, no migration). Next: one run with the same link. Merge when the operator agrees.
+- Ask for one caption track again after a quiet night, to tell a limit on the address from a refusal for good.
 - Several people as the subject of a run: branch `feat/several-subjects`.
 
 ## 2026-12-28 - Let YouTube runs finish, and say when a video is too long

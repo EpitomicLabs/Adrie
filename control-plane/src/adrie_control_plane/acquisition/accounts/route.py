@@ -53,6 +53,11 @@ class SignedOutRoute:
         self._tries = tries
         self._good = ""
 
+    @property
+    def good(self) -> str:
+        """The proxy that worked last; "" when none did."""
+        return self._good
+
     async def ways(self) -> AsyncIterator[str]:
         """Proxy URLs to try in order; "" is the direct way."""
         if good := self._good:
