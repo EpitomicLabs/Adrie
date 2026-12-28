@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this changelog.
   - **YouTube:** the direct way and three held proxy addresses are asked at once, and the clip is read from the first answer that serves it, in parts of 1 MB. One long read was slowed to 80 to 200 KB/s where parts came at 380 to 1200 KB/s, and an address that had just answered refused the second ask in 2 of 4 cases.
   - **YouTube stays weak:** the finished code got 1 of 3 clips. A quarter to a half of the addresses answer, and the proxy itself gave 70 to 120 KB/s to a neutral site at that hour. A token provider (bgutil) is the known next step and is not approved.
   - **Checks:** Python suite in eight parallel parts, 6,239 passed and 269 skipped; `make lint` clean. Self-reviewed. The tests of the leased retry went with it.
+  - **Deployed** to the VPS as `05f92091` (api and worker, database 0043) on 2026-12-28 03:43 UTC, checked after the deploy; one TikTok clip came through the page download there in 14 seconds.
 - **Next steps:** one run with the same link after TikTok's cooldown ends (2026-12-29 01:16 UTC). Merge PR #212 together with this branch after a run with a good result, branch graph checked first. The sign-in design waits for four answers; the token provider for YouTube waits for the operator.
 - **Tests restored:** three tests of silent TikTok searches had been removed by mistake with the old X tests in `8a5d332c`.
 - **Threads clips:** the file is read from the post's page signed out, so no account is spent on a download.
