@@ -151,6 +151,7 @@ from adrie_control_plane.footage.ports import (
 )
 from adrie_control_plane.footage.queries import footage_objects, query_prompt, top_comments
 from adrie_control_plane.footage.recording import (
+    MIN_INLIERS,
     CopyFacts,
     clean_original,
     is_copy,
@@ -229,6 +230,14 @@ MAX_STAND_IN_PROBES = 2
 # Goal 2: a repost video's first seconds with its text masked, against a clip's first minute.
 MASKED_MAIN_SECONDS = 15
 MASKED_CANDIDATE_SECONDS = 60
+# The recording a commentary holds up. On wf_1927361bad088456f7a979cd ten copies of it matched
+# frames of the post with 50 to 130 inliers, ten other clips with at most 15.
+MAX_SHOWN_PROBES = 8
+SHOWN_SECONDS = 60.0
+SHOWN_MAIN_FRAMES = 6
+SHOWN_CLIP_FRAMES = 12
+SHOWN_CLIP_SECONDS = 20  # those copies were known by their first 20 seconds; 60 took 3 times longer
+SHOWN_MATCHES = 2
 
 T = TypeVar("T")
 
@@ -278,6 +287,9 @@ class _Build:
     ocr_credits: list[tuple[CandidateView, CreditRef, list[Any]]] = field(default_factory=list)
     origin_attempts: Counter[tuple[str, str]] = field(default_factory=Counter)
     origin_counts: Counter[str] = field(default_factory=Counter)
+    # The upload kept as the recording a commentary holds up: found by picture, so neither its
+    # caption nor its own subtitles decide.
+    shown: str | None = None
     observed_urls: set[str] = field(default_factory=set)
     matches: dict[str, str] = field(default_factory=dict)  # rejected URL -> aligned upload
     confirmed: set[str] = field(default_factory=set)
@@ -459,6 +471,13 @@ def quota_key(candidate: CandidateView) -> str:
     if candidate.source == "section":
         return SECTIONS
     return candidate.query
+
+
+def _spread(items: list[T], most: int) -> list[T]:
+    """At most `most` of the items, evenly spread."""
+    if len(items) <= most:
+        return items
+    return [items[int((i + 0.5) * len(items) / most)] for i in range(most)]
 
 
 def _instant(value: str | None) -> datetime | None:
@@ -773,6 +792,7 @@ class FootageBuilder:
                 card = ContextCard.model_validate(current.context)
                 state.card = card
             await self._report_vague(workflow, card)
+            await self._shown_recording(workflow, main, card, state)
             await self._trace(workflow, main, identity, card, state, inputs.attribution)
             await self._sections(workflow, card, state.sectioned)
             objects = current.objects if current is not None else objects
@@ -1571,15 +1591,101 @@ class FootageBuilder:
     ) -> list[Any]:
         state.origin_attempts[key] += 1
         state.origin_counts["attempts"] += 1
+        return await self._compared(workflow, state, row)
+
+    async def _compared(
+        self,
+        workflow: str,
+        state: _Build,
+        row: NewCandidate | CandidateView,
+        seconds: int = MASKED_CANDIDATE_SECONDS,
+    ) -> list[Any]:
+        """The features of an upload downloaded to be compared; a check may use the file."""
         name = hashlib.sha256(row.url.encode()).hexdigest()[:20]
         path = state.root / "reports" / workflow / "footage" / f"{name}.origin.mp4"
         state.downloads[row.url] = path
         window = None
-        if row.source_duration is None or row.source_duration > MASKED_CANDIDATE_SECONDS:
-            window = (0.0, float(MASKED_CANDIDATE_SECONDS))
+        if row.source_duration is None or row.source_duration > seconds:
+            window = (0.0, float(seconds))
         await self._ports.downloader.download(row.url, window, path)
         _, features = await self._recording(path)
         return features
+
+    async def _shown_recording(
+        self, workflow: str, main: SourceReport, card: ContextCard, state: _Build
+    ) -> None:
+        """A commentary holds up a still or a panel of the recording it is about, and uploads of
+        that recording word it in their own way (wf_1927361bad088456f7a979cd: ten of them were
+        dropped as off the story). The earliest upload that shows it is screened first.
+        ponytail: a still from later than the seconds compared, in another scene, is missed."""
+        before = _instant(main.post.published_at)
+        if (
+            card.main_kind != "commentary"
+            or state.repost_main
+            or before is None
+            or not self._copy_check
+        ):
+            return
+        post = _spread(await self._main_recording(main, state.root, state), SHOWN_MAIN_FRAMES)
+        words = [*event_terms(card), *card.spoken]
+        own = normalize(main.post.owner_handle)
+        dated = [
+            (published, c)
+            for c in await asyncio.to_thread(self._store.candidates, workflow)
+            if c.source == "search"
+            and c.media_kind == "video"
+            and (c.status == "pending" or (c.status == "rejected" and c.reason == "story"))
+            and normalize(c.owner_handle) != own
+            and (c.source_duration or 0.0) <= LONG_SECTION_SECONDS
+            and (published := _instant(c.published_at)) is not None
+            and before - WINDOW_BEFORE <= published < before
+        ]
+        if not post or not dated:
+            return
+
+        def rank(item: tuple[datetime, CandidateView]) -> tuple[int, datetime]:
+            said = norm(item[1].caption)
+            return -sum(mentions(said, norm(word)) for word in words), item[0]
+
+        dated = sorted(sorted(dated, key=rank)[:MAX_SHOWN_PROBES], key=lambda item: item[0])
+        until = min(time.monotonic() + SHOWN_SECONDS, state.deadline)
+        gate = asyncio.Semaphore(self._concurrency)
+
+        async def shows(c: CandidateView) -> bool:
+            frames = _spread(
+                await self._compared(workflow, state, c, SHOWN_CLIP_SECONDS), SHOWN_CLIP_FRAMES
+            )
+            counts = await self._ports.matcher.compare(post, frames)
+            return sum(count >= MIN_INLIERS for count in counts) >= SHOWN_MATCHES
+
+        async def compared(c: CandidateView) -> bool:
+            async with gate:
+                left = until - time.monotonic()
+                if left <= 0:
+                    return False
+                task = asyncio.create_task(shows(c))
+                if not await self._bounded(task, left) or task.cancelled():
+                    return False
+                if isinstance(error := task.exception(), ToolMissing):
+                    raise error
+                if error is not None:
+                    logger.warning("footage shown recording failed error=%s", type(error).__name__)
+                    return False
+                return task.result()
+
+        found = await _together(compared(c) for _, c in dated)
+        same = [c for (_, c), ok in zip(dated, found, strict=True) if ok]
+        logger.info("footage shown recording compared=%d same=%d", len(dated), len(same))
+        if not same:
+            return
+        first, *copies = same
+        if first.status == "rejected":
+            await asyncio.to_thread(self._store.reopen, workflow, first.url)
+        await asyncio.to_thread(self._store.score, workflow, first.url, OWN_SCORE)
+        state.shown = first.url
+        for c in copies:
+            if c.status == "pending":
+                await asyncio.to_thread(self._store.reject, workflow, c.url, "duplicate")
 
     async def _trace_ocr_credits(
         self,
@@ -2229,11 +2335,16 @@ class FootageBuilder:
             )
             # An overlay band is rejected too: the renderer blurs bands on the main only. So are
             # paragraphs that the caption check cleared, for they transcribe nobody (wf_46377350).
-            background = self._background(candidate, state)
+            recording = candidate.url == state.shown
+            background = not recording and self._background(candidate, state)
             texted = ocr.outcome in ("subtitle", "overlay")
-            if texted and background and is_newsroom(candidate.platform, candidate.owner_handle):
-                # The outlet's own titles stay as they are (operator, 2026-12-28): no blur box, and
-                # the assembly drops a clip whose text is still to be hidden.
+            if texted and (
+                recording
+                or (background and is_newsroom(candidate.platform, candidate.owner_handle))
+            ):
+                # The recording's own subtitles and an outlet's own titles stay as they are
+                # (operator, 2026-12-28): no blur box, and the assembly drops a clip whose text is
+                # still to be hidden.
                 texted = False
                 ocr = ocr.model_copy(
                     update={
@@ -2417,7 +2528,8 @@ class FootageBuilder:
             return await self._reject(
                 workflow, root, candidate, location, owned, "story", state, **seen
             )
-        if copies_main and not stands_in:
+        # The shown recording may play inside the post; as the whole post its hashes said so above.
+        if copies_main and not stands_in and candidate.url != state.shown:
             return await self._reject(
                 workflow, root, candidate, location, owned, "duplicate", state, **seen
             )
@@ -2624,7 +2736,7 @@ class FootageBuilder:
         """Whether a clip must show the subject's face (spec 10.12). On a commentary card only a
         query about the commentator alone does: clips of the discussed events and figures never
         show them (spec 2026-11-26, 3.4)."""
-        if state.subject is None or candidate.source == "carousel":
+        if state.subject is None or candidate.source == "carousel" or candidate.url == state.shown:
             return False
         card = state.card
         if card is None or card.main_kind != "commentary":
@@ -2652,7 +2764,7 @@ class FootageBuilder:
         if state.reposter and normalize(candidate.owner_handle) == state.reposter:
             return False
         source = candidate.url.partition(SECTION_MARK)[0]
-        if source in state.matches.values():
+        if source in state.matches.values() or source == state.shown:
             return True
         # A retry can see a pending probe without the previous run's visual evidence.
         if (
@@ -2673,6 +2785,8 @@ class FootageBuilder:
             "section",
             "trace",
         ):
+            return False
+        if candidate.url == state.shown:
             return False
         if state.repost_main and self._original(candidate, state):
             return False

@@ -5271,3 +5271,156 @@ def test_origin_lead_rejects_unknown_uploaders_and_conflicting_credits() -> None
         is None
     )
     assert origin_lead("", None, "relay", "tiktok") == ("unavailable", None)
+
+
+# The recording a commentary holds up (operator, 2026-12-28; wf_1927361bad088456f7a979cd).
+
+
+class StillFrames(RecFrames):
+    """The commentator's own video shows one still of the recording from start to end."""
+
+    async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> list[Frame]:
+        if video.exists() and video.read_bytes().startswith(b"MAINREC"):
+            return [Frame(second=float(i), jpeg=b"car:4:clean") for i in range(12)]
+        return await super().frames(video, fps=fps, seconds=seconds)
+
+
+def _upload(n: int, owner: str, date: str | None, caption: str = "gila ini cowok") -> Any:
+    return _video(n, caption=caption, owner=owner).model_copy(update={"published_at": date})
+
+
+async def _shown_build(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *videos: DiscoveredVideo,
+    recordings: Sequence[DiscoveredVideo],
+    kind: str = "commentary",
+    main_frames: type[RecFrames] = StillFrames,
+    **ports: Any,
+) -> dict[str, Any]:
+    # Every copy of the recording carries its own subtitles.
+    _ocr_credits(monkeypatch, {str(v.canonical_url): [["kata mereka"]] for v in recordings})
+    tags = {str(v.canonical_url): "car" for v in recordings} | {"MAINREC": "car"}
+    values = {"recording_frames": main_frames(tags), "matcher": Matcher(), "text": Clutter()}
+    await _builder(
+        store,
+        search=Search(_hits(*videos, query="FFI 2026 3 jari")),
+        card=Cards(_ffi(main_kind=kind)),
+        context_enabled=True,
+        **(values | ports),
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    return {c.owner_handle: c for c in store.candidates("wf_a")}
+
+
+async def test_the_earliest_upload_of_the_recording_a_commentary_shows_is_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    copy = _upload(2, "penyalin", "2026-10-08T08:00:00Z")
+    on_story = _upload(3, "berita", "2026-10-08T09:00:00Z", caption=STAGE)
+    other = _upload(4, "lain", "2026-10-06T08:00:00Z")
+    rows = await _shown_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        *(copy, other, on_story, first),
+        recordings=[first, copy, on_story],
+    )
+    assert rows["perekam"].status == "admitted" and rows["perekam"].relation == "related"
+    assert rows["perekam"].ocr["subtitle_blur"] == []  # its own subtitles stay as they are
+    assert (rows["penyalin"].status, rows["penyalin"].reason) == ("rejected", "story")
+    assert (rows["berita"].status, rows["berita"].reason) == ("rejected", "duplicate")
+    assert (rows["lain"].status, rows["lain"].reason) == ("rejected", "story")
+
+
+async def test_the_shown_recording_playing_in_the_main_is_no_copy_of_the_main(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, first, recordings=[first], main_frames=RecFrames
+    )
+    assert rows["perekam"].status == "admitted"
+
+
+@pytest.mark.parametrize(
+    ("owner", "date", "kind"),
+    [
+        ("perekam", "2026-10-12T08:00:00Z", "commentary"),  # after the post: not what it shows
+        ("perekam", None, "commentary"),
+        ("akun", "2026-10-07T08:00:00Z", "commentary"),  # the commentator's own upload
+        ("perekam", "2026-10-07T08:00:00Z", "incident"),
+    ],
+)
+async def test_only_an_earlier_upload_of_someone_else_is_the_shown_recording(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str,
+    date: str | None,
+    kind: str,
+) -> None:
+    clip = _upload(1, owner, date)
+    downloader = Downloader()
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, clip, recordings=[clip], kind=kind, downloader=downloader
+    )
+    assert rows[owner].status == "rejected" and downloader.probes == []
+
+
+async def test_a_reaction_to_the_same_recording_is_not_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clip = _upload(1, "komentator2", "2026-10-07T08:00:00Z")
+    judge = _CommentaryJudge({str(clip.canonical_url)})
+    rows = await _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip], judge=judge)
+    assert rows["komentator2"].reason == "commentary"
+
+
+async def test_the_recording_is_looked_for_in_a_few_clips_and_a_broken_one_is_passed_over(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clips = [_upload(n, f"akun{n}", f"2026-10-0{n}T08:00:00Z") for n in range(1, 10)]
+    downloader = Downloader({str(clips[0].canonical_url)})
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, *clips, recordings=clips[:2], downloader=downloader
+    )
+    assert len(downloader.probes) == 8
+    windows = [w for url, w in downloader.calls[:8]]
+    assert windows == [None] * 8  # 20 s clips come whole
+    assert rows["akun1"].reason == "story" and rows["akun2"].status == "admitted"
+    assert not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_a_long_or_unknown_length_clip_is_compared_on_its_first_seconds(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # 60 s of eight clips took the whole minute on the server; 20 s knew all ten copies
+    long = _upload(1, "panjang", "2026-10-07T08:00:00Z")
+    long = long.model_copy(update={"duration_seconds": 50.0})
+    unknown = _upload(2, "tanpadurasi", "2026-10-07T09:00:00Z")
+    unknown = unknown.model_copy(update={"duration_seconds": None})
+    downloader = Downloader()
+    await _shown_build(
+        store, tmp_path, monkeypatch, long, unknown, recordings=[], downloader=downloader
+    )
+    assert [w for _, w in downloader.calls[:2]] == [(0.0, 20.0)] * 2
+
+
+async def test_a_stuck_comparison_does_not_hold_the_run(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage import service
+
+    class Stuck(Downloader):
+        async def download(self, url: str, window: Any, target: Path) -> Path:
+            if target.name.endswith(".origin.mp4"):
+                await asyncio.sleep(30)
+            return await super().download(url, window, target)
+
+    monkeypatch.setattr(service, "SHOWN_SECONDS", 0.05)
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    rows = await asyncio.wait_for(
+        _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip], downloader=Stuck()), 10
+    )
+    assert rows["perekam"].reason == "story"
