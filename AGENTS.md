@@ -7,6 +7,24 @@ agent takes each part, and how results come back. Do not give everything to one 
 another installed agent fits the part and has usage to spare. When an account reaches its limit,
 switching to another account is left to Orca. The operator set this on 2026-12-27.
 
+## Evidence before decisions
+
+The operator set this on 2026-12-28, after an agent called a certificate setting acceptable
+without checking it, and it was not.
+
+- Before a decision, a recommendation, or a statement that something is safe, allowed, possible,
+  broken or the cause of a fault, check it: the code of the version in use, the official
+  documentation, a measurement, or stored data. Check first, then speak.
+- For security, accounts, money, law and platform rules, read the primary source word for word. A
+  summary, a search snippet or memory is not enough.
+- Give the basis with the claim: a link, a `file:line`, or what was measured and on how many cases.
+- What was not checked is called "not checked", never a fact. An absence is a claim too: "there is
+  no sign of it" needs a search that could have found one.
+- Before building a fix, measure that the fault exists now, and look for the cheapest thing that
+  removes it.
+- A test proves something only when its control behaves differently. Otherwise it is no evidence.
+- When a statement turns out wrong, say so and correct it everywhere it was written.
+
 ## Task entrypoints and documentation roles
 
 For every task, invoke the applicable Superpowers skill first, then read the active SDD
