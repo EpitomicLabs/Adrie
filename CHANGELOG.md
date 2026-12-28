@@ -8,9 +8,10 @@ All notable changes to this project will be documented in this changelog.
 - With two or more qualifying face groups, the run offers up to four faces. The operator toggles one or more, then confirms with "Use these" / "Pakai pilihan ini"; a line says that several are allowed. "None of these" skips the check. One group is automatic and zero groups skip the check.
 - The gateway and workflow accept the old `choice` or a list of distinct offered IDs in `choices`. They refuse ambiguous submissions with both populated. The first template stays in `subject`, with the rest in `additional_subjects`. Each person is scored separately. A match for any one person passes the face check. Text rules and the one-clip discussion cap are unchanged.
 - **Replay.** Before editing production code, recorded the synthetic subject workflow at 13879bd9 while waiting (34 events) and after a legacy single choice (54 events). Temporal Replayer accepted both histories after the change. Only the worker identity was anonymized. The existing patch and command order are unchanged.
-- **Checks.** Python 6,295 passed and 270 skipped, dashboard 2,290 passed, ruff, build and lint clean. The command line sends only the fields it was given, so its request body is unchanged. Not checked: a live run.
+- **Checks.** Python 6,295 passed and 270 skipped, dashboard 2,290 passed, ruff, build and lint clean. The command line sends only the fields it was given, so its request body is unchanged.
+- **Live runs** (2026-12-29): `wf_7beee9acdde88b64f735ad4e` and `wf_eb3a615eb1a6b5c0c8aa22a1` offered four faces, took three of them and ran to the end. The choice was sent through the application, not by clicks on the page.
 - **After an independent review** (Antigravity, with pictures at 390 and 1280 px): the mark on a picked face showed the text `&check;`; it is an icon now, and a picked face has a copper border. The test failed first. Left for later: two people with the same screen time have the same name for a screen reader; a worker older than the api refuses the new fields, so both are always deployed together.
-- **Next steps** — Push, pull request and deploy (api, worker, web; no migration) approved by the operator on 2026-12-29. Then one run that tests this and the time fix together.
+- **Next steps** — On the VPS since 2026-12-29 (`d0df6836`; web from `a8e450b4`, the dashboard is the same). Merge when the operator agrees, after `fix/footage-time`. The operator tries the choice on the page.
 
 ## 2026-12-29 - Leave the footage stage time to judge clips
 
