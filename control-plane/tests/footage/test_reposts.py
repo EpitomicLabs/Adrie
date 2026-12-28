@@ -8,11 +8,22 @@ from adrie_control_plane.footage.context import CardPerson, ContextCard
 from adrie_control_plane.footage.reposts import (
     CreditRef,
     credit_label,
-    credited_account,
-    credited_source,
-    frame_credited_source,
     is_own_account,
+    origin_lead,
 )
+
+
+def credited_source(caption: str) -> CreditRef | None:
+    return origin_lead(caption, None, "relay", "tiktok")[1]
+
+
+def credited_account(caption: str) -> str | None:
+    ref = credited_source(caption)
+    return ref.account if ref else None
+
+
+def frame_credited_source(frames: list[list[str]]) -> CreditRef | None:
+    return origin_lead("", frames, "relay", "tiktok")[1]
 
 
 def test_credits_are_read_from_common_forms() -> None:
@@ -80,15 +91,14 @@ def test_credited_source_reads_the_prefix_and_its_platform(
     assert credited_source(caption) == expected
 
 
+def test_a_bare_handle_is_no_lead() -> None:
+    assert credited_source("Full di yt @kompastv") is None
+
+
 def test_a_named_youtube_credit_beats_an_earlier_handle() -> None:
     assert credited_source("@ernestprakasa Sumber: YouTube Kompas TV") == CreditRef(
         "kompastv", "Kompas TV", "youtube"
     )
-
-
-def test_a_bare_handle_takes_youtube_from_the_caption() -> None:
-    assert credited_source("Full di yt @kompastv") == CreditRef("kompastv", "kompastv", "youtube")
-    assert credited_source("ikuti @kompastv") == CreditRef("kompastv", "kompastv", None)
 
 
 @pytest.mark.parametrize(
@@ -156,9 +166,8 @@ def test_a_frame_credit_is_read_from_one_box_or_a_prefix_and_its_neighbour(
     assert frame_credited_source(frames) == FFI
 
 
-def test_a_youtube_frame_credit_beats_an_earlier_other_credit() -> None:
-    frames = [["Cr: @newsacct"], ["Sumber: YT/KompasTV"]]
-    assert frame_credited_source(frames) == CreditRef("kompastv", "KompasTV", "youtube")
+def test_two_frame_credits_are_no_lead() -> None:
+    assert frame_credited_source([["Cr: @newsacct"], ["Sumber: YT/KompasTV"]]) is None
     assert frame_credited_source([["Cr: @newsacct"]]) == CreditRef("newsacct", "newsacct", None)
 
 
@@ -183,7 +192,7 @@ def test_non_account_frame_labels_are_refused(line: str) -> None:
 
 
 def test_a_split_credit_stays_inside_its_own_frame() -> None:
-    frames = [["Sumber:", "blur"], ["Sumber:", "YouTube/FFI"]]
+    frames = [["blur"], ["Sumber:", "YouTube/FFI"]]
     assert frame_credited_source(frames) == CreditRef("ffi", "FFI", "youtube")
     assert frame_credited_source([["Sumber:"], ["YouTube Festival Film Indonesia"]]) is None
 

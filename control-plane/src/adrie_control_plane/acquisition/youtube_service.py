@@ -68,6 +68,7 @@ EXTRACT_TIMEOUT_SECONDS = 90.0
 # Through a proxy address that passes, a video page takes 3 to 11 seconds (2026-12-28); a slower
 # one is given up for the next.
 ROUTED_TIMEOUT_SECONDS = 15.0
+BLOCKS = (AcquisitionReason.REQUEST_BLOCKED, AcquisitionReason.LOGIN_WALL)
 ROUTED_OPTIONS: dict[str, Any] = {"socket_timeout": 10, "retries": 0, "extractor_retries": 0}
 # `inspect_source_candidates` runs under a 5-minute start-to-close timeout; extract and
 # download must time out first and leave a minute for the cards and the adoption.
@@ -276,8 +277,9 @@ class YtDlpClient:
             except YtDlpError as error:
                 if not error.refused_address:
                     raise
-                if failed is None or error.reason is not AcquisitionReason.PROXY_FAILED:
-                    failed = error  # a dead proxy says less than the block it was tried for
+                # An address that hangs or drops out says less than the block it was tried for.
+                if failed is None or error.reason in BLOCKS:
+                    failed = error
                 continue
             self._route.worked(way)
             return info

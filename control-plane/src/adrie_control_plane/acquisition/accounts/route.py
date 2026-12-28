@@ -9,6 +9,7 @@ the direct way, then a few fresh ones. No account is spent.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from urllib.parse import urlsplit
@@ -21,15 +22,25 @@ FRESH_TRIES = 3
 ROTATING_HOST, ROTATING_PORT = "gw.dataimpulse.com", 823
 
 
+def _rotates(proxy: str) -> bool:
+    parts = urlsplit(proxy)
+    return (parts.hostname, parts.port) == (ROTATING_HOST, ROTATING_PORT) and bool(parts.username)
+
+
 def pinned(proxy: str, session: str) -> str:
     """The proxy held to one address, or the proxy as it is when it does not rotate."""
-    parts = urlsplit(proxy)
-    if (parts.hostname, parts.port) != (ROTATING_HOST, ROTATING_PORT) or not parts.username:
+    if not _rotates(proxy):
         return proxy
-    joint = ";" if "__" in parts.username else "__"
+    parts = urlsplit(proxy)
+    joint = ";" if "__" in (parts.username or "") else "__"
     user = f"{parts.username}{joint}sessid.{session}"
     netloc = f"{user}:{parts.password}@{parts.hostname}:{parts.port}"
     return parts._replace(netloc=netloc).geturl()
+
+
+def unpinned(proxy: str) -> str:
+    """The proxy without the address `pinned` holds."""
+    return re.sub(r"(?:;|__)sessid\.[^:@;]*", "", proxy) if _rotates(proxy) else proxy
 
 
 class SignedOutRoute:
@@ -41,21 +52,25 @@ class SignedOutRoute:
 
     async def ways(self) -> AsyncIterator[str]:
         """Proxy URLs to try in order; "" is the direct way."""
-        if self._good:
-            yield self._good
+        if good := self._good:
+            yield good
+            if self._good == good:  # asked for another, so it failed: its 30 minutes are over
+                self._good = ""
         yield ""
+        for way in await self.fresh(FRESH_TRIES):
+            yield way
+
+    async def fresh(self, count: int) -> list[str]:
+        """`count` new addresses; fewer when the proxy does not rotate, none without a proxy."""
         try:
             proxy = await self._lookup()
         except Exception:
             logger.warning("signed-out proxy unavailable; only the direct way is left")
-            return
+            return []
         if proxy is None:
-            return
-        for _ in range(FRESH_TRIES):
-            fresh = pinned(proxy, uuid.uuid4().hex[:12])
-            yield fresh
-            if fresh == proxy:
-                return  # it does not rotate: another try is the same address
+            return []
+        # Without rotation another try is the same address.
+        return list(dict.fromkeys(pinned(proxy, uuid.uuid4().hex[:12]) for _ in range(count)))
 
     def worked(self, way: str) -> None:
         self._good = way or self._good

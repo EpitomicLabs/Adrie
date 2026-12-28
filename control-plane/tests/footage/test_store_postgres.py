@@ -11,6 +11,7 @@ import psycopg
 import pytest
 
 from adrie_control_plane.footage.models import FootageObject, LibraryClip, NewCandidate
+from adrie_control_plane.footage.service import SEARCH_PLATFORMS
 from adrie_control_plane.infrastructure.footage_store import FootageStore
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
@@ -79,6 +80,13 @@ def test_a_threads_posts_own_video_is_stored(store: FootageStore) -> None:
         ],
     )
     assert [(c.url, c.platform) for c in store.candidates("wf_a")] == [(url, "threads")]
+
+
+@pytest.mark.parametrize("platform", SEARCH_PLATFORMS)
+def test_every_searched_platform_keeps_its_results(store: FootageStore, platform: str) -> None:
+    # wf_25aeecbfeedf7386891a48cb: the platform CHECK refused the Threads search (migration 0043).
+    store.save_search(platform, "Banjir Kemang", [])
+    assert store.cached_search(platform, "banjir kemang") == []
 
 
 def test_the_library_round_trips_on_postgres(store: FootageStore) -> None:

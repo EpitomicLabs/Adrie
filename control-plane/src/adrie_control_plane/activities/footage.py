@@ -13,8 +13,7 @@ import base64
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
@@ -48,9 +47,6 @@ from adrie_control_plane.infrastructure.media_store import (
 from adrie_control_plane.infrastructure.report_store import Reports, connect_reports, read_report
 
 if TYPE_CHECKING:
-    from adrie_control_plane.acquisition.accounts.policy import Outcome
-    from adrie_control_plane.attribution.adapters.discovery import StoreLeases
-    from adrie_control_plane.footage.adapters.downloader import FallbackSession
     from adrie_control_plane.footage.faces import Face
 
 logger = logging.getLogger(__name__)
@@ -312,39 +308,22 @@ async def _tiktok_direct_url(url: str) -> str:
         return (await resolver.resolve(url)).media.ephemeral_url.get_secret_value()
 
 
-#: A failed leased download, by cause, as the account store counts it (spec 2026-11-27, 3.2);
-#: a timeout or a missing file says nothing about the account.
-_LEASE_OUTCOMES: dict[str, Outcome] = {
-    "http_429": "rate_limited",
-    "bot_check": "blocked",
-    "http_403": "blocked",
-}
+async def _threads_direct_url(url: str) -> str:
+    """The post's first video, read from its page signed out: no account is spent on it."""
+    from adrie_control_plane.acquisition.adapters.threads import (
+        canonicalize_threads_post_url,
+        json_roots,
+        parse_documents,
+    )
+    from adrie_control_plane.acquisition.threads_service import ThreadsRequestFetcher
 
-
-def _download_fallback_session(leases: StoreLeases) -> FallbackSession:
-    """One leased footage retry: honors the platform's access policy, needs no browser profile
-    (yt-dlp takes only the cookies and the proxy), and reports the attempt's outcome."""
-    from adrie_control_plane.footage.adapters.downloader import ClipError
-
-    @asynccontextmanager
-    async def session(platform: str, scratch: Path) -> AsyncIterator[dict[str, Any] | None]:
-        lease = None
-        if await leases.mode(platform) != "anonymous":  # type: ignore[arg-type]
-            lease = await leases.lease(platform)  # type: ignore[arg-type]
-        if lease is None:
-            yield None
-            return
-        outcome: Outcome | None = None
-        try:
-            yield lease.access.yt_dlp_options(scratch)
-            outcome = "success"
-        except ClipError as error:
-            outcome = _LEASE_OUTCOMES.get(str(error))
-            raise
-        finally:
-            await leases.release(lease, outcome)
-
-    return session
+    identity = canonicalize_threads_post_url(url)
+    texts = await ThreadsRequestFetcher().fetch(str(identity.canonical_url))
+    parsed = parse_documents(json_roots(texts), identity)
+    videos = [media for media in parsed.media if media.kind == "video"] if parsed else []
+    if not videos:
+        raise LookupError("no video")
+    return videos[0].ephemeral_url.get_secret_value()
 
 
 def context_ports(
@@ -418,12 +397,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             downloader=YtDlpClipDownloader(
                 settings.ADRIE_FFMPEG,
                 resolve_tiktok=_tiktok_direct_url,
-                # Profile-free leases: a footage retry never unseals a browser profile.
-                fallback_session=(
-                    _download_fallback_session(StoreLeases(accounts))
-                    if accounts is not None
-                    else None
-                ),
+                resolve_threads=_threads_direct_url,
                 route=route,
             ),
             frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),

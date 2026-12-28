@@ -19,7 +19,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from adrie_control_plane.acquisition.accounts.proxy_errors import is_proxy_failure
 from adrie_control_plane.acquisition.accounts.session_check import CHECKS
@@ -48,6 +48,7 @@ ANSWER = re.compile(r'"\{\\"(?:data|errors)\\":')
 # JavaScript's `\x3C`, which JSON does not know; a doubled backslash before it is no escape.
 HEX_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\x([0-9A-Fa-f]{2})")
 X_PAUSE_SECONDS = (5.0, 10.0)
+REFUSAL_WORDS = re.compile(r"suspend|lock|rate limit|disabled|den(?:y|ied)|authori[sz]|csrf|verif")
 
 
 def _count(value: object) -> int | None:
@@ -156,6 +157,23 @@ def _is_search(body: dict[str, Any]) -> bool:
     return isinstance(_get(timeline, "instructions"), list)
 
 
+def _log_refusal(response: Any, bodies: Sequence[dict[str, Any]] = ()) -> None:
+    """Only known words of X's answer are logged: a path or a message can name the account."""
+    said: set[str] = set()
+    for body in bodies:
+        errors = body.get("errors")
+        for error in errors if isinstance(errors, list) else []:
+            if isinstance(error, dict):
+                said.update(REFUSAL_WORDS.findall(str(error.get("message")).lower()))
+                if isinstance(error.get("code"), int):
+                    said.add(str(error["code"]))
+    page = urlsplit(str(response.url)).path.strip("/").split("/")[0]
+    page = page if page in {"search", "account", "home", "i"} else "other"
+    logger.warning(
+        "x search refused status=%d page=%s said=%s", response.status, page, sorted(said)
+    )
+
+
 def search_url(query: str) -> str:
     return f"{CANONICAL_BASE}/search?q={quote(query, safe='')}&f=video&src=typed_query"
 
@@ -194,19 +212,23 @@ class XSearchDiscovery:
                 )
             if is_login_path(str(response.url), CHECKS["x"].signed_out_paths):
                 return XSearchBatch(found=found, login_wall=True)  # expired cookies
-            if response.status >= 400:
+            # A locked account leaves the search page for another one of X's.
+            moved = not urlsplit(str(response.url)).path.startswith("/search")
+            if moved or response.status >= 400:
+                _log_refusal(response)
                 return XSearchBatch(found=found, refused=True)
             bodies = _bodies(response.body.decode("utf-8", "replace"))
             answers = [body for body in bodies if _is_search(body)]
+            # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
+            # account with an error where the search's answer belongs. Beside results it is noise.
+            if not page_tweets(answers) and any(
+                body.get("errors")
+                and (not body.get("data") or "search_by_raw_query" in body["data"])
+                for body in bodies
+            ):
+                _log_refusal(response, bodies)
+                return XSearchBatch(found=found, refused=True)
             if not answers:
-                # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
-                # account with an error where the search's answer belongs.
-                if any(
-                    body.get("errors")
-                    and (not body.get("data") or _get(body, "data", "search_by_raw_query"))
-                    for body in bodies
-                ):
-                    return XSearchBatch(found=found, refused=True)
                 logger.warning(
                     "x search page unreadable bytes=%d answers=%d",
                     len(response.body),

@@ -39,6 +39,7 @@ from adrie_control_plane.acquisition.accounts.policy import (
     after,
 )
 from adrie_control_plane.acquisition.accounts.proxies import ProxyEntry, ProxyImport
+from adrie_control_plane.acquisition.accounts.route import pinned
 from adrie_control_plane.acquisition.accounts.vault import Vault, VaultError
 from adrie_control_plane.auth.models import BOOTSTRAP_WORKSPACE_ID
 from adrie_control_plane.infrastructure.account_models import WorkspaceRow
@@ -755,7 +756,12 @@ class SourceAccountStore:
         proxy = None
         if row.proxy_id is not None:
             proxy_row = session.get(SourceProxyRow, row.proxy_id)
-            proxy = self._vault.open(proxy_row.proxy_ciphertext) if proxy_row else None
+            if proxy_row:
+                # One address per account, as a phone keeps its own; a failure moves it to another.
+                # ponytail: a dead address is not a failure of the account, so it stays until the
+                # provider lets it go, 30 minutes at most; a stored counter would move it sooner.
+                held = f"{row.id.hex[:12]}n{row.failure_count}"
+                proxy = pinned(self._vault.open(proxy_row.proxy_ciphertext), held)
         # Spec 3.4 (amended 2026-10-14): only Camoufox gets a fingerprint, made on first use.
         fingerprint = None
         if engine == "camoufox":

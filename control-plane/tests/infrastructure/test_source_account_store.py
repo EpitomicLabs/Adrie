@@ -826,3 +826,29 @@ def test_a_platforms_proxy_is_known_without_a_lease(store: SourceAccountStore) -
     assert lease is not None and lease.account_id == account.id
     store.report(account.id, "proxy_failed", lease.leased_until, proxy_result="auth_failed")
     assert store.platform_proxy("x") is None
+
+
+def test_an_account_holds_one_address_of_a_rotating_proxy(
+    store: SourceAccountStore, clock: Clock
+) -> None:
+    """Port 823 gives every connection another address and carrier, unlike any phone: X suspended
+    an account on 2026-12-28. Accounts sharing the proxy never share the address."""
+    (proxy,) = _proxies(store, "http://u:p@gw.dataimpulse.com:823")
+    x = store.add_account("x", "a", _cookies("x"), proxy)
+    store.add_account("instagram", "b", _cookies(), proxy)
+
+    def address(platform: str, outcome: str | None) -> str:
+        lease = store.lease(platform)  # type: ignore[arg-type]
+        assert lease is not None and lease.access.proxy is not None
+        store.report(lease.account_id, outcome)  # type: ignore[arg-type]
+        clock.now += timedelta(days=30)
+        return lease.access.proxy
+
+    first = address("x", "success")
+    assert "sessid." in first and x.id not in first
+    assert address("x", "blocked") == first
+    second = address("x", None)
+    assert second != first  # a refused address is not used again
+    # An empty answer also ends without an outcome, and every store must agree on the address.
+    assert address("x", "success") == second
+    assert address("instagram", "success") not in (first, "http://u:p@gw.dataimpulse.com:823")

@@ -212,6 +212,39 @@ DESCRIBED = frozenset(
 )
 
 
+def follows_post(card: ContextCard) -> bool:
+    """wf_1927361bad088456f7a979cd: an accused subject ties even a commentary to one case."""
+    return card.main_kind != "commentary" or bool(
+        card.people and ACCUSED.search(card.people[0].role)
+    )
+
+
+def _proper(text: str) -> set[str]:
+    """The distinctive words with two-letter initials: "UI" alone can name another case."""
+    return _terms(text) | {w.lower() for w in TOKEN.findall(text) if len(w) == 2 and w.isupper()}
+
+
+def _restore_event(card: ContextCard, first: ContextCard, source: str) -> ContextCard:
+    """The first card's event and place. A search goes with the other case when it carries a
+    proper noun, even initials like UI, that `source` never says (wf_1927361bad088456f7a979cd)."""
+    own = set(source.split())
+    rejected = _proper(f"{card.event} {card.place}") - own
+
+    def keep(text: str) -> bool:
+        # The capital that opens a sentence says nothing ("Klarifikasi ...").
+        opening = {w.lower() for w in TOKEN.findall(text)[:1] if not w.isupper()}
+        return rejected.isdisjoint(norm(text).split()) and _proper(text) - opening <= own
+
+    return card.model_copy(
+        update={
+            "event": first.event,
+            "place": first.place,
+            "queries": [q for q in card.queries if keep(q)],
+            "related": [r for r in card.related if keep(r.event) and keep(r.query)],
+        }
+    )
+
+
 def _own_names(card: ContextCard) -> list[str]:
     """The card's names without its one-word descriptions: "korban" or "penumpang", written in
     lower case, stands in the titles of any such case."""
@@ -230,14 +263,14 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     so does whoever is accused of something (wf_800b34e3); its other figures need any title.
     An incident's event and place follow its names: one distinctive word that neither
     the first card nor a linked title says, and both stay the first card's (wf_70ee8eb1)."""
-    incident = card.main_kind != "commentary"
+    strict_story = follows_post(first)
     known = [*_own_names(first), *_subject_account_forms(first)]
     linked = [t for t in titles if any(mentions(norm(t), name) for name in known)]
     own = json.dumps(first.model_dump(), ensure_ascii=False)
     said, said_linked = norm("\n".join([own, *titles])), norm("\n".join([own, *linked]))
     people: list[CardPerson] = []
     for index, person in enumerate(card.people):
-        strict = incident or ACCUSED.search(person.role) is not None
+        strict = strict_story or ACCUSED.search(person.role) is not None
         source = said_linked if strict else said
         kept = [form for form in (person.name, *person.aliases) if mentions(source, norm(form))]
         if kept and strict:
@@ -254,8 +287,11 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
         return not any(mentions(norm(text), form) for form in outside)
 
     own_event = clean(f"{card.event} {card.place}") and (
-        not incident or all(_says(said_linked, term) for term in event_terms(card))
+        not strict_story
+        or all(_says(said_linked, term) for term in _proper(f"{card.event} {card.place}"))
     )
+    if strict_story and not own_event:
+        card = _restore_event(card, first, said_linked)
     return card.model_copy(
         update={
             "people": people,
@@ -267,17 +303,19 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     )
 
 
-def keep_story(refined: ContextCard, card: ContextCard) -> ContextCard:
+def keep_story(refined: ContextCard, card: ContextCard, titles: Sequence[str] = ()) -> ContextCard:
     """The refined card on the post's own story: titles of another case once put their suspect in
     the place of the person the post shows (wf_9c80e5634d597494d36c85b8). An incident's event and
     place change only when every distinctive word of the event is still there, and its notes stay
     the post's: titles of other cases added their claims (wf_46377350). Whoever the model put in
-    the subject's place stays as an added person, for `grounded_card` to judge."""
+    the subject's place stays as an added person, for `grounded_card` to judge. `titles` are the
+    ones on the story: what they say may be searched."""
     told = _terms(card.event) - _named_words(card)
-    if card.main_kind != "commentary":
+    if follows_post(card):
         refined = refined.model_copy(update={"notes": card.notes})
         if not told <= set(event_terms(refined)):
-            refined = refined.model_copy(update={"event": card.event, "place": card.place})
+            own = json.dumps(card.model_dump(), ensure_ascii=False)
+            refined = _restore_event(refined, card, norm("\n".join([own, *titles])))
     if not card.people:
         return refined
     own = set(_names(card.people[0]))
@@ -590,7 +628,8 @@ def _when(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return stamp if stamp.tzinfo else None
     except ValueError:
         return None
 
@@ -621,39 +660,74 @@ def named_suspect(card: ContextCard) -> bool:
 
 # Who reports, and to whom; a clip of victims reporting shows nobody as the suspect.
 REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
+# "79 ARMY jadi korban", "118 orang diduga tertipu", "korban mencapai lebih dari 80 orang"; never
+# an amount of money. News that only counts the victims shows nobody as the suspect either.
+VICTIM_COUNT = re.compile(
+    r"(?<![\d.,])(?<!\brp)(?<!\brp )(?<!\brp\. )(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?!(?:ribu|juta|miliar|triliun)\b)(?:\w+\s+){0,4}?(?:korban|tertipu)\b"
+    r"|\bkorban\s+(?:\w+\s+){0,8}?(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?:orang|army|fans|penggemar|penonton|warga)\b",
+    re.IGNORECASE,
+)
 # Words of a clip about someone accused or taken in, named or not.
 SUSPECT_WORDS = re.compile(
     ACCUSED.pattern
     + r"|\b(?:ber)?inisial\b|\b(?:di|ter)?tangkap(?:nya)?\b|\b(?:me|pe)nangkap(?:an)?\b"
-    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus|bekuk|ciduk|borgol|gerebek)\b"
-    # "Diduga menjadi korban" is a victim; "diduga melakukan" is a suspect.
-    + r"|\bscam(?:mer)?s?\b|\bdiduga (?:kuat |telah )?(?:melakukan|terlibat|menipu|menggelapkan)\b",
+    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus)\b"
+    + r"|\b(?:di|mem)(?:bekuk|borgol)\b|\b(?:di|men)ciduk\b|\b(?:di|meng)gerebek\b"
+    + r"|\bdpo\b|vonis\b|penjara\b|\bcalo\b|scammer"
+    # Someone is reported, not the case: "laporkan kasus ini" is the victims' own report.
+    + r"|(?<!kasus yang )(?<!kejadian yang )(?<!kerugian yang )(?<!peristiwa yang )\bdilaporkan\b"
+    + r"(?!\s+(?:menjadi\s+korban|mengalami|mencapai)\b)"
+    + r"|\b(?:me)?laporkan\s+(?!(?:ke|kasus|dugaan|penipuan|kejadian|peristiwa"
+    + r"|kerugian|aksi|hal|modus|soal|terkait|balik|ini|itu)\b)\w"
+    # Victims at the door of whoever they accuse, or police inside it; not at the police's own.
+    + r"|\b(?:di|meng)?geruduk\b(?!\s+(?:kantor\s+)?(?:mapol|pol(?:isi|da|res|sek|ri)))"
+    + r"|\b(?:di|meng|peng)?geledah(?:an)?\b"
+    # "Diduga menjadi korban" is a victim; "diduga melakukan" or "menawarkan" is a suspect.
+    + r"|\bdiduga\s+(?:(?:kuat|telah|sudah)\s+)*(?:terlibat|nipu|tipu|jual"
+    + r"|(?:men)?jadi\s+(?!korban\b|sasaran\b)"
+    + r"|me(?!(?:njadi|ngalami|rugi|ncapai|rupakan)\b)\w+)"
+    + r"|\b(?:ter|di)tipu\s+(?:oleh|sama)\b|\bsosok\b|\bpemilik\b|\bdalang\b",
     re.IGNORECASE,
 )
 
 
-# "Daftar nama penipu", "list scammer"; not "daftar korban penipuan" or "masuk daftar tersangka".
+# "Daftar nama penipu", "list scammer", "top 3 scammer"; not "daftar korban penipuan", "deretan
+# fakta kasus tersangka" or "masuk daftar tersangka". Only these words may stand between.
+_GAP = r"[\s:/(),|&-]+"
+_LISTED = (
+    r"(?:nama(?:-nama)?|lengkap|akun|rekening|nomor|no|hp|wa|ig|dan|para|beberapa|terbaru|semua"
+    r"|seluruh|orang|foto|wajah|identitas|yang|diduga|\d+)"
+)
+_LIST = r"\b(?:daftar|list|deretan|sederet|kumpulan|rekap|blacklist|nama-nama|top\s+\d+)"
 ACCUSED_LIST = re.compile(
-    r"(?<!masuk )\b(?:daftar|list|deretan|sederet|kumpulan)(?:\s+(?!korban\b)[\w-]+){0,2}\s+(?:"
-    + ACCUSED.pattern
-    + r"|\bscammers?\b)",
+    rf"{_LIST}(?:{_GAP}{_LISTED}){{0,6}}{_GAP}(?:{ACCUSED.pattern}|scammers?\b|dpo\b)"
+    rf"|{_LIST}(?:{_GAP}{_LISTED}){{0,5}}{_GAP}(?:akun|rekening|nama|nomor){_GAP}(?:penipuan|scam)\b",
     re.IGNORECASE,
 )
+_PUT_ON_A_LIST = re.compile(r"\b(?:masuk(?:kan)?|ke|dalam|di)\s+$", re.IGNORECASE)
 
 
 def lists_accused(text: str) -> bool:
     """Whether a caption or a screen presents a list of accused people. Naming the post's suspect
     among others does not make it footage of them, and it accuses the rest (operator,
     2026-12-28)."""
-    return ACCUSED_LIST.search(text) is not None
+    return any(
+        _PUT_ON_A_LIST.search(text[max(0, match.start() - 20) : match.start()]) is None
+        for match in ACCUSED_LIST.finditer(text)
+    )
 
 
 def _alike_case(said: str, card: ContextCard) -> bool:
     """Whether a text is about this kind of case: two distinctive event terms, or one and two of
     the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
     named = _named_words(card)
-    event_only = _terms(card.event) - named
-    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
+    # The capital that opens the event says nothing: "Penipuan tiket" is still a plain word.
+    first = TOKEN.findall(card.event)[:1]
+    opening = {word.lower() for word in first if not word.isupper()}
+    event_only = _terms(card.event) - named - opening
+    matched = {t for t in {*event_terms(card)} - named - opening if _says(said, t)}
     if _event_match(matched, event_only):
         return True
     plain = {
@@ -670,11 +744,13 @@ def background_report(text: str, card: ContextCard, *, exclude_account: str = ""
     report it: the event's words, a report, and no word about any suspect (operator,
     2026-12-27). It is background: it says nothing about the suspect of the post."""
     said = norm(text)
-    if not named_suspect(card) or names_subject(said, card, exclude_account=exclude_account):
+    if card.main_kind == "commentary" or not named_suspect(card):
+        return False
+    if names_subject(said, card, exclude_account=exclude_account):
         return False
     return (
         _alike_case(said, card)
-        and REPORTING.search(text) is not None
+        and (REPORTING.search(text) or VICTIM_COUNT.search(text)) is not None
         and SUSPECT_WORDS.search(text) is None
     )
 

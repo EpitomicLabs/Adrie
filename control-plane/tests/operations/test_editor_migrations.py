@@ -73,6 +73,7 @@ def test_editor_migrations_stay_explicit_forward_only_sql_files() -> None:
         "0040_adrie_bootstrap_workspace.sql",
         "0041_source_proxy_per_platform.sql",
         "0042_footage_threads.sql",
+        "0043_footage_search_threads.sql",
     ]
     for name in MIGRATION_FILES:
         sql = migration(name).lower()
@@ -655,10 +656,17 @@ def test_0041_lets_a_proxy_serve_one_account_per_platform() -> None:
     assert "drop column" not in sql and "delete" not in sql and "update " not in sql
 
 
+def test_0043_lets_a_threads_search_be_kept() -> None:
+    sql = " ".join(migration("0043_footage_search_threads.sql").lower().split())
+    assert "alter table footage_searches" in sql
+    assert "check (platform in ('tiktok', 'youtube', 'x', 'threads'))" in sql
+    assert "drop column" not in sql and "delete" not in sql and "update " not in sql
+
+
 def test_0042_lets_a_threads_post_offer_its_own_videos() -> None:
     sql = " ".join(migration("0042_footage_threads.sql").lower().split())
     assert "alter table footage_candidates" in sql
     assert "drop constraint footage_candidates_platform_check" in sql
     assert "check (platform in ('tiktok', 'youtube', 'x', 'instagram', 'threads'))" in sql
-    assert "footage_searches" not in sql  # Threads is never searched for clips
+    assert "footage_searches" not in sql  # 0043 opens the searches
     assert "drop column" not in sql and "delete" not in sql and "update " not in sql
