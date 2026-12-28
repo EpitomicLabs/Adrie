@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Static residential ISP proxy bought; the YouTube wall falls from the VPS
+
+- The operator bought a **static residential (ISP) IPv4 proxy** (Proxy-Cheap, `[address removed]`, created 15:22 UTC, product health check `ok`) and set it on the YouTube account row in the dashboard. A database-wide scan shows the new proxy id is referenced only by `source_accounts.proxy_id` of the YouTube account; the youtube platform policy `source_account_policies` still points at the exhausted DataImpulse proxy `48781440` (`auth_failed`). Per `source_account_store.py:90` the policy's proxy governs "a platform read without an account", so account-free YouTube reads stay broken until the policy moves to the new proxy.
+- **Decisive measurement:** the same video the no-proxy probe was walled on (`lhTP2FTgNZU`) ran through the new proxy with yt-dlp 2026.12.12 in the worker, signed-out and without cookies — exit 0: the title comes back (a 100-second video), **48 formats**, largest reported file size 26,632,752 bytes. The proxy URL was decrypted from the vault and never printed. This is the first time `Sign in to confirm you're not a bot` falls from the VPS IP: the static residential ISP class the report predicted is now measured, not predicted.
+- Not measured yet: full-download throughput (this test was metadata only, to save bandwidth) and the signed-in session behaviour (the YouTube account reads `expired`, cooldown_level 4, cookies stale — a fresh login/cookie export is needed; that path uses `source_accounts.proxy_id`, which now points at the new proxy).
+- Recorded in `reports/Alternatif proxy gratis Adrie.md`.
+- **Next steps:** move the youtube platform policy to the new proxy (operator gate), refresh the account's login/cookies, then the YouTube end-to-end link proof that the quota exhaustion gated. The Cloudflare Worker relay test and the home exit node drop from "primary answer" to optional fallbacks.
+
 ## 2026-12-28 - Merge #214 and #217, fix the stale cron contract test, clean up Invidious, and probe the platforms without the proxy
 
 - PR #214 (valid certificates) merged `47ffe0aa` on 2026-12-28 13:43 UTC after the operator's merge yes and a branch-graph check; the CHANGELOG conflict was resolved keeping both entries. PR #217 (youtube recent search, account-free reads, short-side clips, migration 0044) merged `185b695b` at 14:03 UTC after a fresh CHANGELOG conflict resolution. The research branch was synced with master (`e2099a10`) and pushed; the operator keeps it out of master until the research is finished and wants it current with master, so it re-syncs whenever master moves.
