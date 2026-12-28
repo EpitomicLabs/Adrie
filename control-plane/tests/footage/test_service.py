@@ -2738,6 +2738,56 @@ async def test_a_copy_of_the_main_is_rejected_duplicate(
     assert (rows[_url(3)].status, rows[_url(3)].reason) == ("rejected", "duplicate")
 
 
+async def test_a_long_main_is_searched_for_the_moment_not_compared_whole(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # An 18 minute main took over 400 s a clip on the VPS, past the 90 s a check has, so every
+    # clip that had passed the other checks was lost there (wf_7beee9acdde88b64f735ad4e).
+    import cv2
+    import numpy as np
+
+    from adrie_control_plane.attribution.adapters.visual import OrbMatcher
+
+    def picture(seed: int) -> Any:
+        spots = np.random.default_rng(seed).integers(0, 255, (18, 32), dtype=np.uint8)
+        return cv2.resize(spots, (480, 270), interpolation=cv2.INTER_NEAREST)
+
+    def features_of(images: list[Any]) -> list[Frame]:
+        return [
+            Frame(second=float(n), jpeg=cv2.imencode(".jpg", image)[1].tobytes())
+            for n, image in enumerate(images)
+        ]
+
+    class Counting(OrbMatcher):
+        pairs = 0
+
+        async def compare(self, repost: list[Any], candidate: list[Any]) -> list[int]:
+            self.pairs += len(repost) * len(candidate)
+            return await super().compare(repost, candidate)
+
+        async def matrix(self, a: list[Any], b: list[Any]) -> list[list[int]]:
+            self.pairs += len(a) * len(b)
+            return await super().matrix(a, b)
+
+    matcher = Counting(step=1)
+    main = [picture(n) for n in range(300)]
+    zoomed = [cv2.resize(image[30:240, 50:430], (480, 270)) for image in main[201:231]]
+    long = await matcher.prepare(features_of(main))
+    copy = await matcher.prepare(features_of(zoomed))
+    other = await matcher.prepare(features_of([picture(n) for n in range(1000, 1030)]))
+    ports = {**_copies(), "matcher": matcher}
+    builder = _builder(store, search=Search(_hits(_video(1))), **ports)
+    assert await builder._copy_of(copy, long)
+    assert not await builder._copy_of(other, long)
+
+    # A clip cut together from three moments sits at no one offset, so it is no copy, as the
+    # whole matrix says. Aligning only the seconds around one place called it a copy, and two
+    # moments of a stored podcast filmed on one set as well.
+    mixed = [*long[100:110], *long[200:210], *long[50:60]]
+    assert not await builder._copy_of(mixed, long)
+    assert matcher.pairs < 1_000  # 9,900 before for the zoomed copy alone
+
+
 async def test_a_photo_main_skips_the_main_comparison(  # Review Focus 3
     store: FootageStore, tmp_path: Path
 ) -> None:
