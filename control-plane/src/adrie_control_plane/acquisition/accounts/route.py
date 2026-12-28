@@ -57,18 +57,20 @@ class SignedOutRoute:
             if self._good == good:  # asked for another, so it failed: its 30 minutes are over
                 self._good = ""
         yield ""
+        for way in await self.fresh(FRESH_TRIES):
+            yield way
+
+    async def fresh(self, count: int) -> list[str]:
+        """`count` new addresses; fewer when the proxy does not rotate, none without a proxy."""
         try:
             proxy = await self._lookup()
         except Exception:
             logger.warning("signed-out proxy unavailable; only the direct way is left")
-            return
+            return []
         if proxy is None:
-            return
-        for _ in range(FRESH_TRIES):
-            fresh = pinned(proxy, uuid.uuid4().hex[:12])
-            yield fresh
-            if fresh == proxy:
-                return  # it does not rotate: another try is the same address
+            return []
+        # Without rotation another try is the same address.
+        return list(dict.fromkeys(pinned(proxy, uuid.uuid4().hex[:12]) for _ in range(count)))
 
     def worked(self, way: str) -> None:
         self._good = way or self._good
