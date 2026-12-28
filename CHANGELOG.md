@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Look for this month's YouTube videos first
+
+- Branch `feat/youtube-recent-search`, on top of `fix/verified-certificates` (PR #214). Approved by the operator up to a local commit.
+- **Why:** YouTube search answered in all five runs since its fix, but 43 of the 73 videos it found were older than 30 days, against 9 to 21% on the other platforms. A clip that does not name the subject may be 30 days old at most.
+- **Change:** a second flat search uses YouTube's own filter "Upload date: this month". Of the five videos read per query, three come from it and the rest from the search of any age, because a clip that names the subject may be two years old and 12 older YouTube clips were used in stored runs. When one of the two searches fails, the other still counts.
+- **Google's YouTube Data API was looked at and left out:** search already works, the filter needs no key, and the API gives no video files. Its [policies](https://developers.google.com/youtube/terms/developer-policies) also forbid an API client to download videos.
+- **Measured on the VPS**, signed out, three queries of real runs: 9 of 13 videos were at most 30 days old, 3 of 12 with the search as it was. Each search still reads fewer than five videos when it takes over 60 seconds.
+- **Checks:** the ranking test failed first. Python suite in eight parallel parts, 6,263 passed and 269 skipped; `make lint` clean.
+- **Not covered:** the filter is an undocumented code in YouTube's address. If YouTube changes it, a refused search falls back to any age, but one that answers without filtering would go unnoticed.
+
 ## 2026-12-28 - Refuse false certificates in browser sessions
 
 - Branch `fix/verified-certificates`, from master `c573142f`. Approved by the operator up to a local commit; push and deploy are separate.
@@ -16,7 +26,7 @@ All notable changes to this project will be documented in this changelog.
 
 - Operator gates: push, pull request, deploy and merge of this branch.
 - Sign-in inside Adrie: a trial per platform with a spare account before anything is built.
-- YouTube search through Google's official API with a key kept in the settings: design to approve.
+- YouTube search: see the entry above.
 
 ## 2026-12-28 - Hold one address per account, and search Threads for clips
 

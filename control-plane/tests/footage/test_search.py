@@ -333,12 +333,21 @@ async def test_tiktok_searches_each_query_and_keeps_what_it_found(
     assert "platform=tiktok reason=RuntimeError" in text and "browser died" not in text
 
 
+MONTH_URL = "https://www.youtube.com/results?search_query=banjir+kemang&sp=EgQIBBAB"
+
+
 class _YtClient:
-    def __init__(self) -> None:
+    def __init__(self, month: list[dict[str, Any]] | Exception | None = None) -> None:
         self.extracted: list[str] = []
+        self.month = month or []
 
     async def listing(self, url: str, limit: int) -> dict[str, Any]:
-        assert url == "ytsearch8:banjir kemang" and limit == 8
+        assert limit == 8
+        if url == MONTH_URL:
+            if isinstance(self.month, Exception):
+                raise self.month
+            return {"entries": self.month}
+        assert url == "ytsearch8:banjir kemang"
         return {"entries": [{"id": f"vid{n:08d}", "view_count": n * 100} for n in range(1, 9)]}
 
     async def extract(self, url: str, *, comments: bool) -> dict[str, Any]:
@@ -368,6 +377,33 @@ async def test_youtube_search_details_the_five_most_viewed() -> None:
     assert client.extracted[0].endswith("vid00000008")
     assert result.kind == "keyword"
     assert len(result.videos) == 5
+
+
+async def test_a_youtube_search_reads_this_months_videos_first() -> None:
+    """43 of 73 found videos were older than the 30 days a story keeps (2026-12-28). Two places
+    stay for any age: a clip that names the subject may be two years old."""
+    month = [{"id": f"new{n:08d}", "view_count": n} for n in range(1, 6)]
+    month.append({"id": "vid00000008", "view_count": 9})  # also the best of any age: read once
+    client = _YtClient(month)
+    await YouTubeSearchDiscovery(client, sleep=_no_sleep).discover(  # type: ignore[arg-type]
+        KeywordDiscovery(query="banjir kemang", limit=8)
+    )
+    assert [url[-11:] for url in client.extracted] == [
+        "vid00000008",
+        "new00000005",
+        "new00000004",
+        "vid00000007",
+        "vid00000006",
+    ]
+
+
+async def test_a_youtube_search_without_the_month_filter_works_as_before() -> None:
+    refused = YtDlpError(AcquisitionReason.REQUEST_BLOCKED)
+    client = _YtClient(refused)
+    result = await YouTubeSearchDiscovery(client, sleep=_no_sleep).discover(  # type: ignore[arg-type]
+        KeywordDiscovery(query="banjir kemang", limit=8)
+    )
+    assert len(client.extracted) == 5 and len(result.videos) == 5 and result.reason is None
 
 
 @pytest.mark.parametrize(
