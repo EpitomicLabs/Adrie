@@ -11,12 +11,25 @@ All notable changes to this project will be documented in this changelog.
 - **Proved on the VPS** against a fake HTTPS server inside the worker, with a made-up cookie: before, the page opened and the cookie arrived; after, the browser refused it and nothing arrived. Camoufox (Instagram), plain requests and yt-dlp refused it already.
 - **Rule for agents:** `AGENTS.md` now asks for evidence before a decision or a statement (operator, 2026-12-28).
 - **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,261 passed and 269 skipped; `make lint` clean. TikTok and Threads opened through the proxy with the check on. X's sign-in page took too long both with and without it.
+- **Deployed** to the VPS as a branch image on 2026-12-28 08:38 UTC; push and pull request #214 followed. The operator approved the merge on 2026-12-28; the branch-graph check found this CHANGELOG in conflict with the entries of PR #215/#216, and the conflict is resolved in the merge commit with both entries kept.
 
 **Next steps**
 
-- Operator gates: push, pull request, deploy and merge of this branch.
-- Sign-in inside Adrie: a trial per platform with a spare account before anything is built.
-- YouTube search through Google's official API with a key kept in the settings: design to approve.
+- None left for this branch; the merge carries it.
+- Open, each its own gate: sign-in inside Adrie (a trial per platform with a spare account before anything is built); YouTube search through Google's official API with a key kept in the settings (design to approve).
+
+## 2026-12-28 - Check for yt-dlp updates hourly
+
+- On the branch `chore/ytdlp-hourly`, on top of `c573142f` (PR #213). Approved by the operator in chat, with the pull request route chosen over a `--no-verify` push. Merged as `4e7cc379` (PR #215) on 2026-12-28 13:29 UTC. A local pre-push hook in the shared git directory refuses a direct push to master, so the change went through a pull request even with no review needed. The merge's local branch cleanup was finished by hand, because the default branch is checked out in another worktree.
+- **Why:** a stale yt-dlp silently 403s googlevideo downloads even from a trusted IP. Measured on 2026-12-28 on the laptop: yt-dlp 2026.07.04 refused the download, and the full download succeeded after `yt-dlp -U` to 2026.12.12. The update workflow checked PyPI once a day (cron `17 3 * * *`), so a new tag could wait up to about 24 hours before it reached the pin.
+- **Change:** the cron is now `17 * * * *`, the check runs hourly at minute 17, and the "Daily:" comments and the pull request body were renamed to match. The stale comment in `control-plane/pyproject.toml` now says the pin lives in the `acquisition` extra: `scout-runtime` was retired with Scout and only that one extra remains; `test_container_contract` already asserts exactly one yt-dlp pin, and the assertion holds. The bump, the offline suite, the self-merge and the image build are unchanged; the workflow's own pull request stays an audit trail.
+- **Checks:** the workflow YAML parses with schedule `17 * * * *`; no "daily" or old-cron text remains in it; the single-pin check passes. A manual `workflow_dispatch` run 52305219679 (2026-12-28 13:30 UTC) finished `success` with every update step `skipped`, because the pin 2026.12.12 equals the latest version on PyPI: a no-op that proves the conditional chain end to end. A new tag now reaches master within about an hour.
+- **Not changed:** the VPS receives a new yt-dlp only at the next deploy, which stays its own gate. The VPS container runs 2026.12.12, the pin and the latest PyPI version, so nothing lags today.
+
+**Next steps**
+
+- None for this change; it is merged and verified.
+- Carried over, each its own operator gate: the merge of PR #214 after a branch-graph check; the push and deploy of `feat/youtube-recent-search`; the proxy refill that gates the YouTube link proof and the TikTok sign-in trial; the $0 relay decision for the YouTube exchange (a Cloudflare Worker needs wrangler and an account, a home exit node needs a router or a Pi).
 
 ## 2026-12-28 - Hold one address per account, and search Threads for clips
 
