@@ -999,3 +999,12 @@ def test_recorded_bodies_are_not_capped_at_scrapling_0_5s_one_megabyte() -> None
     assert _network.MAX_BODY_BYTES == browser_module.RECORDED_BODY_BYTES == 32 * 1024 * 1024
     assert _network.MAX_TOTAL_BODY_BYTES == browser_module.RECORDED_TOTAL_BYTES
     assert browser_module.RECORDED_TOTAL_BYTES == 256 * 1024 * 1024
+
+
+@pytest.mark.parametrize("extra", [{}, {"capture_xhr": "comment"}])
+def test_a_browser_session_refuses_a_false_certificate(extra: dict) -> None:
+    # Scrapling turns the check off by default: whoever sits on the proxy's way could then read
+    # an account's session cookies (operator, 2026-12-28).
+    session = browser_module._stealthy_session(headless=True, block_webrtc=True, **extra)
+
+    assert getattr(session, "_inner", session)._context_options["ignore_https_errors"] is False
