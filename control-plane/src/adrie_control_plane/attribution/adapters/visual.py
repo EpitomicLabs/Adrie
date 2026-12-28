@@ -26,9 +26,9 @@ FEATURES = 3000
 RATIO = 0.75  # Lowe's ratio test
 RANSAC_PIXELS = 5.0
 MIN_MATCHES = 8
-# `moments`: the corners kept of each searched frame and of each looked-up frame, how near a corner must be to vote (of 256
-# bits), and the frames named. With all corners asking, a zoomed
-# repost got 278 votes at its second and 11 elsewhere.
+# `moments`: about how many corners are kept of each searched frame and of each asking frame, how
+# near a corner must be to vote (of 256 bits), and the frames named. With all corners asking, a
+# zoomed repost got 278 votes at its second and 11 elsewhere.
 VOTERS = 150
 ASKERS = 500
 VOTE_DISTANCE = 48
