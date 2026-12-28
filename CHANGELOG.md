@@ -5,9 +5,11 @@ All notable changes to this project will be documented in this changelog.
 ## 2026-12-28 - Refuse false certificates in browser sessions
 
 - Branch `fix/verified-certificates`, from master `c573142f`. Approved by the operator up to a local commit; push and deploy are separate.
-- **Why:** Scrapling accepts any certificate by default. A leased browser session sends the account's cookies through a third party's proxy, so whoever sits on that way could have read them with a certificate of their own. There is no sign that this happened.
+- **Why:** Scrapling accepts any certificate by default. A leased browser session sends the account's cookies through a third party's proxy, so whoever sits on that way could have read them with a certificate of their own. Whether it ever happened was not checked.
+- **Basis:** Playwright refuses untrusted certificates unless told otherwise (`ignoreHTTPSErrors`, default `false`, [params.md](https://github.com/microsoft/playwright/blob/main/docs/src/api/params.md)); Scrapling 0.5.1 turns that around (`engines/_browsers/_base.py:584`). Accepting an invalid certificate lets an attacker between host and client pose as the site ([CWE-295](https://cwe.mitre.org/data/definitions/295.html)).
 - **Change:** the one function that makes our browser sessions now asks for a valid certificate, for signed-in and signed-out pages alike.
 - **Proved on the VPS** against a fake HTTPS server inside the worker, with a made-up cookie: before, the page opened and the cookie arrived; after, the browser refused it and nothing arrived. Camoufox (Instagram), plain requests and yt-dlp refused it already.
+- **Rule for agents:** `AGENTS.md` now asks for evidence before a decision or a statement (operator, 2026-12-28).
 - **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,261 passed and 269 skipped; `make lint` clean. TikTok and Threads opened through the proxy with the check on. X's sign-in page took too long both with and without it.
 
 **Next steps**
