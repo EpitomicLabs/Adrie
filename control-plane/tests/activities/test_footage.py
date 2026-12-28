@@ -351,7 +351,7 @@ async def test_a_clear_subject_comes_back_as_a_template(tmp_path: Path, report_s
     from adrie_control_plane.footage.faces import decode_template
 
     media = _with_main_video(tmp_path, report_store)
-    finder = Finder([*_person(1, range(54)), *_person(2, range(31))])
+    finder = Finder(_person(1, range(54)))
     activity = build_subject_activity(
         _settings(tmp_path), faces=finder, reports=report_store, media=media
     )
@@ -365,13 +365,13 @@ async def test_a_doubtful_subject_offers_the_faces(tmp_path: Path, report_store)
     from adrie_control_plane.activities.footage import build_subject_activity
 
     media = _with_main_video(tmp_path, report_store)
-    faces = [*_person(1, range(30)), *_person(2, range(25)), *_person(3, range(4))]
+    faces = [*_person(1, range(90)), *_person(2, range(25)), *_person(3, range(4))]
     activity = build_subject_activity(
         _settings(tmp_path), faces=Finder(faces), reports=report_store, media=media
     )
     result = await activity(FootageActivityInput(workflow_id="wf_a"))
     assert result.status == "doubtful" and result.subject is None
-    assert [c.seconds for c in result.choices] == [30, 25, 4]
+    assert [c.seconds for c in result.choices] == [90, 25, 4]
     assert len({c.choice_id for c in result.choices}) == 3
     assert all(c.image.startswith("data:image/jpeg;base64,") for c in result.choices)
     assert all(c.template for c in result.choices)
@@ -399,9 +399,15 @@ async def test_the_chosen_subject_reaches_the_builder(tmp_path: Path, report_sto
     activity = build_footage_activity(_settings(tmp_path), builder=builder, reports=report_store)  # type: ignore[arg-type]
     kept = np.eye(2, 512, dtype=np.float32)
     await activity(
-        FootageActivityInput(workflow_id="wf_a", subject=encode_template(kept), face_check=True)
+        FootageActivityInput(
+            workflow_id="wf_a",
+            subject=encode_template(kept),
+            additional_subjects=[encode_template(-kept)],
+            face_check=True,
+        )
     )
     (inputs,) = builder.inputs
+    np.testing.assert_array_equal(inputs.additional_subjects[0], -kept)  # type: ignore[attr-defined]
     assert inputs.face_check and inputs.subject.shape == (2, 512)  # type: ignore[attr-defined]
 
 

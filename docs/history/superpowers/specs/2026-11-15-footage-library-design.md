@@ -586,18 +586,18 @@ The earlier podcast section had shown Tretan Muslim, not Saiful. This section am
   - faces with a short side of at least 40 px and a detector score of at least 0.8 are aligned to 112 px and embedded;
   - the faces are grouped by average linkage at 0.25;
   - a group counts when it covers at least 3 distinct seconds, and its screen time is that number of seconds.
-- **Clear subject:** the top group's screen time is at least 1.5 times the next group's, or no other group counts. The run goes on without a stop. On the Mutant main this is Saiful at 54 s against Densu at 31 s.
-- **Doubtful subject** (the operator's choice, "tertahan hanya kalau ragu"). Two or more groups count and the top one is not clear. The run stops before footage is searched and waits on an approval of kind `choose_subject`:
+- **One group** (amended 2026-12-28). The run uses that person without asking.
+- **Two or more groups.** Regardless of screen time, the run waits before searching footage for an approval of kind `choose_subject`:
   - the approval shows up to 4 groups, each as one face crop with its screen time;
-  - the operator picks one face, and that group becomes the subject;
+  - the operator selects one or more faces and confirms them with "Use these" (`choices`). Older clients may send a single `choice`;
   - or the operator answers "none of these", and footage runs with the face check off;
   - the run waits like the acquisition approval does, with no timeout, and can still be cancelled;
   - the run appears in the Inbox's approvals, as any awaiting run does.
 - **No group counts** (no faces, or faces too small). The face check is off for the run, with a warning logged. There is no stop.
 - **A candidate:**
   - its downloaded window is read at 1 fps;
-  - each face is scored by the mean of its 5 best similarities to the subject group's faces;
-  - the subject is on screen when faces in at least 2 distinct seconds score 0.42 or more.
+  - score each selected group separately, averaging the best 5 similarities within that group (all samples if fewer than 5);
+  - the face check passes when at least one selected person scores 0.42 or more in at least 2 distinct seconds.
   - The check runs after OCR and before the vision judge, so a clip without the subject spends no paid call.
 
 **Relation** (amends 10.3):
@@ -615,7 +615,7 @@ The earlier podcast section had shown Tretan Muslim, not Saiful. This section am
 
 **Evaluation** (adds to 10.10):
 - **Offline:** tests use stub face embeddings for:
-  - the clear and doubtful rules;
+  - the single-group and multiple-group rules;
   - the 0.42 / 2-second match;
   - the `discusses` cap;
   - the 2-old-clips cap;

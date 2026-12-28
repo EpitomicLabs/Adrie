@@ -19,7 +19,6 @@ MIN_FACE = 40  # px, the face box's short side
 DETECT_SCORE = 0.8
 GROUP_LINK = 0.25  # average-linkage merge
 MIN_SECONDS = 3  # a group counts from three distinct seconds on screen
-CLEAR_RATIO = 1.5
 MAX_CHOICES = 4
 TEMPLATE_SIZE = 16
 TOP_K = 5
@@ -80,13 +79,8 @@ def group_faces(faces: Sequence[Face]) -> list[FaceGroup]:
 
 
 def clear_subject(groups: Sequence[FaceGroup]) -> FaceGroup | None:
-    """The top group when it alone counts or stays CLEAR_RATIO times longer than the next one;
-    None when there is no group or the top is not clear (the operator chooses)."""
-    if not groups:
-        return None
-    if len(groups) == 1 or groups[0].seconds >= CLEAR_RATIO * groups[1].seconds:
-        return groups[0]
-    return None
+    """Only a single qualifying group can be used without asking the operator."""
+    return groups[0] if len(groups) == 1 else None
 
 
 def template(group: FaceGroup) -> np.ndarray:

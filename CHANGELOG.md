@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Let a run follow several people
+
+- Branch `feat/several-subjects`, on top of `fix/footage-time`. The operator approved the selection rules on 2026-12-28.
+- With two or more qualifying face groups, the run offers up to four faces. The operator toggles one or more, then confirms with "Use these" / "Pakai pilihan ini"; a line says that several are allowed. "None of these" skips the check. One group is automatic and zero groups skip the check.
+- The gateway and workflow accept the old `choice` or a list of distinct offered IDs in `choices`. They refuse ambiguous submissions with both populated. The first template stays in `subject`, with the rest in `additional_subjects`. Each person is scored separately. A match for any one person passes the face check. Text rules and the one-clip discussion cap are unchanged.
+- **Replay.** Before editing production code, recorded the synthetic subject workflow at 13879bd9 while waiting (34 events) and after a legacy single choice (54 events). Temporal Replayer accepted both histories after the change. Only the worker identity was anonymized. The existing patch and command order are unchanged.
+- **Checks.** Python 6,292 passed and 270 skipped, dashboard 2,290 passed, ruff, build and lint clean. The command line sends only the fields it was given, so its request body is unchanged. Not checked: a live run, and the screen in a browser.
+- **Next steps** — Push, pull request and deploy (api, worker, web; no migration) approved by the operator on 2026-12-29. Then one run that tests this and the time fix together.
+
 ## 2026-12-29 - Leave the footage stage time to judge clips
 
 - Branch `fix/footage-time`. Work, push, pull request, deploy and one new run approved by the operator; the merge waits for them.

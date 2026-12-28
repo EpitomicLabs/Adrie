@@ -56,9 +56,9 @@ def _group(seconds: int) -> FaceGroup:
     return FaceGroup(members=[], seconds=seconds)
 
 
-def test_clear_subject_needs_one_and_a_half_times_the_next() -> None:
+def test_clear_subject_requires_exactly_one_group() -> None:
     saiful, densu = _group(54), _group(31)
-    assert clear_subject([saiful, densu]) is saiful  # the Mutant main: 54 s against 31 s
+    assert clear_subject([saiful, densu]) is None
     assert clear_subject([_group(30), _group(25)]) is None
     alone = _group(9)
     assert clear_subject([alone]) is alone

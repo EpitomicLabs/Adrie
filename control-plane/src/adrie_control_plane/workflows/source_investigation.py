@@ -84,7 +84,7 @@ class SourceInvestigationWorkflow:
         self._artifacts: list[ArtifactRef] = []
         self._approval: ApprovalRequest | None = None
         self._approval_decision: str | None = None
-        self._approval_choice: str | None = None
+        self._approval_choices: list[str] = []
         self._cancel_requested = False
         self._attribution_location: str | None = None
         self._original_report: str | None = None
@@ -386,8 +386,7 @@ class SourceInvestigationWorkflow:
         self._record_event(
             EventKind.STAGE_STARTED, stage=StageProgress(name="footage", progress=0.0)
         )
-        subject: str | None = None
-        face_check = False
+        subjects: list[str] = []
         if workflow.patched(SUBJECT_PATCH):
             found = await self._subject()
             if found is None:  # cancelled, or the subject stage failed
@@ -398,7 +397,7 @@ class SourceInvestigationWorkflow:
                         stage=StageProgress(name="footage", progress=1.0),
                     )
                 return
-            subject, face_check = found
+            subjects = found
         task = asyncio.create_task(
             workflow.execute_activity(
                 build_footage,
@@ -406,8 +405,9 @@ class SourceInvestigationWorkflow:
                     workflow_id=self._workflow_id,
                     attribution=self._attribution_location,
                     original_report=self._original_report,
-                    subject=subject,
-                    face_check=face_check,
+                    subject=subjects[0] if subjects else None,
+                    additional_subjects=subjects[1:],
+                    face_check=bool(subjects),
                 ),
                 start_to_close_timeout=timedelta(minutes=20),
                 heartbeat_timeout=timedelta(minutes=2),
@@ -446,8 +446,8 @@ class SourceInvestigationWorkflow:
         )
         self._event_sequence += 1
 
-    async def _subject(self) -> tuple[str | None, bool] | None:
-        """The subject's face template and whether clips must show it (spec 10.12); None when
+    async def _subject(self) -> list[str] | None:
+        """One template per person, empty to skip the check, None when
         the run was cancelled or the stage failed."""
         task = asyncio.create_task(
             workflow.execute_activity(
@@ -474,10 +474,10 @@ class SourceInvestigationWorkflow:
         except ActivityError:
             return None
         if found.status == "clear":
-            return found.subject, True
+            return [found.subject] if found.subject else []
         if found.status != "doubtful":
-            return None, False
-        # Doubtful: the operator picks the face, or none of them (operator, 2026-11-16).
+            return []
+        # The operator can select several groups or skip the face check.
         self._approval = ApprovalRequest(
             approval_id=_approval_id(f"{self._workflow_id}:subject"),
             kind=SUBJECT_KIND,
@@ -489,7 +489,7 @@ class SourceInvestigationWorkflow:
             ],
         )
         self._approval_decision = None
-        self._approval_choice = None
+        self._approval_choices = []
         self._transition(WorkflowStatus.AWAITING_APPROVAL)
         self._record_event(EventKind.APPROVAL_REQUIRED)
         await workflow.wait_condition(
@@ -502,9 +502,8 @@ class SourceInvestigationWorkflow:
         if self._plan is not None:
             self._plan.resume("footage", workflow.now())
         if self._approval_decision != "approve":
-            return None, False
-        chosen = next(c for c in found.choices if c.choice_id == self._approval_choice)
-        return chosen.template, True
+            return []
+        return [c.template for c in found.choices if c.choice_id in self._approval_choices]
 
     async def _assemble(self) -> bool:
         """Build the content set; False when a required part failed (the workflow fails)."""
@@ -573,15 +572,17 @@ class SourceInvestigationWorkflow:
             or signal.actor.actor_id != self._actor_id
             or signal.actor.actor_type != self._actor_type
             or self._approval_decision is not None
-            or (
-                signal.decision.decision == "approve"
-                and bool(approval.choices)
-                and signal.decision.choice not in {c.choice_id for c in approval.choices}
+            or not approval.accepts_choices(
+                signal.decision.decision, signal.decision.choice, signal.decision.choices
             )
         ):
             return
         self._approval_decision = signal.decision.decision
-        self._approval_choice = signal.decision.choice
+        self._approval_choices = (
+            [signal.decision.choice]
+            if signal.decision.choice is not None
+            else signal.decision.choices
+        )
         self._event_sequence += 1
         self._updated_at = workflow.now()
         self._record_event(EventKind.APPROVAL_RECORDED)

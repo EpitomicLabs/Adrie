@@ -2586,6 +2586,8 @@ export interface components {
             approval_id: string;
             /** Choice */
             choice?: string | null;
+            /** Choices */
+            choices?: string[];
             /**
              * Decision
              * @enum {string}

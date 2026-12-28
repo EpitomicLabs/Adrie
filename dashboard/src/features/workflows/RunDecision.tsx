@@ -1,5 +1,5 @@
 // What a waiting run asks a person (DESIGN §8.4): the evidence, then the decision.
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import type { WorkflowSummary } from "@/api/control-plane";
 import { Button } from "@/components/ui/button";
@@ -19,11 +19,11 @@ export function RunDecision({ approval, report, cardSrc, busy, onDecide }: {
   /** The real post card, or null when the run did not capture one. */
   cardSrc: string | null;
   busy: boolean;
-  onDecide: (decision: "approve" | "reject", choice?: string) => void;
+  onDecide: (decision: "approve" | "reject", choices?: string[]) => void;
 }) {
   const { t } = useLocale();
   const id = useId();
-  // Spec 2026-11-15, 10.12: the main's faces leave the subject unclear; the operator picks.
+  const [selected, setSelected] = useState<string[]>([]);
   const subject = approval.kind === "choose_subject";
   const facts: [string, string | number | undefined][] = [
     [t("approval.media"), report?.media?.length],
@@ -34,6 +34,7 @@ export function RunDecision({ approval, report, cardSrc, busy, onDecide }: {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
       <h3 id={id} className="text-sm/5 font-semibold text-ink">{t(subject ? "approval.subjectTitle" : "approval.title")}</h3>
+      {subject && <p>{t("approval.subjectHint")}</p>}
       {subject ? (
         <ul className="flex flex-wrap gap-2">
           {(approval.choices ?? []).map((choice) => (
@@ -42,9 +43,15 @@ export function RunDecision({ approval, report, cardSrc, busy, onDecide }: {
                 type="button"
                 disabled={busy}
                 aria-label={t("approval.subjectSeconds", { n: choice.seconds })}
-                onClick={() => onDecide("approve", choice.choice_id)}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-hairline bg-surface p-2 hover:bg-raised disabled:opacity-50"
+                aria-pressed={selected.includes(choice.choice_id)}
+                onClick={() => setSelected((ids) => ids.includes(choice.choice_id)
+                  ? ids.filter((id) => id !== choice.choice_id)
+                  : [...ids, choice.choice_id])}
+                className="relative flex flex-col items-center gap-1.5 rounded-lg border border-hairline bg-surface p-2 hover:bg-raised disabled:opacity-50"
               >
+                {selected.includes(choice.choice_id) && (
+                  <span aria-hidden="true" className="absolute top-3 right-3 rounded-full bg-surface px-1.5 font-bold text-ink">&check;</span>
+                )}
                 <img src={choice.image} alt="" className="size-24 rounded-md bg-well object-cover" />
                 <span>{t("approval.subjectSeconds", { n: choice.seconds })}</span>
               </PlainButton>
@@ -69,7 +76,13 @@ export function RunDecision({ approval, report, cardSrc, busy, onDecide }: {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {!subject && <Button disabled={busy} onClick={() => onDecide("approve")}>{t("approval.approve")}</Button>}
+        {subject ? (
+          <Button disabled={busy || !selected.length} onClick={() => onDecide("approve", selected)}>
+            {t("approval.subjectUse")}
+          </Button>
+        ) : (
+          <Button disabled={busy} onClick={() => onDecide("approve")}>{t("approval.approve")}</Button>
+        )}
         {(subject || approval.allowed_decisions.includes("reject")) && (
           <Button variant="outline" disabled={busy} onClick={() => onDecide("reject")}>{t(subject ? "approval.subjectNone" : "approval.stop")}</Button>
         )}

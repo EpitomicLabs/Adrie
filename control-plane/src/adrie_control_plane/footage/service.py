@@ -276,9 +276,8 @@ class _Build:
     # Spec 10.6 and 10.12: the one same-event clip kept, and the old clips kept.
     same_event: _Recording | None = None
     old: set[str] = field(default_factory=set)
-    # Spec 10.12: the subject's face template (None: no face check), and the clips kept that
-    # only discuss the subject.
-    subject: Any = None
+    # One template per selected person. An empty tuple disables the face check.
+    subjects: tuple[Any, ...] = ()
     discussing: set[str] = field(default_factory=set)
     media_causes: Counter[str] = field(default_factory=Counter)  # spec 10.8
     recordings: dict[str, _Recording] = field(default_factory=dict)
@@ -390,10 +389,10 @@ class FootageInputs:
     publish: Callable[[list[str]], Awaitable[None]] | None = None
     # What the context card reads besides the post (spec 2026-11-15, 4.1); empty when unknown.
     figures: list[dict[str, Any]] = field(default_factory=list)
-    # Spec 10.12: the story's subject by face, the template of the main's chosen face group;
-    # None with `face_check` off (no faces, the operator chose none of them, or disabled).
+    # Keep the first template in the original field for single-person runs.
     subject: Any = None
     face_check: bool = False
+    additional_subjects: tuple[Any, ...] = ()
 
 
 def main_report(inputs: FootageInputs) -> SourceReport:
@@ -639,7 +638,7 @@ class FootageBuilder:
         if inputs.face_check and inputs.subject is not None:
             if self._ports.faces is None:
                 raise AssemblyError("face_model_missing")  # a required tool fails loud
-            state.subject = inputs.subject
+            state.subjects = (inputs.subject, *inputs.additional_subjects)
         body = asyncio.create_task(self._build(inputs, state))
         if await self._bounded(body, self._deadline + self._overrun) and not body.cancelled():
             return body.result()
@@ -2721,7 +2720,7 @@ class FootageBuilder:
         from adrie_control_plane.footage.faces import shows_subject
 
         faces = await asyncio.to_thread(self._ports.faces.faces, path)
-        return shows_subject(state.subject, faces)
+        return any(shows_subject(template, faces) for template in state.subjects)
 
     @staticmethod
     def _background(candidate: CandidateView, state: _Build) -> bool:
@@ -2738,7 +2737,7 @@ class FootageBuilder:
         """Whether a clip must show the subject's face (spec 10.12). On a commentary card only a
         query about the commentator alone does: clips of the discussed events and figures never
         show them (spec 2026-11-26, 3.4)."""
-        if state.subject is None or candidate.source == "carousel" or candidate.url == state.shown:
+        if not state.subjects or candidate.source == "carousel" or candidate.url == state.shown:
             return False
         card = state.card
         if card is None or card.main_kind != "commentary":
@@ -3014,7 +3013,7 @@ class FootageBuilder:
                 continue
             # Spec 10.12: a library clip is checked like any candidate for the subject's face,
             # except on a commentary card, whose clips show the discussed events (2026-11-26).
-            face = state.subject is not None and card.main_kind != "commentary"
+            face = bool(state.subjects) and card.main_kind != "commentary"
             if face and not await self._shows_subject(path, state):
                 path.unlink(missing_ok=True)
                 await asyncio.to_thread(self._store.reject, workflow, clip.url, "subject_absent")

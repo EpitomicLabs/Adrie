@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -86,6 +86,9 @@ class ApprovalSubmission(BaseModel):
     note: str | None = Field(default=None, max_length=2_000)
     # The offered answer an approve picks (spec 2026-11-15, 10.12); approvals with choices only.
     choice: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,32}$")
+    choices: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{1,32}$")]] = Field(
+        default_factory=list, max_length=4
+    )
 
 
 class WorkflowGateway(Protocol):

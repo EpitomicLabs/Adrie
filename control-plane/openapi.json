@@ -799,6 +799,15 @@
             ],
             "title": "Choice"
           },
+          "choices": {
+            "items": {
+              "pattern": "^[a-z0-9_]{1,32}$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Choices",
+            "type": "array"
+          },
           "decision": {
             "enum": [
               "approve",
