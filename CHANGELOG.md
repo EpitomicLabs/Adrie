@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Measure the YouTube wall on the VPS and the laptop, and record the proxy findings
+
+- Research record on the local branch `research/editorial-intelligence`. The full sourced report in Indonesian is `reports/Alternatif proxy gratis Adrie.md`; the researcher notes stay under `research_notes/`. Not pushed; the push of this branch stays its own gate.
+- **Measured on 2026-12-28** on the VPS (datacenter IP) and the laptop (residential IP), both on yt-dlp 2026.12.12: the bgutil PO-token stack attaches tokens fetched from the VPS IP, yet clients that need no token (`android_vr`, `web_embedded`, `tv`) still answer `LOGIN_REQUIRED`, so the wall is the datacenter IP at the issue stage, not the token; the same fresh googlevideo URL with identical headers answers `206` on the laptop and `403` on the VPS, so the download binds to the minting IP (`ip=` param) and a split path fails; the legacy `get_video_info` endpoint is `410 Gone`; public Piped instances are all dead from the VPS (ducks.party 500 `LOGIN_REQUIRED`) and public Invidious instances are locked; a self-hosted Invidious on the VPS answers search in 0.84 s but its companion PO-token validation fails (invidious-companion #413) and downloads from the same IP stay `LOGIN_REQUIRED`.
+- **Laptop lesson:** the laptop's download 403 was a stale yt-dlp 2026.07.04, not the IP; after `yt-dlp -U` the full download succeeded (629,172 bytes) with no token provider. yt-dlp must stay current; the update workflow now runs hourly (cron `17 * * * *`, PR #215, `4e7cc379`), so a new tag reaches master within about an hour; the VPS deploy stays a separate gate.
+- **Consequence recorded in the report:** the VPS needs ONE consistent residential IP for the whole YouTube exchange; the $0 answers left are a home exit node (needs a router or a Pi) or an untested free cloud relay, while search is already solved at $0 by a self-hosted Invidious.
+- **Next steps:** the proxy refill gates the YouTube link proof and the TikTok sign-in trial; the relay decision (Cloudflare Worker vs home exit node) awaits the operator; the Shitter self-host test follows.
+
 ## 2026-12-24 - Read a caption's credit, and keep extra footage on the story
 
 - On the local branch `fix/attribution-caption-credit`, approved by the operator in chat. Not pushed.
