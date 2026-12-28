@@ -39,7 +39,7 @@ def _tables() -> set[str]:
 
 
 def test_fresh_database_applies_every_revision_and_a_rerun_applies_none() -> None:
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 43
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 44
     assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 0
     assert {"alembic_version", "studio_import_drafts", "studio_import_decisions"} <= _tables()
     assert {"source_account_policies", "source_proxies", "source_accounts"} <= _tables()
@@ -92,7 +92,7 @@ def test_database_migrated_before_alembic_is_adopted_and_only_the_rest_applied()
         for migration in sorted(MIGRATIONS.glob("*.sql"))[:6]:
             connection.execute(migration.read_text(encoding="utf-8"))
 
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 37  # 43 minus the 6 applied by hand
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 38  # 44 minus the 6 applied by hand
     assert {"studio_import_drafts", "studio_import_decisions"} <= _tables()
 
 
@@ -418,10 +418,12 @@ def test_existing_projects_move_to_the_bootstrap_workspace(tmp_path: Path) -> No
     (before / "alembic" / "versions" / "0042_footage_threads.py").unlink()
     (before / "0043_footage_search_threads.sql").unlink()
     (before / "alembic" / "versions" / "0043_footage_search_threads.py").unlink()
+    (before / "0044_youtube_proxy.sql").unlink()
+    (before / "alembic" / "versions" / "0044_youtube_proxy.py").unlink()
     assert apply_editor_migrations(DATABASE_URL, before) == 13
     with psycopg.connect(DATABASE_URL) as connection:
         connection.execute("INSERT INTO projects (project_id, name) VALUES ('p-legacy', 'Legacy')")
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 30
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 31
     with psycopg.connect(DATABASE_URL) as connection:
         assert connection.execute(
             "SELECT workspace_id FROM projects WHERE project_id = 'p-legacy'"
@@ -597,9 +599,9 @@ def test_migration_0036_upgrades_default_v2_presets_only(tmp_path: Path) -> None
     shutil.copytree(MIGRATIONS, upto)
     later_files = [
         *upto.glob("003[789]_*.sql"),
-        *upto.glob("004[0123]_*.sql"),
+        *upto.glob("004[01234]_*.sql"),
         *(upto / "alembic" / "versions").glob("003[789]_*.py"),
-        *(upto / "alembic" / "versions").glob("004[0123]_*.py"),
+        *(upto / "alembic" / "versions").glob("004[01234]_*.py"),
     ]
     for later in later_files:
         later.unlink()
@@ -648,4 +650,36 @@ def test_migration_0036_upgrades_default_v2_presets_only(tmp_path: Path) -> None
 
     assert apply_editor_migrations(DATABASE_URL, upto) == 0
     assert rows()["proj_a"][1] == 14
-    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 7  # 0037 to 0043 on top
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 8  # 0037 to 0044 on top
+
+
+def test_0044_moves_the_youtube_accounts_proxy_to_the_platform(tmp_path: Path) -> None:
+    import shutil
+
+    before = tmp_path / "editor"
+    shutil.copytree(MIGRATIONS, before)
+    (before / "0044_youtube_proxy.sql").unlink()
+    (before / "alembic" / "versions" / "0044_youtube_proxy.py").unlink()
+    apply_editor_migrations(DATABASE_URL, before)
+    proxy = "11111111-1111-4111-8111-111111111111"
+    with psycopg.connect(DATABASE_URL) as connection:
+        connection.execute(
+            "INSERT INTO source_proxies (id, scheme, display, fingerprint, proxy_ciphertext,"
+            " created_at) VALUES (%s, 'http', 'http://h:1', %s, 'x', now())",
+            (proxy, "a" * 64),
+        )
+        for platform in ("youtube", "x"):
+            connection.execute(
+                "INSERT INTO source_accounts (id, platform, label, status, cookies_ciphertext,"
+                " cookie_names, proxy_id, created_at, updated_at) VALUES"
+                " (gen_random_uuid(), %s, 'a', 'healthy', 'x', '[]', %s, now(), now())",
+                (platform, proxy),
+            )
+    assert apply_editor_migrations(DATABASE_URL, MIGRATIONS) == 1
+    with psycopg.connect(DATABASE_URL) as connection:
+        rows = connection.execute(
+            "SELECT platform, proxy_id::text FROM source_account_policies"
+            " WHERE proxy_id IS NOT NULL"
+        ).fetchall()
+        assert rows == [("youtube", proxy)]
+        assert connection.execute("SELECT count(*) FROM source_accounts").fetchone() == (2,)

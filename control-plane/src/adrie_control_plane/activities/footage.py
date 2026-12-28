@@ -352,6 +352,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
     from adrie_control_plane.activities.source_investigation import (
         _account_profiles,
         _account_store,
+        youtube_route,
     )
     from adrie_control_plane.assembly.adapters.captions import AgnoCaptionJudge
     from adrie_control_plane.assembly.adapters.region import FfmpegRegionTracker
@@ -383,12 +384,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         raise RuntimeError("footage needs the OpenRouter key and the editor database")
     accounts = _account_store(settings)
     leases = StoreLeases(accounts, _account_profiles(settings)) if accounts is not None else None
-    # YouTube refuses the server's own address: its account's proxy, without the account.
-    route = (
-        SignedOutRoute(partial(asyncio.to_thread, accounts.platform_proxy, "youtube"))
-        if accounts is not None
-        else None
-    )
+    route = youtube_route(accounts)
     return FootageBuilder(
         FootagePorts(
             queries=AgnoQueryModel(key, settings.ADRIE_FOOTAGE_QUERY_MODEL),

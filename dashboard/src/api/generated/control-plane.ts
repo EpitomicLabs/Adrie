@@ -2321,6 +2321,7 @@ export interface components {
         /**
          * AccessPolicyUpdate
          * @description `daily_budget: null` means the platform default; the response shows the effective one.
+         *     Omit `proxy_id` to keep it, null removes it; only a platform without accounts takes one.
          */
         AccessPolicyUpdate: {
             /** Daily Budget */
@@ -2340,6 +2341,8 @@ export interface components {
             mode: "anonymous" | "fallback" | "always";
             /** Operator Reserve Percent */
             operator_reserve_percent?: number | null;
+            /** Proxy Id */
+            proxy_id?: string | null;
         };
         /** ActorSnapshot */
         ActorSnapshot: {
@@ -4070,6 +4073,13 @@ export interface components {
              * @enum {string}
              */
             platform: "tiktok" | "threads" | "instagram" | "x" | "youtube";
+            /** Proxy Id */
+            proxy_id?: string | null;
+            /**
+             * Uses Accounts
+             * @default true
+             */
+            uses_accounts: boolean;
         };
         /** PlatformQuota */
         PlatformQuota: {

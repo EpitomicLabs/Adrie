@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Read YouTube without an account, through a proxy of its own
+
+- Branch `feat/youtube-recent-search`. Approved by the operator up to a local commit.
+- **Why:** the YouTube account never helped (0 successes, 5 blocks), yet signed-out search and downloads borrowed its proxy, so deleting it would have cut them off. A pasted YouTube link did not use that proxy at all: on the VPS both links tried were refused in 2 seconds.
+- **Accounts page:** the YouTube card has one proxy choice and no cookie import, access mode or budget. An account stored earlier shows as no longer used and can only be deleted. A proxy YouTube uses cannot be deleted.
+- **Server:** `source_account_policies.proxy_id` (migration 0044) starts with the proxy the YouTube account had. The platform's mode always reads `anonymous`, nothing leases a YouTube account, and new or renewed YouTube cookies are refused (`accounts_unsupported`).
+- **Pasted links:** the page is asked for through up to six addresses, since about half of them answer. The file is read by the footage clip downloader, at most 720p, because the address that gave the page may refuse the file (HTTP 403).
+- **Measured on the VPS**, signed out: for each of four videos at least one of three addresses served the file, at 0.8 to 1.2 MB/s. Whole files were 26 to 67 MB, and all of it is paid proxy traffic.
+- **Not proved:** a pasted link from start to finish with the new code. The proxy answered `407 TRAFFIC_EXHAUSTED` before that test: its data allowance was used up, partly by these measurements. The card has not been looked at in a browser either.
+- **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,272 passed and 270 skipped; the Postgres suite passed after three counts of migrations were raised by one and their file rerun (26 passed); `make lint` clean. Dashboard 2,288 passed, `tsc -b` and build clean.
+- **Rollback:** older images ignore the new column and use the YouTube account's proxy again, as long as that account still exists. Delete it only once this version stays.
+- **Also today:** `6bf3f118` (PR #214, valid certificates) went to the VPS at 08:38 UTC, api and worker only. Rollback: `/root/adrie-6bf3f118/rollback.sh` to `e3149e33`.
+
+**Next steps**
+
+- Top up the proxy, then prove one pasted YouTube link with the new code.
+- Operator gates: push, pull request, deploy and merge of this branch; merge of PR #214 after a look at the branch graph.
+- Sign-in inside Adrie: the trial per platform with a spare account waits for the proxy too.
+- The Accounts page calls a used-up allowance `auth_failed`, which points at the password. Showing the real cause is a small follow-up.
+
 ## 2026-12-28 - Look for this month's YouTube videos first
 
 - Branch `feat/youtube-recent-search`, on top of `fix/verified-certificates` (PR #214). Approved by the operator up to a local commit.

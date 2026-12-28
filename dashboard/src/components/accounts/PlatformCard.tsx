@@ -4,7 +4,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PlatformIcon } from "@/components/PlatformIcon";
-import { AccountRow, type Notify } from "@/components/accounts/AccountRow";
+import { AccountRow, ProxyPicker, type Notify } from "@/components/accounts/AccountRow";
 import { IconTile } from "@/components/Panel";
 import { Note } from "@/components/Note";
 import { ROWS } from "@/components/accounts/table";
@@ -13,6 +13,7 @@ import {
   errorKey,
   platformLabel,
   type AccessMode,
+  type AccessPolicyUpdate,
   type BrowserEngine,
   type PlatformAccounts,
   type SourceAccount,
@@ -144,11 +145,12 @@ export function PlatformCard({ group, proxies, available, now, client, onChanged
 }) {
   const { t, plural } = useLocale();
   const name = platformLabel(group.platform);
+  const usesAccounts = group.uses_accounts !== false;
   // A cooldown that has run out is leasable again, as the store treats it.
   const usable = group.accounts.some((entry) => entry.status === "healthy"
     || (entry.status === "cooldown" && entry.cooldown_until !== null && Date.parse(entry.cooldown_until) <= now));
 
-  async function savePolicy(policy: Policy) {
+  async function savePolicy(policy: AccessPolicyUpdate) {
     try {
       await client.setPolicy(group.platform, policy);
       onChanged();
@@ -158,26 +160,32 @@ export function PlatformCard({ group, proxies, available, now, client, onChanged
   }
 
   const columns = ["label", "health", "cooldown", "proxy", "leases", "outcome", "cookies", "actions"] as const;
+  const rows = group.accounts.map((account) => <AccountRow unused={!usesAccounts} key={account.id} account={account} proxies={proxies}
+    budget={group.daily_budget} now={now} client={client} onChanged={onChanged} notify={notify}
+    onReimport={() => onReimport(account)} onEdit={() => onEdit(account)} onImportProxies={onImportProxies} />);
   return <section className="flex flex-col gap-5 rounded-lg border border-hairline bg-surface p-4 shadow-xs sm:p-5" aria-label={name}>
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <IconTile className="size-10 [&_svg]:size-5"><PlatformIcon platform={group.platform} /></IconTile>
       <div className="min-w-28 flex-1">
         <h2 className="text-base font-semibold text-ink">{name}</h2>
-        <p className="text-sm text-muted-ink">{plural("sa.accountCount", group.accounts.length)}</p>
+        <p className="text-sm text-muted-ink">{usesAccounts ? plural("sa.accountCount", group.accounts.length) : t("sa.signedOut", { platform: name })}</p>
       </div>
-      <Button variant="outline" disabled={!available} onClick={onAdd}>
-        <Plus aria-hidden="true" />{t("sa.addFor", { platform: name })}</Button>
+      {usesAccounts && <Button variant="outline" disabled={!available} onClick={onAdd}>
+        <Plus aria-hidden="true" />{t("sa.addFor", { platform: name })}</Button>}
     </header>
-    <AccessSettings group={group} available={available} onSave={savePolicy} />
-    {available && group.mode !== "anonymous" && !usable && <Note tone="warning" role="status">{t("sa.noHealthy", { platform: name })}</Note>}
-    {group.accounts.length === 0 && <p className="text-sm text-muted-ink"><strong className="font-medium text-ink">{t("sa.empty", { platform: name })}</strong> {t("sa.emptyHint")}</p>}
-    {group.accounts.length > 0 && <div className="border-t border-dashed border-hairline pt-4"><Table className={ROWS.table} aria-label={name}>
+    {usesAccounts ? <AccessSettings group={group} available={available} onSave={savePolicy} />
+      : <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">{t("sa.proxy")}
+        <ProxyPicker label={name} disabled={!available} proxies={proxies} proxyId={group.proxy_id ?? ""}
+          onImportProxies={onImportProxies} onChange={(id) => void savePolicy({ mode: group.mode,
+            min_spacing_seconds: group.min_spacing_seconds, engine: group.engine, proxy_id: id || null })} />
+      </label>}
+    {usesAccounts && available && group.mode !== "anonymous" && !usable && <Note tone="warning" role="status">{t("sa.noHealthy", { platform: name })}</Note>}
+    {usesAccounts && group.accounts.length === 0 && <p className="text-sm text-muted-ink"><strong className="font-medium text-ink">{t("sa.empty", { platform: name })}</strong> {t("sa.emptyHint")}</p>}
+    {!usesAccounts ? rows : group.accounts.length > 0 && <div className="border-t border-dashed border-hairline pt-4"><Table className={ROWS.table} aria-label={name}>
       <TableHeader className={ROWS.head}>
         <TableRow>{columns.map((column) => <TableHead key={column}>{t(`sa.col.${column}`)}</TableHead>)}</TableRow>
       </TableHeader>
-      <TableBody className={ROWS.body}>{group.accounts.map((account) => <AccountRow key={account.id} account={account} proxies={proxies}
-        budget={group.daily_budget} now={now} client={client} onChanged={onChanged} notify={notify}
-        onReimport={() => onReimport(account)} onEdit={() => onEdit(account)} onImportProxies={onImportProxies} />)}</TableBody>
+      <TableBody className={ROWS.body}>{rows}</TableBody>
     </Table></div>}
   </section>;
 }

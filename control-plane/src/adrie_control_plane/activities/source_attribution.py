@@ -19,6 +19,7 @@ import re
 import shutil
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Protocol
@@ -39,8 +40,14 @@ from adrie_control_plane.activities.source_investigation import (
     _account_profiles,
     _account_store,
     build_production_acquisition_runner,
+    youtube_route,
 )
-from adrie_control_plane.attribution.adapters.discovery import ProfileDiscoverer, StoreLeases
+from adrie_control_plane.attribution.adapters.discovery import (
+    DEFAULT_FACTORIES,
+    ProfileDiscoverer,
+    StoreLeases,
+    _youtube,
+)
 from adrie_control_plane.attribution.adapters.frames import (
     FfmpegFrameSource,
     FfmpegSceneDetector,
@@ -190,7 +197,8 @@ def build_production_ports(settings: Settings, artifact_root: Path) -> Attributi
         matcher=OrbMatcher(),
         text=RapidOcrReader(),
         discoverer=ProfileDiscoverer(
-            leases=StoreLeases(store, _account_profiles(settings)) if store is not None else None
+            {**DEFAULT_FACTORIES, "youtube": partial(_youtube, route=youtube_route(store))},
+            leases=StoreLeases(store, _account_profiles(settings)) if store is not None else None,
         ),
         acquirer=RunnerAcquirer(build_production_acquisition_runner(settings), artifact_root),
         vision=AgnoVisionReader(

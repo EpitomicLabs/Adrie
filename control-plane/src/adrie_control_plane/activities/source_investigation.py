@@ -7,6 +7,7 @@ import contextlib
 import logging
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping
+from functools import partial
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 
@@ -17,6 +18,7 @@ from temporalio import activity
 from adrie_control_plane import progress
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.profiles import AccountProfiles
+from adrie_control_plane.acquisition.accounts.route import FRESH_TRIES, SignedOutRoute
 from adrie_control_plane.acquisition.accounts.runner import account_runner
 from adrie_control_plane.acquisition.accounts.vault import Vault
 from adrie_control_plane.acquisition.browser import (
@@ -101,6 +103,19 @@ def _account_store(settings: Settings) -> SourceAccountStore | None:
     return SourceAccountStore.connect(settings.ADRIE_EDITOR_DATABASE_URL.get_secret_value(), vault)
 
 
+# A pasted link has one video to read, a search has several; about half of the addresses answer.
+LINK_TRIES = 6
+
+
+def youtube_route(
+    store: SourceAccountStore | None, tries: int = FRESH_TRIES
+) -> SignedOutRoute | None:
+    """YouTube refuses the server's own address: the proxy chosen for it on the Accounts page."""
+    if store is None:
+        return None
+    return SignedOutRoute(partial(asyncio.to_thread, store.platform_proxy, "youtube"), tries=tries)
+
+
 def _account_profiles(settings: Settings) -> AccountProfiles | None:
     vault = Vault.from_key(settings.account_vault_key)
     return None if vault is None else AccountProfiles(vault, settings.ADRIE_ACCOUNT_PROFILE_DIR)
@@ -112,6 +127,8 @@ def build_production_acquisition_runner(settings: Settings) -> AcquisitionRunner
     Source accounts wrap the acquisition when the vault key and the editor database are
     configured; otherwise every acquisition runs anonymously.
     """
+    store = _account_store(settings)
+    route = youtube_route(store, LINK_TRIES)
 
     async def acquire(
         workflow_id: str, source_url: str, artifact_root: Path, access: SessionAccess | None
@@ -131,12 +148,13 @@ def build_production_acquisition_runner(settings: Settings) -> AcquisitionRunner
                     materializer=materializer,
                     access=access,
                     scratch=scratch,
+                    route=route,
                 )
                 return await acquirer.inspect(
                     workflow_id=workflow_id, source_url=source_url, artifact_root=artifact_root
                 )
 
-    return account_runner(_account_store(settings), acquire, _account_profiles(settings))
+    return account_runner(store, acquire, _account_profiles(settings))
 
 
 def _attempt_events(attempts: list[AcquisitionAttempt], platform: str) -> list[SourceProgressEvent]:

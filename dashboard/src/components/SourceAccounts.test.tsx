@@ -61,6 +61,7 @@ function overview(available = true, accounts = ROWS, mode: "anonymous" | "fallba
       const count = (status: string) => mine.filter((row) => row.status === status).length;
       return {
         platform: platform as SourceAccount["platform"],
+        uses_accounts: true,
         mode,
         min_spacing_seconds: 60,
         daily_budget: 40,
@@ -394,8 +395,77 @@ function poolClient(state: SourceAccountsOverview = overview()) {
   return client;
 }
 
-test("every platform has its own card with its accounts and its own add button", async () => {
-  render(<SourceAccounts client={fakeClient()} />);
+function signedOut(proxyId: string | null = null, accounts: SourceAccount[] = []) {
+  const state = overview(true, accounts);
+  Object.assign(state.platforms.find((group) => group.platform === "youtube")!, { uses_accounts: false, proxy_id: proxyId });
+  return state;
+}
+
+test("signed-out YouTube saves and clears its proxy without account controls", async () => {
+  const client = poolClient(signedOut("p1"));
+  const pool = await client.proxies();
+  client.proxies = mock(async () => [pool[0], { ...pool[1], last_check_result: "auth_failed" as const }]);
+  render(<SourceAccounts client={client} />);
+  const card = within(await screen.findByRole("region", { name: "YouTube" }));
+  expect(card.queryAllByRole("button")).toHaveLength(0);
+  for (const role of ["radiogroup", "textbox", "status", "table"]) expect(card.queryByRole(role)).toBeNull();
+  expect(card.getByText("Adrie reads YouTube without an account.")).toBeDefined();
+  const picker = card.getByRole("combobox", { name: "Proxy for YouTube" }) as HTMLSelectElement;
+  expect(picker.value).toBe("p1");
+  await within(picker).findByRole("option", { name: /gw.example:10000.*Proxy failing/ });
+  const policy = { mode: "fallback", min_spacing_seconds: 60, engine: "patchright" };
+  await userEvent.selectOptions(picker, "p2");
+  expect(client.setPolicy).toHaveBeenCalledWith("youtube", { ...policy, proxy_id: "p2" });
+  await userEvent.selectOptions(picker, "No proxy");
+  expect(client.setPolicy).toHaveBeenCalledWith("youtube", { ...policy, proxy_id: null });
+});
+
+test("signed-out YouTube reports a failed save and keeps its proxy", async () => {
+  const client = poolClient(signedOut("p2"));
+  client.setPolicy = mock(async () => { throw new Error(); });
+  render(<SourceAccounts client={client} />);
+  const picker = await screen.findByRole("combobox", { name: "Proxy for YouTube" }) as HTMLSelectElement;
+  await userEvent.selectOptions(picker, "No proxy");
+  expect(await screen.findByText("The request did not complete. Try again.")).toBeDefined();
+  expect(picker.value).toBe("p2");
+});
+
+test("signed-out YouTube offers proxy import with an empty pool", async () => {
+  render(<SourceAccounts client={fakeClient(signedOut())} />);
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Proxy for YouTube" }), "+ Import proxies");
+  expect(await screen.findByRole("dialog")).toBeDefined();
+});
+
+test("signed-out YouTube only allows confirmed removal of old accounts", async () => {
+  const old = account({ platform: "youtube", label: "Archive" });
+  const client = fakeClient(signedOut(null, [old]));
+  render(<SourceAccounts client={client} />);
+  const card = within(await screen.findByRole("region", { name: "YouTube" }));
+  expect(card.queryAllByRole("table")).toHaveLength(0);
+  expect(card.getByText("No longer used")).toBeDefined();
+  expect(card.getAllByRole("button")).toHaveLength(1);
+  await userEvent.click(card.getByRole("button", { name: "Delete Archive" }));
+  expect(client.remove).not.toHaveBeenCalled();
+  await userEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+  expect(client.remove).toHaveBeenCalledWith(old.id);
+});
+
+test("signed-out YouTube holds its proxy and is absent from account import", async () => {
+  render(<SourceAccounts client={poolClient(signedOut("p2"))} />);
+  const remove = await screen.findByRole("button", { name: /Delete proxy 2/ }) as HTMLButtonElement;
+  expect(remove.disabled).toBe(true);
+  expect(remove.closest("tr")?.textContent).toContain("YouTube");
+  await userEvent.click(screen.getByRole("button", { name: "Add Instagram account" }));
+  await userEvent.click(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "Platform" }));
+  await screen.findByRole("option", { name: "TikTok" });
+  expect(screen.queryAllByRole("option", { name: "YouTube" })).toHaveLength(0);
+});
+
+test("every platform has its own card and add button even when an older server omits uses_accounts", async () => {
+  const state = overview();
+  Reflect.deleteProperty(state.platforms.find((group) => group.platform === "youtube")!, "uses_accounts");
+  render(<SourceAccounts client={fakeClient(state)} />);
+  expect(await screen.findByRole("button", { name: "Add YouTube account" })).toBeDefined();
   const tiktok = await screen.findByRole("region", { name: "TikTok" });
   expect(within(tiktok).getByText("Cedar · primary")).toBeDefined();
   const instagram = screen.getByRole("region", { name: "Instagram" });

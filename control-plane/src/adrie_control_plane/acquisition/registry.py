@@ -10,6 +10,7 @@ from typing import Any, Protocol
 import httpx
 
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.tikwm import TikWmResolver
 from adrie_control_plane.acquisition.browser import (
     ScraplingHeadlessBrowser,
@@ -81,11 +82,12 @@ def acquirer_for(
     materializer: MediaMaterializer,
     access: SessionAccess | None = None,
     scratch: Path | None = None,
+    route: SignedOutRoute | None = None,
 ) -> Acquirer:
     """The platform's acquirer; with `access`, every request and browser carries the session.
 
     `scratch` is a private directory the caller removes afterwards; yt-dlp reads its cookie
-    file from there.
+    file from there. `route` is YouTube's signed-out way past a refused address.
     """
     platform = platform_of(source_url)
     browser = _browser_factory(access)
@@ -108,7 +110,11 @@ def acquirer_for(
         )
     if platform == "youtube":
         return YouTubeAcquirer(
-            YtDlpClient(_yt_dlp_factory(access, scratch), signed_in=access is not None),
+            YtDlpClient(
+                _yt_dlp_factory(access, scratch),
+                signed_in=access is not None,
+                route=route if access is None else None,
+            ),
             YouTubeHeadlessBrowser(browser),
             materializer,
         )

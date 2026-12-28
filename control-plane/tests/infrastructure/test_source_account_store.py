@@ -73,8 +73,8 @@ def test_policies_default_to_fallback_and_can_be_set(store: SourceAccountStore) 
     # Instagram spaces leases at least 10 minutes (spec 2026-10-13, account safety).
     assert {(p.platform, p.mode, p.min_spacing_seconds) for p in store.policies()} == {
         (platform, "fallback", 600 if platform == "instagram" else 60)
-        for platform in ("tiktok", "threads", "instagram", "x", "youtube")
-    }
+        for platform in ("tiktok", "threads", "instagram", "x")
+    } | {("youtube", "anonymous", 60)}
     store.set_policy("instagram", "always", 120)
     store.set_policy("instagram", "anonymous", 30)
     assert store.policy("instagram").mode == "anonymous"
@@ -817,15 +817,54 @@ def test_proxy_check_accepts_an_uppercase_id(store: SourceAccountStore) -> None:
     assert (view.id, view.last_check_result) == (proxy, "ok")
 
 
-def test_a_platforms_proxy_is_known_without_a_lease(store: SourceAccountStore) -> None:
+def test_youtube_has_a_proxy_of_its_own(store: SourceAccountStore) -> None:
     (proxy,) = _proxies(store, f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080")
-    account = store.add_account("x", "a", _cookies("x"), proxy)
-    assert store.platform_proxy("tiktok") is None
-    assert store.platform_proxy("x") == f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080"
-    lease = store.lease("x")  # nothing was leased above
-    assert lease is not None and lease.account_id == account.id
-    store.report(account.id, "proxy_failed", lease.leased_until, proxy_result="auth_failed")
-    assert store.platform_proxy("x") is None
+    store.add_account("x", "a", _cookies("x"), proxy)  # an account may be behind it too
+    assert store.platform_proxy("youtube") is None
+    assert store.set_policy("youtube", "fallback", 60, proxy_id=proxy).proxy_id == proxy
+    assert store.platform_proxy("youtube") == f"http://u:{PROXY_PASSWORD}@1.2.3.4:8080"
+    assert store.set_policy("youtube", "fallback", 60).proxy_id == proxy  # omitted: it stays
+    store.record_proxy_check(proxy, "auth_failed", "test")
+    assert store.platform_proxy("youtube") is None
+    assert store.set_policy("youtube", "fallback", 60, proxy_id=None).proxy_id is None
+
+
+def test_a_proxy_youtube_uses_is_not_deleted(store: SourceAccountStore) -> None:
+    (proxy,) = _proxies(store, "http://1.2.3.4:8080")
+    store.set_policy("youtube", "fallback", 60, proxy_id=proxy)
+    with pytest.raises(SourceAccountError) as caught:
+        store.delete_proxy(proxy)
+    assert caught.value.code == "proxy_in_use"
+    store.set_policy("youtube", "fallback", 60, proxy_id=None)
+    store.delete_proxy(proxy)
+
+
+def test_only_youtube_takes_a_proxy_and_only_a_known_one(store: SourceAccountStore) -> None:
+    (proxy,) = _proxies(store, "http://1.2.3.4:8080")
+    with pytest.raises(SourceAccountError) as caught:
+        store.set_policy("x", "fallback", 60, proxy_id=proxy)
+    assert caught.value.code == "proxy_unsupported"
+    with pytest.raises(SourceAccountError) as caught:
+        store.set_policy("youtube", "fallback", 60, proxy_id=str(uuid.uuid4()))
+    assert caught.value.code == "proxy_not_found"
+
+
+def test_youtube_takes_no_account_and_lends_none(store: SourceAccountStore, engine) -> None:
+    """Its account never helped: 0 successes and 5 blocks (2026-12-28)."""
+    row = "\t".join([".youtube.com", "TRUE", "/", "TRUE", "1893456000"])
+    cookies = parse_cookies("youtube", f"{row}\tSAPISID\ts\n{row}\t__Secure-3PSID\ts\n", now=NOW)
+    with pytest.raises(SourceAccountError) as caught:
+        store.add_account("youtube", "a", cookies)
+    assert caught.value.code == "accounts_unsupported"
+    old = store.add_account("x", "old", _cookies("x"))
+    with Session(engine) as session, session.begin():  # one stored before
+        session.scalars(select(SourceAccountRow)).one().platform = "youtube"
+    with pytest.raises(SourceAccountError) as caught:
+        store.replace_cookies(old.id, cookies)
+    assert caught.value.code == "accounts_unsupported"
+    store.set_policy("youtube", "always", 0)
+    assert store.policy("youtube").mode == "anonymous" and store.lease("youtube") is None
+    store.delete_account(old.id)
 
 
 def test_an_account_holds_one_address_of_a_rotating_proxy(

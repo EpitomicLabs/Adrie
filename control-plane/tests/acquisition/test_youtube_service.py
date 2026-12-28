@@ -377,3 +377,53 @@ async def test_an_address_that_hangs_leaves_the_block_as_the_reason() -> None:
     with pytest.raises(YtDlpError) as caught:
         await client.extract(URL, comments=False)
     assert caught.value.reason is AcquisitionReason.REQUEST_BLOCKED
+
+
+@pytest.mark.asyncio
+async def test_a_pasted_links_file_comes_from_an_address_that_serves_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page came through the proxy, then its file was asked for from the refused address."""
+    from adrie_control_plane.footage.adapters import downloader
+
+    def describe(url: str, options: dict[str, Any]) -> dict[str, Any]:
+        if not options["proxy"]:
+            raise BOT
+        return {"id": "x"}
+
+    def read(info: dict[str, Any], way: str, window: object, out: Path, stop: object) -> float:
+        assert "sessid." in way and window is None  # the whole video
+        out.write_bytes(b"x")
+        return 0.0
+
+    monkeypatch.setattr(downloader, "_describe", describe)
+    monkeypatch.setattr(downloader, "read_span", read)
+    client, _ = _routed({"fresh": None}, [])
+    assert await client.download(URL, CHOICE, tmp_path) == tmp_path / "merged.mp4"
+    assert (tmp_path / "merged.mp4").read_bytes() == b"x"
+
+
+@pytest.mark.asyncio
+async def test_a_file_no_address_serves_is_a_media_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.adapters import downloader
+
+    def describe(url: str, options: dict[str, Any]) -> dict[str, Any]:
+        raise BOT
+
+    monkeypatch.setattr(downloader, "_describe", describe)
+    client, _ = _routed({"fresh": None}, [])
+    with pytest.raises(MediaMaterializationError):
+        await client.download(URL, CHOICE, tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_a_pasted_link_tries_more_addresses_than_a_search() -> None:
+    """About half of the addresses answer (4 of 12 were refused, 2 hung, 2026-12-28)."""
+
+    async def lookup() -> str | None:
+        return "http://user:secret@gw.dataimpulse.com:823"
+
+    assert len([way async for way in SignedOutRoute(lookup).ways()]) == 4
+    assert len([way async for way in SignedOutRoute(lookup, tries=6).ways()]) == 7

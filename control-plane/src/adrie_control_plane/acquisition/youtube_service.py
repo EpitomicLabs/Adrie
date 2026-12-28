@@ -315,6 +315,8 @@ class YtDlpClient:
         progress or postprocessor hook and awaited: nothing still writes into `directory` when
         this returns, and the caller can remove it.
         """
+        if self._route is not None:
+            return await self._routed_download(url, directory)
         stop = threading.Event()
 
         def check(_status: object) -> None:
@@ -348,6 +350,18 @@ class YtDlpClient:
         if not merged.is_file():
             raise MediaMaterializationError()
         return merged
+
+    async def _routed_download(self, url: str, directory: Path) -> Path:
+        """As a footage clip is read, but whole (at most 720p): from the first of a few addresses
+        that serves the file, in small parts. An address that gave the page may refuse the file."""
+        from adrie_control_plane.footage.adapters.downloader import ClipError, YtDlpClipDownloader
+
+        reader = YtDlpClipDownloader("ffmpeg", DOWNLOAD_TIMEOUT_SECONDS, route=self._route)
+        try:
+            return await reader.download(url, None, directory / "merged.mp4")
+        except ClipError as error:
+            logger.warning("youtube file unavailable cause=%s", error)
+            raise MediaMaterializationError() from None
 
 
 class YouTubeHeadlessBrowser(CardBrowser):

@@ -84,10 +84,10 @@ export function SourceAccounts({ client }: { client: SourceAccountsClient }) {
       onAdd={() => setAdding(group.platform)} onReimport={setReimporting} onEdit={setEditing}
       onImportProxies={importProxies} />)}</Tray>}
     {available && <p className="text-xs text-muted-ink">{t("sa.testNote")}</p>}
-    {available && !proxiesError && <Tray><ProxySection client={client} proxies={proxies} onChanged={changed}
+    {available && !proxiesError && <Tray><ProxySection platforms={overview?.platforms} client={client} proxies={proxies} onChanged={changed}
       importing={importing} onImportingChange={setImporting} /></Tray>}
     <AddAccountDialog open={adding !== null} onOpenChange={(open) => !open && setAdding(null)} client={client}
-      platform={adding ?? "tiktok"} proxies={proxies} onSaved={changed}
+      platforms={overview?.platforms} platform={adding ?? "tiktok"} proxies={proxies} onSaved={changed}
       onImportProxies={importProxies} />
     <ReimportDialog account={reimporting} onOpenChange={(open) => !open && setReimporting(null)} client={client} onSaved={changed} />
     <EditAccountDialog account={editing} onOpenChange={(open) => !open && setEditing(null)} client={client} proxies={proxies}

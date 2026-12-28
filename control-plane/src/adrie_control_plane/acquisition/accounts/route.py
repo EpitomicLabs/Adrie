@@ -46,8 +46,11 @@ def unpinned(proxy: str) -> str:
 class SignedOutRoute:
     """One per platform and worker: what works for one video is tried first for the next."""
 
-    def __init__(self, lookup: Callable[[], Awaitable[str | None]]) -> None:
+    def __init__(
+        self, lookup: Callable[[], Awaitable[str | None]], *, tries: int = FRESH_TRIES
+    ) -> None:
         self._lookup = lookup
+        self._tries = tries
         self._good = ""
 
     async def ways(self) -> AsyncIterator[str]:
@@ -57,7 +60,7 @@ class SignedOutRoute:
             if self._good == good:  # asked for another, so it failed: its 30 minutes are over
                 self._good = ""
         yield ""
-        for way in await self.fresh(FRESH_TRIES):
+        for way in await self.fresh(self._tries):
             yield way
 
     async def fresh(self, count: int) -> list[str]:
