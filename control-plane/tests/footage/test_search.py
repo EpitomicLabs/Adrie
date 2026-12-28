@@ -152,6 +152,27 @@ async def test_a_refusal_stops_the_remaining_queries(refusal: _Response) -> None
     assert batch.refused and batch.found == {} and len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    ("refusal", "reason"),
+    [
+        (_Response("", status=429), "status=429 page=search said=[]"),
+        (_Response("", "https://x.com/account/access?t=secret"), "page=account"),
+        (_Response("", "https://x.com/secret"), "page=other"),
+        (
+            _Response(_page({"errors": [{"message": "DenySuspendedUsers secret", "code": 63}]})),
+            "said=['63', 'deny', 'suspend']",
+        ),
+        (_Response(_page({"errors": True})), "said=[]"),
+    ],
+)
+async def test_a_refusal_says_why_and_nothing_of_the_account(
+    refusal: _Response, reason: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """2026-12-28: a replaced account was refused and nothing said whether it was suspended."""
+    assert (await _x([refusal], []).search_many(["a"], 8)).refused
+    assert reason in caplog.text and "secret" not in caplog.text
+
+
 @pytest.mark.parametrize("page", ["<html></html>", _page(), _page({"data": {"other": 1}})])
 async def test_a_page_without_an_answer_is_never_silent(
     page: str, caplog: pytest.LogCaptureFixture

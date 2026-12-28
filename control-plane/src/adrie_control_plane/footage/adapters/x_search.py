@@ -48,6 +48,7 @@ ANSWER = re.compile(r'"\{\\"(?:data|errors)\\":')
 # JavaScript's `\x3C`, which JSON does not know; a doubled backslash before it is no escape.
 HEX_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\x([0-9A-Fa-f]{2})")
 X_PAUSE_SECONDS = (5.0, 10.0)
+REFUSAL_WORDS = re.compile(r"suspend|lock|rate limit|disabled|den(?:y|ied)|authori[sz]|csrf|verif")
 
 
 def _count(value: object) -> int | None:
@@ -156,6 +157,23 @@ def _is_search(body: dict[str, Any]) -> bool:
     return isinstance(_get(timeline, "instructions"), list)
 
 
+def _log_refusal(response: Any, bodies: Sequence[dict[str, Any]] = ()) -> None:
+    """Only known words of X's answer are logged: a path or a message can name the account."""
+    said: set[str] = set()
+    for body in bodies:
+        errors = body.get("errors")
+        for error in errors if isinstance(errors, list) else []:
+            if isinstance(error, dict):
+                said.update(REFUSAL_WORDS.findall(str(error.get("message")).lower()))
+                if isinstance(error.get("code"), int):
+                    said.add(str(error["code"]))
+    page = urlsplit(str(response.url)).path.strip("/").split("/")[0]
+    page = page if page in {"search", "account", "home", "i"} else "other"
+    logger.warning(
+        "x search refused status=%d page=%s said=%s", response.status, page, sorted(said)
+    )
+
+
 def search_url(query: str) -> str:
     return f"{CANONICAL_BASE}/search?q={quote(query, safe='')}&f=video&src=typed_query"
 
@@ -197,6 +215,7 @@ class XSearchDiscovery:
             # A locked account leaves the search page for another one of X's.
             moved = not urlsplit(str(response.url)).path.startswith("/search")
             if moved or response.status >= 400:
+                _log_refusal(response)
                 return XSearchBatch(found=found, refused=True)
             bodies = _bodies(response.body.decode("utf-8", "replace"))
             answers = [body for body in bodies if _is_search(body)]
@@ -207,6 +226,7 @@ class XSearchDiscovery:
                 and (not body.get("data") or "search_by_raw_query" in body["data"])
                 for body in bodies
             ):
+                _log_refusal(response, bodies)
                 return XSearchBatch(found=found, refused=True)
             if not answers:
                 logger.warning(

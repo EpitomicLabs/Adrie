@@ -621,6 +621,15 @@ def named_suspect(card: ContextCard) -> bool:
 
 # Who reports, and to whom; a clip of victims reporting shows nobody as the suspect.
 REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
+# "79 ARMY jadi korban", "118 orang diduga tertipu", "korban mencapai lebih dari 80 orang"; never
+# an amount of money. News that only counts the victims shows nobody as the suspect either.
+VICTIM_COUNT = re.compile(
+    r"(?<![\d.,])(?<!\brp)(?<!\brp )(?<!\brp\. )(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?!(?:ribu|juta|miliar|triliun)\b)(?:\w+\s+){0,4}?(?:korban|tertipu)\b"
+    r"|\bkorban\s+(?:\w+\s+){0,8}?(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?:orang|army|fans|penggemar|penonton|warga)\b",
+    re.IGNORECASE,
+)
 # Words of a clip about someone accused or taken in, named or not.
 SUSPECT_WORDS = re.compile(
     ACCUSED.pattern
@@ -633,8 +642,14 @@ SUSPECT_WORDS = re.compile(
     + r"(?!\s+(?:menjadi\s+korban|mengalami|mencapai)\b)"
     + r"|\b(?:me)?laporkan\s+(?!(?:ke|kasus|dugaan|penipuan|kejadian|peristiwa"
     + r"|kerugian|aksi|hal|modus|soal|terkait|balik|ini|itu)\b)\w"
-    # "Diduga menjadi korban" is a victim; "diduga melakukan" is a suspect.
-    + r"|\bdiduga\s+(?:(?:kuat|telah)\s+)?(?:melakukan|terlibat|(?:me)?nipu|tipu|menggelapkan)\b",
+    # Victims at the door of whoever they accuse, or police inside it; not at the police's own.
+    + r"|\b(?:di|meng)?geruduk\b(?!\s+(?:kantor\s+)?(?:mapol|pol(?:isi|da|res|sek|ri)))"
+    + r"|\b(?:di|meng|peng)?geledah(?:an)?\b"
+    # "Diduga menjadi korban" is a victim; "diduga melakukan" or "menawarkan" is a suspect.
+    + r"|\bdiduga\s+(?:(?:kuat|telah|sudah)\s+)*(?:terlibat|nipu|tipu|jual"
+    + r"|(?:men)?jadi\s+(?!korban\b|sasaran\b)"
+    + r"|me(?!(?:njadi|ngalami|rugi|ncapai|rupakan)\b)\w+)"
+    + r"|\b(?:ter|di)tipu\s+(?:oleh|sama)\b|\bsosok\b|\bpemilik\b|\bdalang\b",
     re.IGNORECASE,
 )
 
@@ -696,7 +711,7 @@ def background_report(text: str, card: ContextCard, *, exclude_account: str = ""
         return False
     return (
         _alike_case(said, card)
-        and REPORTING.search(text) is not None
+        and (REPORTING.search(text) or VICTIM_COUNT.search(text)) is not None
         and SUSPECT_WORDS.search(text) is None
     )
 

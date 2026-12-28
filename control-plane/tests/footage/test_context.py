@@ -782,6 +782,49 @@ def test_the_capital_that_opens_the_event_makes_no_word_its_own(text: str, gener
     assert background_report(text, card) is general
 
 
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Penipuan Jastip Tiket Konser GRUP 79 Penggemar Jadi Korban", True),
+        ("Penipuan Tiket GRUP Istora: 56 Korban, Rp1,8 Miliar", True),
+        ("118 orang diduga tertipu, penipuan tiket konser GRUP", True),
+        ("Puluhan orang menjadi korban dugaan penipuan tiket konser GRUP", True),
+        ("Korban penipuan tiket konser GRUP mencapai lebih dari 80 orang", True),
+        ("Jadi korban penipuan tiket konser GRUP? Lakukan hal ini", False),  # counts nobody
+        ("Rugi Rp500 juta, korban penipuan tiket konser GRUP menangis", False),  # counts money
+        ("56 korban penipuan tiket konser BANDLAIN", False),  # another concert
+        ("Puluhan korban penipuan tiket konser GRUP geruduk kantor polisi", True),
+        ("80 orang diduga mengalami kerugian, 80 korban penipuan tiket konser GRUP", True),
+        # Another accused party, in the words of wf_25aeecbf's captions.
+        (
+            "Pasangan suami istri yang diduga menawarkan tiket konser GRUP, 80 korban penipuan",
+            False,
+        ),
+        ("40 Korban Dugaan Penipuan Tiket Konser GRUP Geruduk Kantor Biro Travel", False),
+        ("Rumah Rina Digeledah, 118 korban penipuan tiket konser GRUP", False),
+        ("56 korban penipuan tiket konser GRUP, seorang wanita diamankan", False),
+        # From the review of this rule.
+        ("Korban penipuan tiket konser GRUP mencapai 79 penggemar", True),
+        ("Rugi Rp. 500.000 jadi korban penipuan tiket konser GRUP", False),  # money again
+        ("Penipuan tiket konser GRUP, puluhan fans tertipu oleh Jastip Mawar", False),
+        ("79 fans jadi korban penipuan tiket konser GRUP, Rina diduga menjadi otaknya", False),
+        ("79 fans jadi korban penipuan tiket konser GRUP, Rina diduga jadi otaknya", False),
+        ("79 fans korban penipuan tiket konser GRUP, Rina diduga kuat telah menawarkan", False),
+        ("79 fans jadi korban penipuan tiket konser GRUP, Rina diduga jual tiket palsu", False),
+        ("79 fans jadi korban penipuan tiket konser GRUP, sosok Rina jadi sorotan", False),
+        ("79 fans jadi korban penipuan tiket konser GRUP milik Rina, pemilik jastip", False),
+    ],
+)
+def test_a_count_of_victims_is_background_without_a_report(text: str, general: bool) -> None:
+    """Operator, 2026-12-28: news that only counts the victims says nothing about a suspect."""
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga")],
+        event="Polemik penipuan tiket konser GRUP oleh Budi",
+        place="Indonesia",
+    )
+    assert background_report(text, card) is general
+
+
 def test_only_a_named_suspects_story_has_background_clips() -> None:
     text = "Puluhan korban penipuan tiket GRUP melapor ke polisi"
     event = ContextCard(event="Penipuan tiket GRUP")
