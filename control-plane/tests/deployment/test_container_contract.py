@@ -675,7 +675,7 @@ def test_container_workflow_never_promotes_or_uploads_a_candidate() -> None:
 
 def test_the_yt_dlp_update_workflow_bumps_tests_merges_and_builds() -> None:
     workflow = _repo_text(".github/workflows/yt-dlp-update.yml")
-    assert 'cron: "17 3 * * *"' in workflow
+    assert 'cron: "17 * * * *"' in workflow
     assert "https://pypi.org/pypi/yt-dlp/json" in workflow
     assert "uv lock --project control-plane --upgrade-package yt-dlp" in workflow
     assert 'uv run pytest -m "not live" -q' in workflow
