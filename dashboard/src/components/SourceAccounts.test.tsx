@@ -612,3 +612,18 @@ test("the page shows it is loading, and a failed load can be retried", async () 
   expect(await screen.findByText("Cedar · primary")).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("cookies refused for a platform without accounts say why, not that the request failed", async () => {
+  const client = poolClient(overview(true, [account({ platform: "youtube", label: "old tab" })]));
+  client.reimport = mock(async () => { throw new SourceAccountsRequestError(422, "accounts_unsupported"); });
+  render(<SourceAccounts client={client} />);
+  await screen.findByText("old tab");
+  await pick("old tab", "Re-import cookies for");
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Paste" }));
+  await userEvent.type(within(dialog).getByLabelText("Cookie export"), "sessionid");
+  const save = within(dialog).getByRole("button", { name: "Replace cookies" }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(false));
+  await userEvent.click(save);
+  expect(await within(dialog).findByText(/reads this platform without an account.*Reload the page/)).toBeDefined();
+});

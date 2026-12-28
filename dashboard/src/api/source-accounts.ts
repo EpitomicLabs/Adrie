@@ -156,6 +156,7 @@ const ERROR_CODES = new Set([
   "undecryptable",
   "invalid_request",
   "engine_unsupported",
+  "accounts_unsupported",
   "proxy_duplicate",
   "proxy_invalid",
   "account_disabled",
