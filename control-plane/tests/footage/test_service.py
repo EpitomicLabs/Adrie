@@ -7,6 +7,7 @@ import copy
 import dataclasses
 import gc
 import hashlib
+import inspect
 import json
 import logging
 import time
@@ -871,6 +872,15 @@ async def test_the_deadline_stops_after_the_running_batch(
     assert result.status == "ok" and result.admitted == 3
     assert len(downloader.calls) == 3  # the fourth query's candidate was never started
     assert [c.status for c in store.candidates("wf_a")].count("pending") == 1
+
+
+def test_the_run_leaves_time_for_clips_inside_the_activity_limit() -> None:
+    # wf_89ab57be: 720 s went to reading and searching, and 76 candidates were never judged.
+    limits = inspect.signature(FootageBuilder.__init__).parameters
+    deadline = limits["deadline_seconds"].default
+    assert deadline == 900.0
+    # The workflow stops the activity after 20 minutes; publishing needs a part of it.
+    assert deadline + limits["overrun_seconds"].default + limits["grace_seconds"].default < 1_100
 
 
 async def test_a_carousel_slide_is_scored_before_it_is_admitted(

@@ -4,27 +4,29 @@ info dict carries the chapters and the Most Replayed heatmap (spec 2026-11-27, 5
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import Callable
+import time
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.youtube_service import YtDlpClient, YtDlpError
 from adrie_control_plane.footage.moments import LongVideoHints, parse_chapters, parse_heatmap
 
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 20.0
-# YouTube rate-limits caption tracks in bursts; one paced retry (live wf_a91d3f0f).
-RETRY_SECONDS = 8.0
 RATE_LIMITED = 429
+# After a refusal on every way the run goes on without captions (wf_89ab57be lost 84 s asking).
+QUIET_SECONDS = 600.0
 
 
 def _json3_url(info: dict[str, Any], language: str) -> str | None:
     """The json3 track nearest the language: the language, its variants ("id-orig"), then
-    English and its variants; within one, auto captions before uploaded subtitles."""
+    English and its variants; within one, auto captions before uploaded subtitles. A track
+    YouTube would translate on request is left out: it answers those with 429 (2026-12-28)."""
     wanted: list[Callable[[str], bool]] = [
         lambda key: key == language,
         lambda key: key.startswith(f"{language}-"),
@@ -38,21 +40,30 @@ def _json3_url(info: dict[str, Any], language: str) -> str | None:
                 if not isinstance(key, str) or not matches(key):
                     continue
                 for track in tracks if isinstance(tracks, list) else []:
-                    if isinstance(track, dict) and track.get("ext") == "json3" and track.get("url"):
-                        return str(track["url"])
+                    if not isinstance(track, dict) or track.get("ext") != "json3":
+                        continue
+                    url = str(track.get("url") or "")
+                    if url and "tlang=" not in url:
+                        return url
     return None
+
+
+def _connect(way: str) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=TIMEOUT_SECONDS, proxy=way or None)
 
 
 class YtDlpCaptionFetcher:
     def __init__(
         self,
         client: YtDlpClient,
-        http: httpx.AsyncClient | None = None,
-        retry_seconds: float = RETRY_SECONDS,
+        *,
+        route: SignedOutRoute | None = None,
+        connect: Callable[[str], httpx.AsyncClient] = _connect,
     ) -> None:
         self._client = client
-        self._http = http
-        self._retry_seconds = retry_seconds
+        self._route = route
+        self._connect = connect
+        self._quiet_until = 0.0
 
     async def captions(self, url: str, language: str) -> bytes | None:
         return (await self.hints(url, language)).captions
@@ -72,21 +83,29 @@ class YtDlpCaptionFetcher:
             return LongVideoHints(None, chapters, heatmap)
         return LongVideoHints(await self._fetch(track), chapters, heatmap)
 
+    async def _ways(self) -> AsyncIterator[str]:
+        """YouTube refuses the server's own address, for captions as for pages."""
+        if self._route is None:
+            yield ""
+            return
+        async for way in self._route.ways():
+            yield way
+
     async def _fetch(self, track: str) -> bytes | None:
-        http = self._http or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
-        try:
-            response = await http.get(track, timeout=TIMEOUT_SECONDS)
-            if response.status_code == RATE_LIMITED:
-                logger.warning("footage captions refused status=429; retrying once")
-                await asyncio.sleep(self._retry_seconds)
-                response = await http.get(track, timeout=TIMEOUT_SECONDS)
-            if response.status_code != 200:
-                logger.warning("footage captions refused status=%d", response.status_code)
-                return None
-            return response.content
-        except httpx.HTTPError:
-            logger.warning("footage captions unavailable step=fetch")
+        if time.monotonic() < self._quiet_until:
             return None
-        finally:
-            if self._http is None:
-                await http.aclose()
+        refused = False
+        async for way in self._ways():
+            try:
+                async with self._connect(way) as http:
+                    response = await http.get(track)
+            except httpx.HTTPError:
+                logger.warning("footage captions unavailable step=fetch")
+                continue
+            if response.status_code == 200:
+                return response.content
+            logger.warning("footage captions refused status=%d", response.status_code)
+            refused = refused or response.status_code == RATE_LIMITED
+        if refused:
+            self._quiet_until = time.monotonic() + QUIET_SECONDS
+        return None

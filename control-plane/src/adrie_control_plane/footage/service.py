@@ -583,7 +583,7 @@ class FootageBuilder:
         story_min: float,
         max_frames: int,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-        deadline_seconds: float = 720.0,
+        deadline_seconds: float = 900.0,
         per_candidate_seconds: float = 90.0,
         concurrency: int = 3,
         grace_seconds: float = 10.0,
@@ -847,6 +847,7 @@ class FootageBuilder:
             except DurationError:
                 logger.warning("footage speech skipped; a video has no readable length")
         left = SPEECH_SECONDS
+        started = time.monotonic()
         said: dict[int, str] = {}
         for index, (duration, number, path) in enumerate(sorted(lengths)):
             seconds = min(duration, left / (len(lengths) - index))
@@ -860,6 +861,7 @@ class FootageBuilder:
                 continue
             if text := " ".join(segment.text for segment in heard.segments).strip():
                 said[number] = text
+        logger.info("footage speech took=%.0fs", time.monotonic() - started)
         if len(videos) < 2:
             return "".join(said.values())
         share = MAX_TRANSCRIPT // max(1, len(said))
