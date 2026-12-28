@@ -26,11 +26,14 @@ FEATURES = 3000
 RATIO = 0.75  # Lowe's ratio test
 RANSAC_PIXELS = 5.0
 MIN_MATCHES = 8
-# `moments`: the corners kept of each searched frame, how near a corner must be to vote (of 256
-# bits), and the frames named. A zoomed, titled repost got 278 votes at its second, 11 elsewhere.
+# `moments`: the corners kept of each searched frame and of each looked-up frame, how near a corner must be to vote (of 256
+# bits), and the frames named. With all corners asking, a zoomed
+# repost got 278 votes at its second and 11 elsewhere.
 VOTERS = 150
+ASKERS = 500
 VOTE_DISTANCE = 48
 MOMENTS = 3
+OPENCV_FRAMES = 8_191  # the most one matcher can number
 # A repost's pasted text holds most corners (2026-12-06: 97% on DgZcJZFgVBP slide 1); masking
 # each OCR box, padded by this share of the frame, leaves them to the footage.
 MASK_PAD = 0.03
@@ -71,17 +74,19 @@ class OrbMatcher:
         return await asyncio.to_thread(self._moments, a, b)
 
     def _moments(self, a: list[Any], b: list[Any]) -> list[list[int]]:
-        if not b:
-            return [[] for _ in a]
         cv2 = _cv2()
-        matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
-        # ponytail: OpenCV numbers at most 8192 frames; past 2 h 16 min of video cut `b` in parts.
-        matcher.add([corners[:: max(1, len(corners) // VOTERS)] for _, corners in b[:8192]])
-        found = []
-        for _, corners in a:
-            votes = Counter(m.imgIdx for m in matcher.match(corners) if m.distance < VOTE_DISTANCE)
-            found.append([index for index, _ in votes.most_common(MOMENTS)])
-        return found
+        votes: list[Counter[int]] = [Counter() for _ in a]
+        for start in range(0, len(b), OPENCV_FRAMES):
+            matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+            part = b[start : start + OPENCV_FRAMES]
+            matcher.add([corners[:: max(1, len(corners) // VOTERS)] for _, corners in part])
+            for (_, corners), counted in zip(a, votes, strict=True):
+                counted.update(
+                    start + match.imgIdx
+                    for match in matcher.match(corners[:: max(1, len(corners) // ASKERS)])
+                    if match.distance < VOTE_DISTANCE
+                )
+        return [[index for index, _ in counted.most_common(MOMENTS)] for counted in votes]
 
     def _matrix(self, a: list[Any], b: list[Any]) -> list[list[int]]:
         cv2 = _cv2()

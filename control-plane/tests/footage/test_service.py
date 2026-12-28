@@ -2779,13 +2779,32 @@ async def test_a_long_main_is_searched_for_the_moment_not_compared_whole(
     builder = _builder(store, search=Search(_hits(_video(1))), **ports)
     assert await builder._copy_of(copy, long)
     assert not await builder._copy_of(other, long)
+    assert matcher.pairs < 1_000  # 9,900 before for the zoomed copy alone
 
     # A clip cut together from three moments sits at no one offset, so it is no copy, as the
     # whole matrix says. Aligning only the seconds around one place called it a copy, and two
     # moments of a stored podcast filmed on one set as well.
     mixed = [*long[100:110], *long[200:210], *long[50:60]]
     assert not await builder._copy_of(mixed, long)
-    assert matcher.pairs < 1_000  # 9,900 before for the zoomed copy alone
+    # Every frame counts: 18 of 30 on one offset is a copy and 17 is not, where nine frames
+    # picked from each said the opposite (review, 2026-12-29).
+    assert await builder._copy_of([*long[0:18], *long[27:39]], long)
+    assert not await builder._copy_of([*long[30:36], *long[6:23], *long[53:60]], long)
+
+
+async def test_a_moment_is_found_past_the_frames_opencv_can_number() -> None:
+    import numpy as np
+
+    from adrie_control_plane.attribution.adapters.visual import OrbMatcher
+
+    def frame(seed: int) -> Any:
+        draw = np.random.default_rng(seed)
+        points = draw.uniform(0, 250, (32, 2)).astype(np.float32)
+        return points, draw.integers(0, 256, (32, 32), dtype=np.uint8)
+
+    # A stored post is a podcast of 9,671 seconds; OpenCV refuses more than 8,191 frames.
+    sought, filler = frame(1), frame(2)
+    assert await OrbMatcher().moments([sought], [filler] * 9_000 + [sought]) == [[9_000]]
 
 
 async def test_a_photo_main_skips_the_main_comparison(  # Review Focus 3
