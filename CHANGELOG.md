@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Say why YouTube cookies and a 407 proxy are refused
+
+- Branch `fix/accounts-messages`, dashboard texts only. Approved by the operator up to a local commit.
+- **Why:** the operator's YouTube cookies were refused with "The request did not complete. Try again." The server had answered `accounts_unsupported`, which the dashboard did not know. A proxy with a used-up allowance showed only "Refused (407)".
+- **How the import was still possible:** the browser tab ran the dashboard from before the deploy of `c2c1d54f`. The site serves the new one, whose YouTube card has a proxy choice and no cookie import. The new message therefore also says to reload the page. Tabs older than this change keep the old message.
+- **Cookies:** "Adrie reads this platform without an account, so it needs no cookies. Reload the page to choose its proxy."
+- **Proxy:** "Refused (407): allowance used up or wrong login". One text for both, because curl reports only the number. Measured on the VPS: DataImpulse answers `407 TRAFFIC_EXHAUSTED` for the used-up allowance and `407 NO_USER` for a wrong password. Telling them apart needs a second request, a new stored value and a migration, so it was left out.
+- **Checks:** both tests failed first. Dashboard 2,289 passed, `tsc -b` and build clean, lint without errors. The Accounts page was looked at with made-up data at 1440 and 390 pixels in English and Indonesian; nothing overflows at 1024 and 768 either.
+
+**Next steps**
+
+- Push, pull request, merge and deploy (web only, no migration), each on its own yes.
+
 ## 2026-12-28 - Limit clips by their short side, not their height
 
 - Branch `feat/youtube-recent-search`, pushed on 2026-12-28. The operator asked to make sure of a note that pasted Shorts would come out blurred.

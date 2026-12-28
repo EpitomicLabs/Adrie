@@ -79,7 +79,7 @@ test("two proxies on the same host and port keep distinct delete labels", async 
 test("each proxy shows its last test, and Test and Test all check again", async () => {
   const { client, onChanged } = section();
   const table = await screen.findByRole("table");
-  expect(within(table).getByText(/Refused \(407\)/)).toBeDefined();
+  expect(within(table).getByText(/Refused \(407\): allowance used up or wrong login/)).toBeDefined();
   expect(within(table).getByText("Not tested")).toBeDefined();
   await userEvent.click(within(table).getByRole("button", { name: "Test proxy 2, eu-west.proxy.local:3128" }));
   expect(client.testProxy).toHaveBeenCalledWith("p2");
