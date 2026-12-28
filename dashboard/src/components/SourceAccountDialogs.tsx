@@ -21,6 +21,7 @@ import {
   type CookieValidation,
   type SourceAccount,
   type SourceAccountsClient,
+  type PlatformAccounts,
   type SourcePlatform,
   type SourceProxy,
 } from "@/api/source-accounts";
@@ -160,16 +161,18 @@ function ProxySelect({ platform, accountId, proxies, value, onChange, currentPro
   </div>;
 }
 
-export function AddAccountDialog({ open, onOpenChange, client, platform: initialPlatform, proxies, onSaved, onImportProxies }: {
+export function AddAccountDialog({ platforms, open, onOpenChange, client, platform: initialPlatform, proxies, onSaved, onImportProxies }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   client: SourceAccountsClient;
+  platforms?: PlatformAccounts[];
   platform: SourcePlatform;
   proxies: SourceProxy[];
   onSaved: (account: SourceAccount) => void;
   onImportProxies: () => void;
 }) {
   const { t } = useLocale();
+  const choices = PLATFORMS.filter((entry) => platforms?.find((group) => group.platform === entry.id)?.uses_accounts !== false);
   const [platform, setPlatform] = useState<SourcePlatform>(initialPlatform);
   const [label, setLabel] = useState("");
   const [proxyId, setProxyId] = useState<string | null>(null);
@@ -213,7 +216,7 @@ export function AddAccountDialog({ open, onOpenChange, client, platform: initial
         <label className={LABEL} htmlFor="sa-platform">{t("sa.platform")}</label>
         <Select value={platform} onValueChange={(next) => choosePlatform(next as SourcePlatform)}>
           <SelectTrigger id="sa-platform" aria-label={t("sa.platform")} className="w-full"><SelectValue>{platformLabel(platform)}</SelectValue></SelectTrigger>
-          <SelectContent><SelectGroup>{PLATFORMS.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.label}</SelectItem>)}</SelectGroup></SelectContent>
+          <SelectContent><SelectGroup>{choices.map((entry) => <SelectItem key={entry.id} value={entry.id}>{entry.label}</SelectItem>)}</SelectGroup></SelectContent>
         </Select>
       </div>
       <Field label={t("sa.label")}>

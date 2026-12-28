@@ -55,6 +55,10 @@ class SourceAccountPolicyRow(Base):
     engine: Mapped[str] = mapped_column(String, default="patchright")
     # NULL means the default share; 0-100 percent of capacity kept for ws_bootstrap (0015).
     operator_reserve_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The proxy of a platform read without an account (0044).
+    proxy_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("source_proxies.id", ondelete="RESTRICT"), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

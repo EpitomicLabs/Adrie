@@ -11,6 +11,7 @@ import pytest
 from adrie_control_plane.acquisition import browser, registry, threads_service, youtube_service
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.cookies import parse_cookies
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.instagram_service import InstagramAcquirer
 from adrie_control_plane.acquisition.materializer import (
     MediaMaterializer,
@@ -125,6 +126,22 @@ async def test_without_a_session_the_default_access_is_untouched() -> None:
     assert instagram._request._get is threads_service._scrapling_get
     assert instagram._headless._session_factory is browser._default_session_factory
     assert youtube._client._factory is youtube_service._default_factory
+
+
+@pytest.mark.asyncio
+async def test_a_signed_out_youtube_link_gets_the_platforms_route() -> None:
+    async def lookup() -> str | None:
+        return None
+
+    route = SignedOutRoute(lookup)
+    async with httpx.AsyncClient() as client:
+        acquirer = acquirer_for(
+            "https://youtu.be/abcDEF123_-",
+            client=client,
+            materializer=MediaMaterializer(client, resolve_host_via_getaddrinfo),
+            route=route,
+        )
+    assert acquirer._client._route is route
 
 
 @pytest.mark.asyncio

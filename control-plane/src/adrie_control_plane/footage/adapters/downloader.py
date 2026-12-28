@@ -27,7 +27,10 @@ from adrie_control_plane.footage.adapters.ranged import RangeError, read_span
 
 logger = logging.getLogger(__name__)
 
-FORMAT = "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[ext=mp4]/b"
+FORMAT = "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b"
+#: The largest short side of a clip, as yt-dlp's `res` sorts: 1280x720 and 720x1280 alike. A limit
+#: on the height gave upright clips 360x640 and 320x568 (2026-12-28).
+SHORT_SIDE = 720
 TIMEOUT_SECONDS = 75.0
 #: A TikTok clip's first try leaves at least 30 s for its page: six whole clips took 6 to 38 s.
 FIRST_TRY_SECONDS = 40.0
@@ -36,8 +39,8 @@ MIN_FALLBACK_SECONDS = 10.0
 SHORT_GRACE_SECONDS = 5.0
 #: What the parts reader takes: H.264, which it can copy, in files served over plain HTTP.
 YOUTUBE_FORMAT = (
-    "bv*[height<=720][ext=mp4][vcodec^=avc1][protocol=https]+ba[ext=m4a][protocol=https]"
-    "/b[height<=720][ext=mp4][protocol=https]"
+    "bv*[ext=mp4][vcodec^=avc1][protocol=https]+ba[ext=m4a][protocol=https]"
+    "/b[ext=mp4][protocol=https]"
 )
 #: Addresses asked at once, next to the direct way. On 2026-12-28 between a quarter and a half
 #: of them answered, after 3 to 30 s: the mobile proxy's speed changes by the hour.
@@ -108,7 +111,9 @@ class YtDlpClipDownloader:
         resolve_tiktok: Callable[[str], Awaitable[str]] | None = None,
         resolve_threads: Callable[[str], Awaitable[str]] | None = None,
         route: SignedOutRoute | None = None,
+        short_side: int = SHORT_SIDE,
     ) -> None:
+        self._size = f"res:{short_side}"
         self._ffmpeg = shutil.which(ffmpeg) or ffmpeg
         self._timeout = timeout
         # TikWm names a TikTok clip's file; yt-dlp has no Threads reader at all.
@@ -153,7 +158,7 @@ class YtDlpClipDownloader:
         stall where the whole file takes seconds (measured 2026-12-28)."""
         with _scratch(target) as scratch:
             # Browsers do not play the H.265 files TikTok also offers.
-            extra = {"format_sort": ["vcodec:h264"]}
+            extra = {"format_sort": ["vcodec:h264", self._size]}
             path = await self._attempt(
                 url, None, scratch, scratch / "whole.mp4", deadline - time.monotonic(), extra
             )
@@ -207,6 +212,7 @@ class YtDlpClipDownloader:
     async def _ask(self, url: str, way: str, deadline: float) -> tuple[str, dict[str, Any]]:
         options = {
             "format": YOUTUBE_FORMAT,
+            "format_sort": [self._size],
             "quiet": True,
             "no_warnings": True,
             "logger": _Silent(),
@@ -297,6 +303,7 @@ class YtDlpClipDownloader:
 
         options: dict[str, Any] = {
             "format": FORMAT,
+            "format_sort": [self._size],
             "merge_output_format": "mp4",
             "outtmpl": str(scratch / "clip.%(ext)s"),
             "noplaylist": True,

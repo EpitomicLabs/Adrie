@@ -31,8 +31,39 @@ const IMPORT = "__import__";
 
 export type Notify = (tone: "ok" | "error", text: string) => void;
 
+export function ProxyPicker({ account, label, proxies, proxyId, disabled, onChange, onImportProxies }: {
+  account?: SourceAccount;
+  label: string;
+  proxies: SourceProxy[];
+  proxyId: string;
+  disabled?: boolean;
+  onChange: (id: string) => void;
+  onImportProxies: () => void;
+}) {
+  const { t } = useLocale();
+  const listed = proxies.some((proxy) => proxy.id === proxyId);
+  return <NativeSelect disabled={disabled} className="w-full max-w-64" aria-label={t("sa.proxyFor", { label })} value={proxyId}
+    onChange={(event) => (event.target.value === IMPORT ? onImportProxies() : void onChange(event.target.value))}>
+    <option value="">{t(account ? "sa.direct" : "sa.noProxy")}</option>
+    {!listed && proxyId && <option value={proxyId}>{account?.proxy_display ?? t("sa.unlisted")}</option>}
+    {proxies.map((proxy) => {
+      const rival = account && proxyRival(proxy, account.platform, account.id);
+      const shared = proxyPlatforms(proxy, account?.id);
+      const failing = proxy.last_check_result != null && proxy.last_check_result !== "ok";
+      return <option key={proxy.id} value={proxy.id} disabled={rival !== undefined}>
+        {proxy.display}
+        {rival ? ` · ${t("sa.inUse", { platform: platformLabel(rival.platform), label: rival.label })}`
+          : shared ? ` · ${t("sa.alsoServes", { platforms: shared })}` : ""}
+        {failing ? ` · ${t("sa.proxyFailing")}` : ""}
+      </option>;
+    })}
+    <option value={IMPORT}>+ {t("px.import")}</option>
+  </NativeSelect>;
+}
+
 /** One account: health and why, the proxy chosen in place, and every action on it. */
-export function AccountRow({ account, proxies, budget, now, client, onChanged, notify, onReimport, onEdit, onImportProxies }: {
+export function AccountRow({ unused, account, proxies, budget, now, client, onChanged, notify, onReimport, onEdit, onImportProxies }: {
+  unused?: boolean;
   account: SourceAccount;
   proxies: SourceProxy[];
   budget: number;
@@ -101,7 +132,16 @@ export function AccountRow({ account, proxies, budget, now, client, onChanged, n
   }
 
   const release = () => act(() => client.releaseCooldown(account.id), t("sa.released", label));
-  const listed = proxies.some((proxy) => proxy.id === account.proxy_id);
+  const deleteDialog = <ConfirmDialog open={confirm === "delete"} onOpenChange={(open) => !open && setConfirm(null)}
+    title={t("sa.deleteLabel", label)} confirmLabel={t("sa.deleteAccount")} danger
+    description={t("sa.deleteConfirmText", label)}
+    onConfirm={() => { setConfirm(null); void act(() => client.remove(account.id), t("sa.deleted", label)); }} />;
+  if (unused) return <div className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="font-medium text-ink [overflow-wrap:anywhere]">{account.label}</span>
+    <span className="text-muted-ink">{t("sa.unused")}</span>
+    <Button variant="ghost" size="sm" aria-label={t("sa.deleteLabel", label)} onClick={() => setConfirm("delete")}>{t("sa.delete")}</Button>
+    {deleteDialog}
+  </div>;
 
   return <TableRow className={ROWS.row}>
     <TableCell className={ROWS.cell}>
@@ -116,23 +156,8 @@ export function AccountRow({ account, proxies, budget, now, client, onChanged, n
     </TableCell>
     <TableCell data-label={t("sa.col.cooldown")} className={cn(ROWS.fact, "text-status-waiting tabular-nums")}>{cooling ? formatClock(left) : <span className="text-muted-ink">—</span>}</TableCell>
     <TableCell data-label={t("sa.col.proxy")} className={cn(ROWS.fact, "basis-44")}>
-      <NativeSelect className="w-full max-w-64" aria-label={t("sa.proxyFor", label)} value={proxyId}
-        onChange={(event) => (event.target.value === IMPORT ? onImportProxies() : void pickProxy(event.target.value))}>
-        <option value="">{t("sa.direct")}</option>
-        {!listed && account.proxy_id && <option value={account.proxy_id}>{account.proxy_display ?? t("sa.unlisted")}</option>}
-        {proxies.map((proxy) => {
-          const rival = proxyRival(proxy, account.platform, account.id);
-          const shared = proxyPlatforms(proxy, account.id);
-          const failing = proxy.last_check_result != null && proxy.last_check_result !== "ok";
-          return <option key={proxy.id} value={proxy.id} disabled={rival !== undefined}>
-            {proxy.display}
-            {rival ? ` · ${t("sa.inUse", { platform: platformLabel(rival.platform), label: rival.label })}`
-              : shared ? ` · ${t("sa.alsoServes", { platforms: shared })}` : ""}
-            {failing ? ` · ${t("sa.proxyFailing")}` : ""}
-          </option>;
-        })}
-        <option value={IMPORT}>+ {t("px.import")}</option>
-      </NativeSelect>
+      <ProxyPicker account={account} label={account.label} proxies={proxies} proxyId={proxyId}
+        onChange={pickProxy} onImportProxies={onImportProxies} />
     </TableCell>
     <TableCell data-label={t("sa.col.leases")} className={ROWS.fact}>
       <span className="whitespace-nowrap text-ink tabular-nums">{budget ? `${account.uses_today} / ${budget}` : String(account.uses_today)}</span>
@@ -166,10 +191,7 @@ export function AccountRow({ account, proxies, budget, now, client, onChanged, n
         title={t("sa.releaseTitle")} confirmLabel={t("sa.releaseAnyway")} danger
         description={t(account.last_outcome === "challenge" ? "sa.releaseChallenge" : "sa.releaseBlocked", { platform: name, label: account.label, since })}
         onConfirm={() => { setConfirm(null); void release(); }} />
-      <ConfirmDialog open={confirm === "delete"} onOpenChange={(open) => !open && setConfirm(null)}
-        title={t("sa.deleteLabel", label)} confirmLabel={t("sa.deleteAccount")} danger
-        description={t("sa.deleteConfirmText", label)}
-        onConfirm={() => { setConfirm(null); void act(() => client.remove(account.id), t("sa.deleted", label)); }} />
+      {deleteDialog}
     </div></TableCell>
   </TableRow>;
 }

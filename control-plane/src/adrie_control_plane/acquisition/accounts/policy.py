@@ -26,6 +26,9 @@ ENGINES = ("patchright", "camoufox")
 # Only Instagram's signed-in reels discovery runs Camoufox (spec 3.4); every other session is
 # Scrapling and Patchright, where a Firefox profile and fingerprint would not belong.
 CAMOUFOX_PLATFORMS = frozenset({"instagram"})
+# Read signed out only, through the proxy chosen for the platform. YouTube's account never helped:
+# 0 successes and 5 blocks (operator, 2026-12-28).
+ACCOUNTLESS_PLATFORMS = frozenset({"youtube"})
 MAX_SPACING_SECONDS = 86_400
 # Longer than the 5-minute acquisition activity, so only a dead holder's lease ever expires.
 LEASE = timedelta(minutes=10)

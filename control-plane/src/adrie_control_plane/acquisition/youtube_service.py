@@ -74,6 +74,8 @@ ROUTED_OPTIONS: dict[str, Any] = {"socket_timeout": 10, "retries": 0, "extractor
 # download must time out first and leave a minute for the cards and the adoption.
 # ponytail: 450 MB in 150 s needs about 25 Mbit/s; heartbeat the activity to go slower.
 DOWNLOAD_TIMEOUT_SECONDS = 150.0
+#: What a proxy address serves well inside that time: 0.8 to 1.2 MB/s (measured 2026-12-28).
+ROUTED_BYTES = 100_000_000
 # How long an abandoned download gets to reach its next hook and stop.
 STOP_GRACE_SECONDS = 30.0
 COMMENT_PAGE = "50"
@@ -315,6 +317,8 @@ class YtDlpClient:
         progress or postprocessor hook and awaited: nothing still writes into `directory` when
         this returns, and the caller can remove it.
         """
+        if self._route is not None:
+            return await self._routed_download(url, choice, directory)
         stop = threading.Event()
 
         def check(_status: object) -> None:
@@ -348,6 +352,24 @@ class YtDlpClient:
         if not merged.is_file():
             raise MediaMaterializationError()
         return merged
+
+    async def _routed_download(self, url: str, choice: FormatChoice, directory: Path) -> Path:
+        """As a footage clip is read, but whole: from the first of a few addresses that serves the
+        file, in small parts. An address that gave the page may refuse the file."""
+        from adrie_control_plane.footage.adapters.downloader import ClipError, YtDlpClipDownloader
+
+        side, size = choice.short_side, float(choice.estimated_bytes)
+        for smaller in (720, 480):
+            if size > ROUTED_BYTES and side > smaller:
+                side, size = smaller, size / 2  # each step measured 0.4 to 0.6 of the one above
+        reader = YtDlpClipDownloader(
+            "ffmpeg", DOWNLOAD_TIMEOUT_SECONDS, route=self._route, short_side=side
+        )
+        try:
+            return await reader.download(url, None, directory / "merged.mp4")
+        except ClipError as error:
+            logger.warning("youtube file unavailable cause=%s", error)
+            raise MediaMaterializationError() from None
 
 
 class YouTubeHeadlessBrowser(CardBrowser):

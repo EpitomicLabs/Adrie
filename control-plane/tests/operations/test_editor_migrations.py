@@ -74,6 +74,7 @@ def test_editor_migrations_stay_explicit_forward_only_sql_files() -> None:
         "0041_source_proxy_per_platform.sql",
         "0042_footage_threads.sql",
         "0043_footage_search_threads.sql",
+        "0044_youtube_proxy.sql",
     ]
     for name in MIGRATION_FILES:
         sql = migration(name).lower()
@@ -670,3 +671,12 @@ def test_0042_lets_a_threads_post_offer_its_own_videos() -> None:
     assert "check (platform in ('tiktok', 'youtube', 'x', 'instagram', 'threads'))" in sql
     assert "footage_searches" not in sql  # 0043 opens the searches
     assert "drop column" not in sql and "delete" not in sql and "update " not in sql
+
+
+def test_0044_gives_youtube_the_proxy_its_account_had() -> None:
+    sql = " ".join(migration("0044_youtube_proxy.sql").lower().split())
+    assert (
+        "alter table source_account_policies add column proxy_id uuid references source_proxies"
+    ) in sql
+    assert "from source_accounts where platform = 'youtube' and proxy_id is not null" in sql
+    assert "drop" not in sql and "delete from" not in sql and "update source_accounts" not in sql

@@ -1,11 +1,13 @@
-"""YouTube keyword search for footage: yt-dlp's `ytsearch`, flat, then a detail extract of the
-five most viewed results (likes, upload time, duration). Never raises."""
+"""YouTube keyword search for footage: this month's results and those of any age, flat, then a
+detail extract of five of them (likes, upload time, duration). Never raises."""
 
 from __future__ import annotations
 
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
+from urllib.parse import quote_plus
 
 from adrie_control_plane.acquisition.adapters.youtube import channel_candidates, video_url
 from adrie_control_plane.acquisition.discovery import _empty
@@ -25,6 +27,11 @@ from adrie_control_plane.acquisition.youtube_service import BLOCKS, YtDlpClient,
 
 SEARCH_RESULTS = 8
 DETAILS = 5
+#: Places for this month's videos: a clip that does not name the subject may be 30 days old, and
+#: 43 of 73 found ones were older (2026-12-28). The rest goes to any age, for clips that do.
+RECENT_DETAILS = 3
+#: YouTube's own filter "Upload date: this month" + "Type: video". ytsearch takes no filter.
+MONTH_SEARCH = "https://www.youtube.com/results?search_query={}&sp=EgQIBBAB"
 #: Refusals before the search gives up: they are about this host, not about the videos.
 MAX_REFUSED = 2
 #: No new detail starts after this long: looking for an address that passes can be slow.
@@ -41,17 +48,29 @@ class YouTubeSearchDiscovery:
         self._sleep = sleep
 
     async def discover(self, request: KeywordDiscovery) -> DiscoveryResult:
-        try:
-            listing = await self._client.listing(
-                f"ytsearch{SEARCH_RESULTS}:{request.query}", SEARCH_RESULTS
-            )
-        except YtDlpError as error:
-            return _empty("keyword", _reason(error))
-        candidates = channel_candidates([listing], DETAILS)
+        listings: list[dict[str, Any]] = []
+        failed: YtDlpError | None = None
+        for url in (
+            MONTH_SEARCH.format(quote_plus(request.query)),
+            f"ytsearch{SEARCH_RESULTS}:{request.query}",
+        ):
+            try:
+                listings.append(await self._client.listing(url, SEARCH_RESULTS))
+            except YtDlpError as error:
+                failed = error
+                listings.append({})
+        month, any_age = listings
+        recent = channel_candidates([month], RECENT_DETAILS)
+        others = channel_candidates([any_age], SEARCH_RESULTS) + channel_candidates(
+            [month], SEARCH_RESULTS
+        )
+        candidates = list(dict.fromkeys(recent + others))[:DETAILS]
         if not candidates:
+            if failed is not None:
+                return _empty("keyword", _reason(failed))
             empty = _empty("keyword", DiscoveryReason.NO_DATA)
             # An empty list is YouTube's answer that nothing matches, not a missing answer.
-            answered = isinstance(listing.get("entries"), list)
+            answered = any(isinstance(found.get("entries"), list) for found in listings)
             return empty.model_copy(update={"reason": None}) if answered else empty
         videos: list[DiscoveredVideo] = []
         invalid = refused = 0

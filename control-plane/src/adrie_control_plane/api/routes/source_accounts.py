@@ -22,6 +22,7 @@ from adrie_control_plane.acquisition.accounts.cookies import (
     summarize,
 )
 from adrie_control_plane.acquisition.accounts.policy import (
+    ACCOUNTLESS_PLATFORMS,
     DEFAULT_DAILY_BUDGETS,
     DEFAULT_SPACING_SECONDS,
     DEFAULT_SPACING_SECONDS_BY_PLATFORM,
@@ -75,6 +76,8 @@ _ERROR_STATUS = {
     "undecryptable": status.HTTP_409_CONFLICT,
     "platform_mismatch": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "engine_unsupported": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "accounts_unsupported": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "proxy_unsupported": status.HTTP_422_UNPROCESSABLE_CONTENT,
     "proxy_duplicate": status.HTTP_409_CONFLICT,
     "account_disabled": status.HTTP_409_CONFLICT,
     "not_cooling": status.HTTP_409_CONFLICT,
@@ -176,6 +179,7 @@ async def list_source_accounts(_: Authorized, store: Store) -> SourceAccountsOve
                     engine="patchright",
                     counts=StatusCounts(),
                     accounts=[],
+                    uses_accounts=platform not in ACCOUNTLESS_PLATFORMS,
                 )
                 for platform in PLATFORMS
             ],
@@ -198,6 +202,8 @@ async def list_source_accounts(_: Authorized, store: Store) -> SourceAccountsOve
                 operator_reserve_percent=policy.operator_reserve_percent,
                 counts=counts,
                 accounts=mine,
+                uses_accounts=policy.platform not in ACCOUNTLESS_PLATFORMS,
+                proxy_id=policy.proxy_id,
             )
         )
     return SourceAccountsOverview(available=True, platforms=platforms)
@@ -218,6 +224,7 @@ async def update_access_policy(
         operator_reserve_percent=payload.operator_reserve_percent
         if "operator_reserve_percent" in given
         else UNSET,
+        proxy_id=payload.proxy_id if "proxy_id" in given else UNSET,
     )
     return AccessPolicyUpdate(
         mode=view.mode,
@@ -225,6 +232,7 @@ async def update_access_policy(
         daily_budget=view.daily_budget,
         engine=view.engine,  # type: ignore[arg-type]
         operator_reserve_percent=view.operator_reserve_percent,
+        proxy_id=view.proxy_id,
     )
 
 

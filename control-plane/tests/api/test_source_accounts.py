@@ -178,6 +178,7 @@ async def test_the_policy_is_set_per_platform() -> None:
             "daily_budget": 20,
             "engine": "patchright",
             "operator_reserve_percent": 50,
+            "proxy_id": None,
         }
         overview = (await api.get("/source-accounts", headers=AUTH)).json()
         modes = {p["platform"]: p["mode"] for p in overview["platforms"]}
@@ -598,3 +599,39 @@ async def test_the_new_routes_need_the_platform_admin() -> None:
             await api.put("/source-proxies/x", json={"line": "http://1.2.3.4:80"})
         ).status_code == 403
         assert (await api.post("/source-accounts/x/release-cooldown")).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_youtube_is_read_without_an_account_through_its_own_proxy() -> None:
+    store = _store()
+    async with client(store) as api:
+        proxy, _ = _pool(store)
+        body = {"mode": "anonymous", "min_spacing_seconds": 60}
+        put = await api.put(
+            "/source-accounts/policies/youtube", headers=AUTH, json={**body, "proxy_id": proxy}
+        )
+        assert (put.status_code, put.json()["proxy_id"]) == (200, proxy)
+        kept = await api.put("/source-accounts/policies/youtube", headers=AUTH, json=body)
+        assert kept.json()["proxy_id"] == proxy
+        overview = _clean(await api.get("/source-accounts", headers=AUTH)).json()
+        shown = {p["platform"]: (p["uses_accounts"], p["proxy_id"]) for p in overview["platforms"]}
+        assert shown["youtube"] == (False, proxy) and shown["x"] == (True, None)
+        refused = await api.put(
+            "/source-accounts/policies/x", headers=AUTH, json={**body, "proxy_id": proxy}
+        )
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (422, "proxy_unsupported")
+        cookies = "\n".join(
+            "\t".join([".youtube.com", "TRUE", "/", "TRUE", "1893456000", name, SECRET])
+            for name in ("SAPISID", "__Secure-3PSID")
+        )
+        added = await api.post(
+            "/source-accounts",
+            headers=AUTH,
+            json={"platform": "youtube", "label": "a", "cookies": cookies},
+        )
+        assert (added.status_code, added.json()["detail"]["code"]) == (422, "accounts_unsupported")
+    async with client(None) as api:
+        overview = (await api.get("/source-accounts", headers=AUTH)).json()
+        assert [p["platform"] for p in overview["platforms"] if not p["uses_accounts"]] == [
+            "youtube"
+        ]
