@@ -180,6 +180,7 @@ test("a doubtful subject asks which face the story is about", async () => {
   expect(use.disabled).toBe(true);
   await user.click(first);
   expect(first.getAttribute("aria-pressed")).toBe("true");
+  expect(first.textContent).toBe("30 s on screen");  // the mark is an icon, not text
   await user.keyboard(" ");
   expect(first.getAttribute("aria-pressed")).toBe("false");
   expect(use.disabled).toBe(true);

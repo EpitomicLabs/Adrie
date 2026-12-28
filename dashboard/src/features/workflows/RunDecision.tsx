@@ -1,4 +1,5 @@
 // What a waiting run asks a person (DESIGN §8.4): the evidence, then the decision.
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { WorkflowSummary } from "@/api/control-plane";
@@ -47,10 +48,10 @@ export function RunDecision({ approval, report, cardSrc, busy, onDecide }: {
                 onClick={() => setSelected((ids) => ids.includes(choice.choice_id)
                   ? ids.filter((id) => id !== choice.choice_id)
                   : [...ids, choice.choice_id])}
-                className="relative flex flex-col items-center gap-1.5 rounded-lg border border-hairline bg-surface p-2 hover:bg-raised disabled:opacity-50"
+                className="relative flex flex-col items-center gap-1.5 rounded-lg border border-hairline bg-surface p-2 hover:bg-raised disabled:opacity-50 aria-pressed:border-copper aria-pressed:bg-raised"
               >
                 {selected.includes(choice.choice_id) && (
-                  <span aria-hidden="true" className="absolute top-3 right-3 rounded-full bg-surface px-1.5 font-bold text-ink">&check;</span>
+                  <span aria-hidden="true" className="absolute top-3 right-3 rounded-full bg-primary p-1 text-primary-foreground"><Check className="size-3.5" /></span>
                 )}
                 <img src={choice.image} alt="" className="size-24 rounded-md bg-well object-cover" />
                 <span>{t("approval.subjectSeconds", { n: choice.seconds })}</span>
