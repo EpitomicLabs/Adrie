@@ -151,9 +151,12 @@ class Downloader:
     def __init__(self, fail: set[str] | None = None) -> None:
         self.fail = fail or set()
         self.calls: list[tuple[str, Any]] = []
+        self.probes: list[str] = []  # downloads made only to compare pictures
 
     async def download(self, url: str, window: Any, target: Path) -> Path:
         self.calls.append((url, window))
+        if target.name.endswith(".origin.mp4"):
+            self.probes.append(url)
         if url in self.fail:
             raise ClipError("network")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -4868,8 +4871,9 @@ async def test_unknown_origin_on_missing_lead_date_or_matcher(
         date={"date": None, "day": "2026-10-08"}.get(missing, LATE),
         matcher={"matcher": None, "mask": Matcher()}.get(missing, MaskedFootageMatcher()),
     )
-    assert list(rows) == [_url(1, "relay")] and rows[_url(1, "relay")].reason == "subtitle"
-    assert not list(tmp_path.rglob("*.mp4"))
+    assert rows.pop(_url(1, "relay")).reason == "subtitle"
+    assert [c.story_score for c in rows.values()] == ([0.5] if missing == "unaligned" else [])
+    assert not list(tmp_path.rglob("*.origin.mp4"))
 
 
 async def test_shared_listing_caps_timeout_cleanup_and_ocr_denominator(
@@ -4890,7 +4894,7 @@ async def test_shared_listing_caps_timeout_cleanup_and_ocr_denominator(
     with caplog.at_level(logging.INFO):
         await _origin_build(store, tmp_path, monkeypatch, frames, creator, downloader=downloader)
     assert creator.calls.count(("tiktok", "camera")) == 1
-    assert len([u for u, _ in downloader.calls if "@camera/" in u]) == 2
+    assert len(downloader.probes) == 2
     log = next(m for m in caplog.messages if m.startswith("footage origin "))
     for item in (
         "eligible=5",
@@ -4905,7 +4909,7 @@ async def test_shared_listing_caps_timeout_cleanup_and_ocr_denominator(
         "coverage=1.000",
     ):
         assert item in log
-    assert "camera" not in log and not list(tmp_path.rglob("*.mp4"))
+    assert "camera" not in log and not list(tmp_path.rglob("*.origin.mp4"))
 
 
 async def test_origin_timeout_charges_failed_downloads(
@@ -4924,7 +4928,7 @@ async def test_origin_timeout_charges_failed_downloads(
     class Slow(Downloader):
         async def download(self, url: str, window: Any, target: Path) -> Path:
             nonlocal now
-            if "@camera/" in url:
+            if target.name.endswith(".origin.mp4"):
                 now += 16
             return await super().download(url, window, target)
 
@@ -4940,9 +4944,9 @@ async def test_origin_timeout_charges_failed_downloads(
             downloader=downloader,
             tags={good: "scene"},
         )
-    assert now == 32 and good not in rows
+    assert now == 32 and rows[good].story_score == 0.5
     assert "budget_skips=1" in caplog.text
-    assert not list(tmp_path.rglob("*.mp4"))
+    assert not list(tmp_path.rglob("*.origin.mp4"))
 
 
 async def test_origin_reuses_known_admitted_recording(
@@ -5003,8 +5007,8 @@ async def test_origin_caps_all_three_accounts_at_six_downloads(
     frames = {f"relay{i}": [[f"credit: @camera{i}"]] for i in range(4)}
     await _origin_build(store, tmp_path, monkeypatch, frames, creator, downloader=downloader)
     assert len([h for _, h in creator.calls if h.startswith("camera")]) == 3
-    assert len([u for u, _ in downloader.calls if "@camera" in u]) == 6
-    assert not list(tmp_path.rglob("*.mp4"))
+    assert len(downloader.probes) == 6
+    assert not list(tmp_path.rglob("*.origin.mp4"))
 
 
 async def test_origin_stops_at_first_passing_pair(
@@ -5024,6 +5028,45 @@ async def test_origin_stops_at_first_passing_pair(
     )
     assert rows[first].story_score == 1.0
     assert second not in rows and second not in {url for url, _ in downloader.calls}
+
+
+async def test_unmatched_uploads_of_a_credited_account_are_screened_without_priority(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cut from later in a long original matches nothing: its account's clips still count, and
+    one downloaded for the comparison is not downloaded again."""
+    downloader = Downloader()
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([_origin_video(2, "camera"), _origin_video(3, "camera", None)]),
+        downloader=downloader,
+    )
+    assert rows[_url(1, "relay")].reason == "subtitle"
+    for url in (_url(2, "camera"), _url(3, "camera")):
+        assert (rows[url].status, rows[url].story_score) == ("admitted", 0.5)
+        assert [u for u, _ in downloader.calls].count(url) == 1
+
+
+async def test_a_long_matched_original_keeps_the_usual_clip_window(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    downloader = Downloader()
+    good = _url(2, "camera")
+    video = _origin_video(2, "camera").model_copy(update={"duration_seconds": 100.0})
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([video]),
+        downloader=downloader,
+        tags={good: "scene"},
+    )
+    assert rows[good].story_score == 1.0
+    assert [w for u, w in downloader.calls if u == good] == [(0.0, 60.0), (10.0, 30.0)]
 
 
 async def test_origin_does_not_promote_reposter_in_main_run(store: FootageStore) -> None:

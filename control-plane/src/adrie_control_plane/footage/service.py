@@ -1575,7 +1575,8 @@ class FootageBuilder:
         queues: dict[str, list[CandidateView]],
         queued: set[str],
     ) -> int:
-        """Verify each lead against its own rejected clip before adding any rows."""
+        """Verify each lead against its own rejected clip. The matched upload is screened as
+        its original; with no match the account's clips on the story are screened as any other."""
         credits, state.ocr_credits = state.ocr_credits, []
         card = state.card
         if card is None or self._ports.creator is None:
@@ -1712,6 +1713,30 @@ class FootageBuilder:
                     await asyncio.to_thread(self._store.score, workflow, url, OWN_SCORE)
                     state.confirmed.add(url)
                 break
+            if repost.url in state.matches:
+                continue
+            # The pictures are compared on the first minute only, and a repost is often cut from
+            # later in a long original.
+            rows = self._trace_rows(
+                repost,
+                platform,
+                [v for v in state.listings[key] if normalize(v.owner_handle) == account],
+                set(known),
+                identity,
+                main,
+                card,
+                query=OCR_TRACED,
+                reposter=state.reposter,
+            )
+            if not rows:
+                continue
+            await asyncio.to_thread(self._store.add_candidates, workflow, rows)
+            for row in rows:
+                if row.status == "pending":
+                    await asyncio.to_thread(self._store.score, workflow, row.url, PASS_SCORE)
+            if platform == "youtube":
+                await self._sections(workflow, card, state.sectioned, {row.url for row in rows})
+            known = {c.url: c for c in await asyncio.to_thread(self._store.candidates, workflow)}
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         # A medium video cut just now is no longer pending: it leaves its queue.
         open_now = {c.url for c in candidates if c.status == "pending"}
@@ -2143,9 +2168,9 @@ class FootageBuilder:
         window = clip_window(candidate.source_duration) if owned else None
         if owned and moment:  # a long video's caption moment (spec 2026-11-15, 4.4)
             window = section(float(moment))
-        if candidate.url in state.downloads and candidate.url in state.matches.values():
-            state.downloads[candidate.url].replace(path)
-            window = None
+        probe = state.downloads.get(candidate.url)
+        if window is None and probe is not None and probe.is_file():
+            probe.replace(path)  # a short clip, whole: the comparison downloaded the same file
         elif owned:
             try:
                 await self._ports.downloader.download(source, window, path)
