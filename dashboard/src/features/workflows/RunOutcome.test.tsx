@@ -94,6 +94,9 @@ test("a failed run says why, and never that it met no problems", () => {
   cleanup();
   view = outcome(failed, [...clean, xDown]);  // the problem below may be the reason
   expect(view.queryByText("This run did not record why it failed.")).toBeNull();
+  cleanup();
+  view = outcome(failed, [step(1, "source.video_too_large", { kind: "error" })], "id");
+  expect(view.getByText("Video terlalu panjang untuk diunduh. Pakai yang lebih pendek.")).toBeDefined();
 });
 
 test("a run that made nothing does not claim success", () => {

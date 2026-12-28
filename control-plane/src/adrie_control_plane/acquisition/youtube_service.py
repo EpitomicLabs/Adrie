@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import shutil
 import tempfile
 import threading
@@ -455,6 +456,8 @@ class YouTubeAcquirer:
                 choice = select_formats(info.get("formats"), parsed.duration_seconds)
                 if choice is None:
                     reason = AcquisitionReason.MEDIA_VALIDATION_FAILED
+                    if select_formats(info.get("formats"), parsed.duration_seconds, math.inf):
+                        await progress.step("source.video_too_large")
                 else:
                     try:
                         media = [
