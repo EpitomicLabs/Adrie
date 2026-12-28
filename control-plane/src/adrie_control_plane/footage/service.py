@@ -226,10 +226,9 @@ MAX_TRACE_QUERY = 80
 MAX_TRACE_LISTINGS = 3  # creator listings are browser work; a run traces few accounts
 COPY_SHARES = (0.2, 0.5, 0.8)  # the frames a copy is first tried on, and read for text
 # Frame pairs a copy check may compare one by one, about 10 ms each on the VPS; above it the
-# matching moments are looked up first, for the three frames above and then for six more.
+# matching moments are looked up first.
 MATRIX_PAIRS = 3_000
-MORE_SHARES = (0.05, 0.3, 0.4, 0.6, 0.7, 0.95)
-FAR_FRAMES = 16
+FAR_FRAMES = 8
 ORIGINAL_SOURCES = ("creator", "trace")
 # Spec 2026-12-06 overlaid repost, goal 3: the credited account's most played uploads before
 # the repost, listed although off the story, only to be tried as the main's original.
@@ -2716,14 +2715,14 @@ class FootageBuilder:
         return is_copy(await self._ports.matcher.matrix(frames, other))
 
     async def _copy_of_long(self, frames: list[Any], other: list[Any]) -> bool:
-        """The same verdict where the whole matrix would outlast the check. Nine of its rows,
-        each looked up in all of `other`: only the best places are compared, and the rest of
-        the row is taken from frames spread over `other`."""
+        """The same verdict where the whole matrix would outlast the check: each frame is looked
+        up in all of `other`, only its best places are compared, and frames spread over `other`
+        stand for the rest of the row. Three frames first, as above, then all."""
         matcher: Any = self._ports.matcher
         far = other[:: max(1, len(other) // FAR_FRAMES)]
         matrix: list[list[int]] = [[] for _ in frames]
-        for shares in (COPY_SHARES, MORE_SHARES):
-            at = [int(len(frames) * share) for share in shares]
+        first = {int(len(frames) * share) for share in COPY_SHARES}
+        for at in (sorted(first), [i for i in range(len(frames)) if i not in first]):
             found = await matcher.moments([frames[index] for index in at], other)
             for index, places in zip(at, found, strict=True):
                 near = [other[place] for place in places]
