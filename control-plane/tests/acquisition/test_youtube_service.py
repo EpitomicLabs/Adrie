@@ -404,6 +404,31 @@ async def test_a_pasted_links_file_comes_from_an_address_that_serves_it(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("side", "megabytes", "asked"),
+    [(1080, 38, 1080), (1080, 150, 720), (1080, 332, 480), (720, 150, 480), (480, 300, 480)],
+)
+async def test_a_large_file_is_asked_for_in_a_smaller_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, side: int, megabytes: int, asked: int
+) -> None:
+    """Through a proxy a file comes at about 1 MB/s, and the download has 150 s."""
+    from adrie_control_plane.footage.adapters import downloader
+
+    sorts: list[Any] = []
+
+    def describe(url: str, options: dict[str, Any]) -> dict[str, Any]:
+        sorts.append(options.get("format_sort"))
+        raise RuntimeError("ERROR: Video unavailable")
+
+    monkeypatch.setattr(downloader, "_describe", describe)
+    client, _ = _routed({"fresh": None}, [])
+    choice = FormatChoice("137", "140", side, megabytes * 1_000_000)
+    with pytest.raises(MediaMaterializationError):
+        await client.download(URL, choice, tmp_path)
+    assert sorts[0] == [f"res:{asked}"]
+
+
+@pytest.mark.asyncio
 async def test_a_file_no_address_serves_is_a_media_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

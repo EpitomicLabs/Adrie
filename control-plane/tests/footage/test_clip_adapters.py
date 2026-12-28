@@ -630,3 +630,85 @@ async def test_a_stalled_youtube_file_ends_with_the_clip(
             downloader.download("https://youtu.be/abc", None, tmp_path / "c.mp4"), 5
         )
     assert stopped.is_set() and list(tmp_path.iterdir()) == []
+
+
+def _picked(options: dict[str, Any], sizes: list[tuple[int, int]], *, joined: bool) -> str:
+    """The picture yt-dlp itself chooses with `options` among H.264 files of `sizes`."""
+    from yt_dlp import YoutubeDL
+
+    def file(name: str, **more: Any) -> dict[str, Any]:
+        url = f"https://h/{name}.mp4"
+        return {"format_id": name, "url": url, "protocol": "https", "ext": "mp4", **more}
+
+    sound = "mp4a.40.2" if joined else "none"
+    formats = [
+        file(f"{w}x{h}", width=w, height=h, vcodec="avc1.64", acodec=sound) for w, h in sizes
+    ]
+    if not joined:
+        formats.insert(0, file("sound", vcodec="none", acodec="mp4a.40.2") | {"ext": "m4a"})
+    info = {"id": "x", "title": "x", "extractor": "t", "extractor_key": "T", "formats": formats}
+    keep = {k: options[k] for k in ("format", "format_sort") if k in options}
+    with YoutubeDL({"quiet": True, "logger": _Silent(), **keep}) as ydl:
+        chosen = ydl.process_video_result(info, download=False)
+    return str((chosen.get("requested_formats") or [chosen])[0]["format_id"])
+
+
+UPRIGHT = [(360, 640), (720, 1280), (1080, 1920)]
+WIDE = [(640, 360), (1280, 720), (1920, 1080)]
+
+
+@pytest.mark.parametrize(
+    ("limit", "sizes", "expected"),
+    [
+        (720, UPRIGHT, "720x1280"),  # every Short came as 360x640 (2026-12-28)
+        (720, WIDE, "1280x720"),
+        (1080, UPRIGHT, "1080x1920"),
+        (720, [(360, 640), (1080, 1920)], "360x640"),
+    ],
+)
+async def test_a_youtube_clip_is_limited_by_its_short_side(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+    sizes: list[tuple[int, int]],
+    expected: str,
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    async def lookup() -> str | None:
+        return None
+
+    def describe(url: str, options: dict[str, Any]) -> dict[str, Any]:
+        seen.append(options)
+        return {}
+
+    def read(info: dict[str, Any], way: str, window: object, out: Path, stop: object) -> float:
+        out.write_bytes(b"x")
+        return 0.0
+
+    monkeypatch.setattr(downloader_module, "_describe", describe)
+    monkeypatch.setattr(downloader_module, "read_span", read)
+    clips = YtDlpClipDownloader("ffmpeg", route=SignedOutRoute(lookup), short_side=limit)
+    await clips.download("https://youtu.be/x", None, tmp_path / "c.mp4")
+    assert _picked(seen[0], sizes, joined=False) == expected
+
+
+@pytest.mark.parametrize(
+    ("sizes", "expected"),
+    [(UPRIGHT, "720x1280"), (WIDE, "1280x720"), ([(320, 568), (720, 1280)], "720x1280")],
+)
+async def test_an_upright_x_clip_is_not_the_small_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sizes: list[tuple[int, int]], expected: str
+) -> None:
+    """Nine of twelve stored X clips were 320 or 384 wide; three of four posts offer 720x1280."""
+    seen: list[dict[str, Any]] = []
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        seen.append(options)
+        Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"x")
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
+    await YtDlpClipDownloader("ffmpeg").download(
+        "https://x.com/a/status/1", None, tmp_path / "c.mp4"
+    )
+    assert _picked(seen[0], sizes, joined=True) == expected
