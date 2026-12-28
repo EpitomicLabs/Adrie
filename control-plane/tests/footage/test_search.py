@@ -1,7 +1,8 @@
-"""Keyword search for footage: TikTok and YouTube per query, X in one signed-in session."""
+"""Keyword search for footage: TikTok and YouTube per query, X under one lease."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -16,55 +17,44 @@ from adrie_control_plane.acquisition.models import (
 )
 from adrie_control_plane.acquisition.youtube_service import YtDlpError
 from adrie_control_plane.attribution.adapters.discovery import ProfileDiscoverer
-from adrie_control_plane.attribution.adapters.frames import ToolMissing
 from adrie_control_plane.footage.adapters.search import PlatformSearch
-from adrie_control_plane.footage.adapters.x_search import XSearchDiscovery, _answer, parse_search
+from adrie_control_plane.footage.adapters.x_search import XSearchDiscovery, parse_search
 from adrie_control_plane.footage.adapters.youtube import YouTubeSearchDiscovery
 
 
-def _tweet(rest_id: str, *, video: bool = True, retweet: bool = False) -> dict[str, Any]:
-    media = [
-        {
-            "type": "video",
-            "video_info": {"duration_millis": 42_000, "aspect_ratio": [9, 16], "variants": []},
-        }
-    ]
-    legacy: dict[str, Any] = {
-        "full_text": f"banjir di kemang {rest_id} https://t.co/abc",
-        "created_at": "Wed Oct 14 10:00:00 +0000 2026",
-        "favorite_count": 12,
-        "reply_count": 3,
-        "retweet_count": 4,
-        "lang": "in",
-    }
-    if video:
-        legacy["extended_entities"] = {"media": media}
-    if retweet:
-        legacy["retweeted_status_result"] = {"result": {"__typename": "Tweet"}}
+def _tweet(rest_id: str, *, kind: str = "video") -> dict[str, Any]:
+    """One result as the search page holds it since 2026-12 (names and words are made up)."""
+    media: dict[str, Any] = {"__typename": "ApiMediaEntity", "type": kind}
+    if kind == "video":
+        media["video_info"] = {"duration_millis": 42_000, "variants": []}
     return {
         "__typename": "Tweet",
         "rest_id": rest_id,
         "core": {"user_results": {"result": {"core": {"screen_name": "warga_kemang"}}}},
-        "legacy": legacy,
+        "details": {
+            "full_text": f'banjir &amp; macet <b>"di kemang" {rest_id} https://t.co/abc',
+            "created_at_ms": 1_791_972_000_000,
+        },
+        "counts": {"favorite_count": 12, "reply_count": 3, "retweet_count": 4, "quote_count": 1},
         "views": {"count": "1500"},
+        "media_entities2": [media],
     }
 
 
 def _timeline(*tweets: dict[str, Any]) -> dict[str, Any]:
-    entries = [
-        {"content": {"itemContent": {"tweet_results": {"result": tweet}}}} for tweet in tweets
-    ]
-    return {
-        "data": {
-            "search_by_raw_query": {
-                "search_timeline": {
-                    "timeline": {
-                        "instructions": [{"type": "TimelineAddEntries", "entries": entries}]
-                    }
-                }
-            }
-        }
-    }
+    items = [{"item": {"itemContent": {"tweet_results": {"result": t}}}} for t in tweets]
+    entries = [{"content": {"items": items}}]
+    timeline = {"instructions": [{"type": "TimelineAddEntries", "entries": entries}]}
+    return {"data": {"search_by_raw_query": {"search_timeline": {"timeline": timeline}}}}
+
+
+def _page(*bodies: dict[str, Any]) -> str:
+    """The page's own script: each answer is a JSON text inside a JavaScript string."""
+    answers = "".join(
+        "$R[1]={kind:0,value:" + json.dumps(json.dumps(body)).replace("<", "\\x3C") + "};"
+        for body in ({"data": {"viewer": {"id": "1"}}}, *bodies)
+    )
+    return f"<html><body><script>{answers}</script></body></html>"
 
 
 def test_parse_search_keeps_video_tweets_in_order() -> None:
@@ -72,8 +62,7 @@ def test_parse_search_keeps_video_tweets_in_order() -> None:
         [
             _timeline(
                 _tweet("1000000001"),
-                _tweet("1000000002", video=False),
-                _tweet("1000000003", retweet=True),
+                _tweet("1000000002", kind="photo"),
                 _tweet("1000000004"),
             )
         ],
@@ -82,11 +71,11 @@ def test_parse_search_keeps_video_tweets_in_order() -> None:
     assert [v.post_id for v in result.videos] == ["1000000001", "1000000004"]
     first = result.videos[0]
     assert str(first.canonical_url) == "https://x.com/warga_kemang/status/1000000001"
-    assert first.caption == "banjir di kemang 1000000001"
+    assert first.caption == 'banjir & macet <b>"di kemang" 1000000001'
     assert first.duration_seconds == 42.0
     assert first.published_at == "2026-10-14T10:00:00Z"
     assert first.engagement == {"like": 12, "comment": 3, "share": 4, "play": 1500}
-    assert result.drops == DiscoveryDrops(photo_posts=1, invalid=1)
+    assert result.drops == DiscoveryDrops(photo_posts=1)
 
 
 def test_an_empty_timeline_is_an_answer_not_a_failure() -> None:
@@ -94,96 +83,84 @@ def test_an_empty_timeline_is_an_answer_not_a_failure() -> None:
     assert result.videos == [] and result.reason is None and result.exhausted
 
 
-class _Entry:
-    def __init__(self, body: dict[str, Any], status: int = 200) -> None:
-        self.status = status
-        self._body = body
-
-    def json(self) -> dict[str, Any]:
-        return self._body
-
-
 class _Response:
-    def __init__(self, captured: list[Any], url: str = "") -> None:
-        self.captured_xhr = captured
-        self.status = 200
+    def __init__(self, page: str, url: str = "", status: int = 200) -> None:
+        self.body = page.encode()
         self.url = url
+        self.status = status
 
 
-class _Session:
-    """One browser session; each fetch answers with the next page's captured responses."""
+def _x(pages: list[_Response | Exception], seen: list[str]) -> XSearchDiscovery:
+    left = list(pages)
 
-    def __init__(
-        self, pages: list[list[Any]], seen: list[str], urls: dict[int, str] | None = None
-    ) -> None:
-        self._pages = list(pages)
-        self._seen = seen
-        self._urls = urls or {}
-        self.closed = False
-
-    async def __aenter__(self) -> _Session:
-        return self
-
-    async def __aexit__(self, *args: object) -> None:
-        self.closed = True
-
-    async def fetch(self, url: str, **kwargs: object) -> _Response:
-        final = self._urls.get(len(self._seen), url)  # a JavaScript redirect changes the final URL
-        self._seen.append(url)
-        return _Response(self._pages.pop(0) if self._pages else [], final)
-
-
-def _x(
-    pages: list[list[Any]],
-    seen: list[str],
-    sessions: list[_Session],
-    urls: dict[int, str] | None = None,
-) -> XSearchDiscovery:
-    def factory(**kwargs: Any) -> _Session:
-        assert kwargs["capture_xhr"] == r"/SearchTimeline"
-        session = _Session(pages, seen, urls)
-        sessions.append(session)
-        return session
+    async def get(url: str, **kwargs: Any) -> _Response:
+        assert kwargs["impersonate"] == "chrome" and kwargs["timeout"] == 30
+        seen.append(url)
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     pauses: list[float] = []
 
     async def sleep(seconds: float) -> None:
         pauses.append(seconds)
 
-    discovery = XSearchDiscovery(factory, sleep=sleep, pause=lambda: 7.0)
+    discovery = XSearchDiscovery(get, sleep=sleep, pause=lambda: 7.0)
     discovery.pauses = pauses  # type: ignore[attr-defined]
     return discovery
 
 
-async def test_one_session_searches_every_query_with_a_pause_between() -> None:
+FOUND = _Response(_page(_timeline(_tweet("1000000001"))))
+EMPTY = _Response(_page(_timeline()))
+
+
+async def test_every_query_is_one_plain_request_with_a_pause_between() -> None:
+    """X answers inside the page since 2026-12: no browser (wf_9e29226f found nothing)."""
     seen: list[str] = []
-    sessions: list[_Session] = []
-    discovery = _x(
-        [[_Entry(_timeline(_tweet("1000000001")))], [_Entry(_timeline())], []], seen, sessions
-    )
-    batch = await discovery.search_many(["banjir kemang", "topik sepi", "tanpa respons"], 8)
-    assert len(sessions) == 1 and sessions[0].closed
+    discovery = _x([FOUND, EMPTY], seen)
+    batch = await discovery.search_many(["banjir kemang", "topik sepi"], 8)
     assert seen == [
         "https://x.com/search?q=banjir%20kemang&f=video&src=typed_query",
         "https://x.com/search?q=topik%20sepi&f=video&src=typed_query",
-        "https://x.com/search?q=tanpa%20respons&f=video&src=typed_query",
     ]
-    assert discovery.pauses == [7.0, 7.0]  # type: ignore[attr-defined]
+    assert discovery.pauses == [7.0]  # type: ignore[attr-defined]
     assert [v.post_id for v in batch.found["banjir kemang"]] == ["1000000001"]
     assert batch.found["topik sepi"] == []  # an empty answer is cached as empty
-    assert "tanpa respons" not in batch.found  # nothing captured: unknown, never cached
     assert not batch.refused and not batch.unavailable
 
 
 @pytest.mark.parametrize(
-    "refusal", [_Entry({}, status=429), _Entry({"errors": [{"code": 88, "message": "Rate limit"}]})]
+    "refusal",
+    [
+        _Response("", status=429),
+        _Response(_page({"errors": [{"code": 88, "message": "Rate limit"}]})),
+        # A suspended account (2026-12-28): a page, a 200, and an error where the answer belongs.
+        _Response(
+            _page(
+                {
+                    "data": {"search_by_raw_query": {"id": "a", "search_timeline": {"id": "b"}}},
+                    "errors": [{"message": "ProductDisabled (DenySuspendedUsers)"}],
+                }
+            )
+        ),
+    ],
 )
-async def test_a_refusal_stops_the_remaining_queries(refusal: _Entry) -> None:
+async def test_a_refusal_stops_the_remaining_queries(refusal: _Response) -> None:
     seen: list[str] = []
-    batch = await _x([[refusal], [_Entry(_timeline(_tweet("1000000001")))]], seen, []).search_many(
-        ["pertama", "kedua"], 8
-    )
+    batch = await _x([refusal, FOUND], seen).search_many(["pertama", "kedua"], 8)
     assert batch.refused and batch.found == {} and len(seen) == 1
+
+
+@pytest.mark.parametrize("page", ["<html></html>", _page(), _page({"data": {"other": 1}})])
+async def test_a_page_without_an_answer_is_never_silent(
+    page: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """X moved its answer once and every search stayed quietly empty (wf_9e29226f)."""
+    seen: list[str] = []
+    batch = await _x([FOUND, _Response(page), FOUND], seen).search_many(["a", "b", "c"], 8)
+    assert batch.unavailable and not batch.refused and list(batch.found) == ["a"]
+    assert len(seen) == 2 and "x search page unreadable" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -195,32 +172,9 @@ async def test_a_refusal_stops_the_remaining_queries(refusal: _Entry) -> None:
 )
 async def test_a_redirect_to_a_signed_out_path_is_a_login_wall(wall: str) -> None:
     seen: list[str] = []
-    batch = await _x(
-        [[_Entry(_timeline(_tweet("1000000001")))], [], []], seen, [], {1: wall}
-    ).search_many(["pertama", "kedua", "ketiga"], 8)
+    batch = await _x([FOUND, _Response("", wall), FOUND], seen).search_many(["a", "b", "c"], 8)
     assert batch.login_wall and not batch.refused and len(seen) == 2
-    assert [v.post_id for v in batch.found["pertama"]] == ["1000000001"]
-
-
-async def test_an_empty_timeline_without_a_redirect_is_not_a_login_wall() -> None:
-    batch = await _x([[_Entry(_timeline())]], [], []).search_many(["sepi"], 8)
-    assert not batch.login_wall and batch.found == {"sepi": []}
-
-
-async def test_a_missing_tool_is_an_error_not_unavailable() -> None:
-    def missing(**kwargs: Any) -> Any:
-        raise ToolMissing("camoufox_missing")
-
-    with pytest.raises(ToolMissing, match="camoufox_missing"):
-        await XSearchDiscovery(missing).search_many(["banjir"], 8)
-
-
-async def test_a_browser_that_cannot_start_is_unavailable() -> None:
-    def broken(**kwargs: Any) -> Any:
-        raise RuntimeError("no browser")
-
-    batch = await XSearchDiscovery(broken).search_many(["banjir"], 8)
-    assert batch.unavailable and not batch.refused and batch.found == {}
+    assert [v.post_id for v in batch.found["a"]] == ["1000000001"]
 
 
 class _Lease:
@@ -435,6 +389,35 @@ async def _no_sleep(seconds: float) -> None:
     return None
 
 
+@pytest.mark.parametrize(
+    ("listing", "reason"),
+    [
+        ({"entries": []}, None),  # YouTube found nothing: an answer, not a failed search
+        ({}, DiscoveryReason.NO_DATA),
+    ],
+)
+async def test_a_youtube_search_that_finds_nothing_is_answered(
+    listing: dict[str, Any], reason: DiscoveryReason | None
+) -> None:
+    """wf_2f1de844: an empty answer was shown as a failed search and asked for an account."""
+
+    class Client(_YtClient):
+        async def listing(self, url: str, limit: int) -> dict[str, Any]:
+            return listing
+
+    leases = _Leases(free=False)
+    search = PlatformSearch(
+        ProfileDiscoverer(
+            {"youtube": lambda access, scratch: YouTubeSearchDiscovery(Client())},  # type: ignore[arg-type,dict-item]
+            leases=leases,  # type: ignore[arg-type]
+        ),
+        leases,  # type: ignore[arg-type]
+    )
+    batch = await search.search("youtube", ["banjir kemang"], 8)
+    assert batch.found == ({"banjir kemang": []} if reason is None else {})
+    assert leases.leased == ([] if reason is None else ["youtube"])
+
+
 async def test_one_bad_video_does_not_stop_or_block_a_youtube_search() -> None:
     client = _FailingYtClient({0})
     result = await YouTubeSearchDiscovery(client, sleep=_no_sleep).discover(  # type: ignore[arg-type]
@@ -452,57 +435,51 @@ async def test_a_youtube_search_where_every_detail_fails_reports_the_reason() ->
     assert result.videos == [] and result.reason is DiscoveryReason.BLOCKED
 
 
-def test_a_capture_with_an_unknown_status_is_not_a_refusal() -> None:
-    class Odd:
-        status = None
-
-        def json(self) -> dict[str, Any]:
-            return {}
-
-    result = _answer(_Response([Odd()]), 8)
-    assert result.reason is DiscoveryReason.NO_DATA
+async def test_a_youtube_search_stops_once_two_details_are_refused() -> None:
+    """Every refusal costs several addresses: five of them held a search for minutes."""
+    client = _FailingYtClient(None, AcquisitionReason.REQUEST_BLOCKED)
+    await YouTubeSearchDiscovery(client, sleep=_no_sleep).discover(  # type: ignore[arg-type]
+        KeywordDiscovery(query="banjir kemang", limit=8)
+    )
+    assert len(client.extracted) == 2
 
 
-async def test_a_fetch_that_times_out_keeps_the_earlier_answer() -> None:
-    sessions: list[_Session] = []
+async def test_a_slow_youtube_search_answers_with_what_it_has(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from adrie_control_plane.footage.adapters import youtube
 
-    class Timing(_Session):
-        async def fetch(self, url: str, **kwargs: object) -> _Response:
-            if self._seen:
-                self._seen.append(url)
-                raise TimeoutError
-            return await super().fetch(url, **kwargs)
+    monkeypatch.setattr(youtube, "DETAIL_SECONDS", 0.0)
+    client = _YtClient()
+    result = await YouTubeSearchDiscovery(client, sleep=_no_sleep).discover(  # type: ignore[arg-type]
+        KeywordDiscovery(query="banjir kemang", limit=8)
+    )
+    assert len(client.extracted) == 1 and len(result.videos) == 1 and result.reason is None
 
-    def factory(**kwargs: Any) -> _Session:
-        session = Timing([[_Entry(_timeline(_tweet("1000000001")))]], [])
-        sessions.append(session)
-        return session
 
-    async def sleep(seconds: float) -> None:
+def test_youtube_searches_share_one_signed_out_route() -> None:
+    from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
+    from adrie_control_plane.footage.adapters.search import build_platform_search
+
+    async def lookup() -> str | None:
         return None
 
-    batch = await XSearchDiscovery(factory, sleep=sleep, pause=lambda: 1.0).search_many(
-        ["a", "b"], 8
-    )
+    route = SignedOutRoute(lookup)
+    discoverer = build_platform_search(None, route)._discoverer
+    first, second = (discoverer._factories["youtube"](None, None) for _ in range(2))  # type: ignore[arg-type]
+    assert first._client._route is route and second._client._route is route
+
+
+async def test_a_request_that_times_out_keeps_the_earlier_answer() -> None:
+    batch = await _x([FOUND, TimeoutError()], []).search_many(["a", "b"], 8)
     assert [v.post_id for v in batch.found["a"]] == ["1000000001"]
-    assert batch.unavailable and not batch.refused and sessions[0].closed
-
-
-PROXY_REFUSED = "Page.goto: net::ERR_PROXY_AUTH_UNSUPPORTED at https://x.com/search"
+    assert batch.unavailable and not batch.refused and not batch.proxy_failed
 
 
 async def test_an_x_search_that_dies_on_the_proxy_says_so() -> None:
-    class Refused(_Session):
-        async def fetch(self, url: str, **kwargs: object) -> _Response:
-            raise RuntimeError(PROXY_REFUSED)
-
-    def dead_browser(**kwargs: Any) -> Any:
-        raise RuntimeError(PROXY_REFUSED)
-
-    fetching = await XSearchDiscovery(lambda **kwargs: Refused([], [])).search_many(["a"], 8)
-    starting = await XSearchDiscovery(dead_browser).search_many(["a"], 8)
-    for batch in (fetching, starting):
-        assert batch.proxy_failed and batch.unavailable and not batch.refused
+    refused = RuntimeError("Failed to perform, curl: (56) CONNECT tunnel failed, response 407")
+    batch = await _x([refused], []).search_many(["a"], 8)
+    assert batch.proxy_failed and batch.unavailable and not batch.refused
 
 
 @pytest.mark.parametrize(
@@ -543,98 +520,3 @@ async def test_an_x_proxy_failure_marks_the_proxy_not_the_account(
         check=check,  # type: ignore[arg-type]
     ).search("x", ["a"], 8)
     assert batch.failed and seen == [released] and checked == ["http://1.2.3.4:80"]
-
-
-async def test_an_x_search_page_is_tried_once() -> None:
-    """Scrapling tries a page three times: a page that never loads held a run for three minutes
-    a round (wf_52108d7e4944287a077f1726)."""
-    opened: list[dict[str, Any]] = []
-
-    def factory(**kwargs: Any) -> _Session:
-        opened.append(kwargs)
-        return _Session([[]], [])
-
-    await XSearchDiscovery(factory).search_many(["a"], 8)
-    assert opened[0]["retries"] == 1
-
-
-def _keyword_result(reason: DiscoveryReason | None, *videos: DiscoveredVideo) -> DiscoveryResult:
-    return DiscoveryResult(
-        kind="keyword",
-        videos=list(videos),
-        pages=0,
-        exhausted=False,
-        drops=DiscoveryDrops(),
-        reason=reason,
-    )
-
-
-def _found() -> DiscoveredVideo:
-    return DiscoveredVideo(
-        post_id="7400000000000000001",
-        owner_handle="warga",
-        canonical_url="https://www.tiktok.com/@warga/video/7400000000000000001",
-    )
-
-
-class _AccountLeases(_Leases):
-    async def lease(self, platform: str) -> Any:
-        from types import SimpleNamespace
-
-        return SimpleNamespace(access="signed in") if await super().lease(platform) else None
-
-
-async def _tiktok_searches(
-    signed_in: DiscoveryResult | Exception, leases: _Leases, queries: list[str]
-) -> tuple[Any, list[bool]]:
-    """Signed out, TikTok captures nothing; with an account it answers `signed_in`."""
-    runs: list[bool] = []
-
-    class Discovery:
-        def __init__(self, access: object) -> None:
-            self.access = access
-
-        async def discover(self, request: KeywordDiscovery) -> DiscoveryResult:
-            runs.append(self.access is not None)
-            if self.access is None:
-                return _keyword_result(DiscoveryReason.NO_DATA)
-            if isinstance(signed_in, Exception):
-                raise signed_in
-            return signed_in
-
-    discoverer = ProfileDiscoverer(
-        {"tiktok": lambda access, scratch: Discovery(access)},
-        leases=leases,  # type: ignore[arg-type]
-    )
-    return await PlatformSearch(discoverer, leases).search("tiktok", queries, 8), runs  # type: ignore[arg-type]
-
-
-async def test_a_tiktok_search_that_captured_nothing_asks_again_with_an_account() -> None:
-    leases = _AccountLeases()
-    batch, runs = await _tiktok_searches(_keyword_result(None, _found()), leases, ["a"])
-    assert runs == [False, True] and leases.outcomes == ["success"]
-    assert [video.owner_handle for video in batch.found["a"]] == ["warga"] and not batch.failed
-
-
-@pytest.mark.parametrize(
-    "signed_in",
-    [
-        _keyword_result(DiscoveryReason.NO_DATA),
-        _keyword_result(DiscoveryReason.CAPTCHA),
-        RuntimeError("the browser died"),
-    ],
-)
-async def test_a_search_no_one_answered_is_not_kept_and_the_next_query_runs(
-    signed_in: DiscoveryResult | Exception,
-) -> None:
-    batch, runs = await _tiktok_searches(signed_in, _AccountLeases(), ["a", "b"])
-    # No entry, since a run caches each for a day; not failed, since that ends a run early.
-    assert batch.found == {} and not batch.failed
-    assert runs == [False, True, False, True]
-
-
-async def test_a_silent_search_without_a_free_account_lets_the_next_query_run() -> None:
-    batch, runs = await _tiktok_searches(
-        _keyword_result(None, _found()), _AccountLeases(free=False), ["a", "b"]
-    )
-    assert batch.found == {} and not batch.failed and runs == [False, False]

@@ -1661,6 +1661,137 @@ async def test_a_suspect_of_a_case_beside_the_post_never_joins_its_story(
     assert "korban tiket GRUP lapor polisi" in _searched(search)
 
 
+def _suspect_card() -> Any:
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    return ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga pelaku")],
+        event="Penipuan tiket konser GRUP",
+        queries=["penipuan tiket GRUP"],
+    )
+
+
+class BackgroundJudge(Judge):
+    def __init__(self, shows_suspect: str) -> None:
+        super().__init__()
+        self.shows_suspect = shows_suspect
+        self.background: list[bool] = []
+
+    async def judge(self, frames: Any, visual: str, **asked: Any) -> FootageAnswer:
+        self.background.append(asked.pop("background", False))
+        answer = await super().judge(frames, visual, **asked)
+        return answer.model_copy(update={"shows_suspect": self.shows_suspect})
+
+
+REPORTS = "Puluhan korban penipuan tiket konser GRUP melapor ke polisi"
+
+
+async def test_victims_reports_stand_behind_a_named_suspects_story_as_background(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_9e29226f kept no clip at all; the operator lets such reports in as background."""
+    from adrie_control_plane.domain.prompts import BACKGROUND_NOTE
+
+    named = _video(1, caption="Budi Contoh dan penipuan tiket konser GRUP")
+    judge = BackgroundJudge("no")
+    await _builder(
+        store,
+        search=Search(_hits(named, _video(2, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1)}),  # the background clip shows no face of the subject
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    said = {clip.url: clip.description or "" for clip in store.admitted("wf_a")}
+    assert set(said) == {_url(1), _url(2)} and sorted(judge.background) == [False, True]
+    assert said[_url(2)].startswith(BACKGROUND_NOTE)
+    assert BACKGROUND_NOTE not in said[_url(1)]
+
+
+async def test_a_background_clip_that_shows_a_suspect_is_refused(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    await _builder(
+        store,
+        search=Search(_hits(_video(1, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=BackgroundJudge("yes"),
+        card=Cards(_suspect_card()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == ("rejected", "story")
+
+
+async def test_a_background_clip_whose_screen_names_a_suspect_costs_no_vision_call(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage import service
+
+    real = service.analyze_main_ocr
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        kwargs["collected_frames"].append(["TERSANGKA PENIPUAN TIKET", "DITANGKAP"])
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    judge = BackgroundJudge("no")
+    await _builder(
+        store,
+        search=Search(_hits(_video(1, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == ("rejected", "story") and judge.background == []
+
+
+async def test_a_list_of_accused_people_is_never_footage(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """wf_2f1de844 kept only a clip titled "DAFTAR NAMA PENIPU", as its caption also named the
+    post's suspect (operator, 2026-12-28)."""
+    from adrie_control_plane.footage import service
+
+    real = service.analyze_main_ocr
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        kwargs["collected_frames"].append(["DAFTAR NAMA PENIPU", "TIKET GRUP"])
+        return await real(*args, **kwargs)
+
+    listed = _video(1, caption="Daftar penipu tiket GRUP: 1. PW 2. Budi Contoh")
+    on_screen = _video(2, caption="Budi Contoh dan penipuan tiket konser GRUP")
+    judge = BackgroundJudge("yes")
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    await _builder(
+        store,
+        search=Search(_hits(listed, on_screen, query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1), _url(2)}),
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    assert [(row.status, row.reason) for row in store.candidates("wf_a")] == [
+        ("rejected", "story")
+    ] * 2
+    assert judge.background == []  # refused before any paid call
+
+
+async def test_tiktok_answers_with_more_results_than_the_others(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """The one video naming the suspect was TikTok's 10th result; a run read eight."""
+    limits: dict[str, int] = {}
+
+    class Counting(Search):
+        async def search(self, platform: str, queries: Sequence[str], limit: int) -> SearchBatch:
+            limits[platform] = limit
+            return await super().search(platform, queries, limit)
+
+    await _builder(store, search=Counting()).build(_inputs(tmp_path))
+    assert limits == {"tiktok": 20, "youtube": 8, "x": 8}
+
+
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
     store: FootageStore, tmp_path: Path
 ) -> None:

@@ -48,6 +48,7 @@ from adrie_control_plane.attribution.candidates import (
 from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import AttributionError, Frame, Transcriber
+from adrie_control_plane.domain.prompts import BACKGROUND_NOTE
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.embedder import cosine
 from adrie_control_plane.footage.adapters.photos import PhotoError
@@ -58,10 +59,12 @@ from adrie_control_plane.footage.context import (
     PERSON_VISUAL,
     PERSON_WINDOW,
     REFINE_PROMPT,
+    SUSPECT_WORDS,
     WINDOW_BEFORE,
     CardModel,
     ContextCard,
     account_ref,
+    background_report,
     card_material,
     card_names,
     card_objects,
@@ -75,6 +78,7 @@ from adrie_control_plane.footage.context import (
     has_event_term,
     in_window,
     keep_story,
+    lists_accused,
     named_suspect,
     names_discussed_with_context,
     names_subject,
@@ -163,9 +167,13 @@ logger = logging.getLogger(__name__)
 
 MAX_FOOTAGE = 8  # spec 10.6
 MAX_OLD = 2  # clips older than 30 days per run (spec 10.12, revision 5)
+# What a background clip has to show, whatever its search asked for.
+BACKGROUND_VISUAL = "victims telling what happened, or people or police at a police station"
 MAX_DISCUSSES = 1  # clips that talk about the subject without showing them (10.12)
 PER_QUERY = 2
 RESULTS_PER_QUERY = 8
+# TikTok pages its answer, and the one video naming a suspect was its 10th (wf_2f1de844).
+TIKTOK_RESULTS = 20
 SEARCH_PLATFORMS = ("tiktok", "youtube", "x")
 CAROUSEL = "carousel"
 VISION_WIDTH = 360
@@ -982,6 +990,8 @@ class FootageBuilder:
         reposter: str = "",
         owner: str = "",
     ) -> bool:
+        if lists_accused(text):
+            return True
         # The subject's account name is no word of the caption: alone it let through a song and a
         # bare hashtag of theirs (wf_0c3bcd46), so such an upload must also say the story.
         if card.main_kind == "commentary" or has_context_word(norm(text), card):
@@ -1716,6 +1726,7 @@ class FootageBuilder:
         searched = 0
 
         async def platform(name: str) -> dict[str, list[DiscoveredVideo]] | None:
+            results = TIKTOK_RESULTS if name == "tiktok" else RESULTS_PER_QUERY
             found: dict[str, list[DiscoveredVideo]] = {}
             missing: list[str] = []
             for obj in objects:
@@ -1728,7 +1739,7 @@ class FootageBuilder:
             if missing:
                 # One call per platform: X serves every query from one lease (option A).
                 try:
-                    batch = await self._ports.search.search(name, missing, RESULTS_PER_QUERY)
+                    batch = await self._ports.search.search(name, missing, results)
                 except ToolMissing:
                     raise
                 except Exception as error:
@@ -2093,8 +2104,13 @@ class FootageBuilder:
             return await self._reject(
                 workflow, root, candidate, location, owned, "media_failed", state
             )
+        background = self._background(candidate, state)
+        screen = " ".join(text for frame in ocr_frames or [] for text in frame)
+        accuses = candidate.source != "carousel" and lists_accused(screen)
+        if accuses or (background and SUSPECT_WORDS.search(screen)):
+            return await self._reject(workflow, root, candidate, location, owned, "story", state)
         shown = True
-        if self._needs_subject_face(candidate, state):
+        if not background and self._needs_subject_face(candidate, state):
             # Spec 10.12: before the paid call, so a clip without the subject costs nothing.
             steps[candidate.url] = "faces"
             shown = await self._shows_subject(path, state)
@@ -2106,9 +2122,10 @@ class FootageBuilder:
         try:
             answer = await self._ports.judge.judge(
                 frames,
-                candidate.visual or DEFAULT_VISUAL,
-                person=person,
+                BACKGROUND_VISUAL if background else candidate.visual or DEFAULT_VISUAL,
+                person=person or background,
                 reference=state.reference,
+                **({"background": True} if background else {}),
             )
         except AttributionError:
             return await self._reject(
@@ -2119,6 +2136,13 @@ class FootageBuilder:
             "shows_object": answer.shows_object,
             "description": answer.description,
         }
+        if background:
+            if answer.shows_suspect != "no":
+                return await self._reject(
+                    workflow, root, candidate, location, owned, "story", state, **seen
+                )
+            note = f"{BACKGROUND_NOTE} {answer.description}".strip()[:300]
+            answer = answer.model_copy(update={"description": note})
         # A commentary clip is never the main's scene: no frame of it was shown (wf_3bde7dc3).
         commentary = state.card is not None and state.card.main_kind == "commentary"
         relation: Relation = (
@@ -2269,7 +2293,8 @@ class FootageBuilder:
                     facts,
                     hashes,
                 )
-            if state.card is not None and state.workspace is not None:
+            # The library files a clip under this card's names, which a background clip never says.
+            if state.card is not None and state.workspace is not None and not background:
                 await self._remember(workflow, candidate, clip, window, hashes, state)
             return True
 
@@ -2376,6 +2401,15 @@ class FootageBuilder:
 
         faces = await asyncio.to_thread(self._ports.faces.faces, path)
         return shows_subject(state.subject, faces)
+
+    @staticmethod
+    def _background(candidate: CandidateView, state: _Build) -> bool:
+        """Whether a clip is kept only as victims' reports in general (operator, 2026-12-27)."""
+        return (
+            state.card is not None
+            and candidate.source != "carousel"
+            and background_report(candidate.caption, state.card, exclude_account=state.reposter)
+        )
 
     @staticmethod
     def _needs_subject_face(candidate: CandidateView, state: _Build) -> bool:

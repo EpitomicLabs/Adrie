@@ -4,11 +4,13 @@ five most viewed results (likes, upload time, duration). Never raises."""
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 
 from adrie_control_plane.acquisition.adapters.youtube import channel_candidates, video_url
 from adrie_control_plane.acquisition.discovery import _empty
 from adrie_control_plane.acquisition.models import (
+    AcquisitionReason,
     DiscoveredVideo,
     DiscoveryDrops,
     DiscoveryReason,
@@ -24,6 +26,14 @@ from adrie_control_plane.acquisition.youtube_service import YtDlpClient, YtDlpEr
 
 SEARCH_RESULTS = 8
 DETAILS = 5
+#: Refusals before the search gives up: they are about this host, not about the videos.
+MAX_REFUSED = 2
+#: No new detail starts after this long: looking for an address that passes can be slow.
+DETAIL_SECONDS = 60.0
+
+
+def _blocked(error: YtDlpError) -> bool:
+    return error.reason in (AcquisitionReason.REQUEST_BLOCKED, AcquisitionReason.LOGIN_WALL)
 
 
 class YouTubeSearchDiscovery:
@@ -44,12 +54,18 @@ class YouTubeSearchDiscovery:
             return _empty("keyword", _reason(error))
         candidates = channel_candidates([listing], DETAILS)
         if not candidates:
-            return _empty("keyword", DiscoveryReason.NO_DATA)
+            empty = _empty("keyword", DiscoveryReason.NO_DATA)
+            # An empty list is YouTube's answer that nothing matches, not a missing answer.
+            answered = isinstance(listing.get("entries"), list)
+            return empty.model_copy(update={"reason": None}) if answered else empty
         videos: list[DiscoveredVideo] = []
         invalid = 0
         last_error: YtDlpError | None = None
+        started = time.monotonic()
         for index, video_id in enumerate(candidates):
             if index:
+                if time.monotonic() - started >= DETAIL_SECONDS:
+                    break
                 await self._sleep(DETAIL_SPACING_SECONDS)
             try:
                 info = await self._client.extract(video_url(video_id), comments=False)
@@ -57,6 +73,8 @@ class YouTubeSearchDiscovery:
                 # One private or age-gated video says nothing about the search itself.
                 last_error = error
                 invalid += 1
+                if invalid == MAX_REFUSED and not videos and _blocked(error):
+                    break
                 continue
             video = _video(info, video_id)
             if video is None:

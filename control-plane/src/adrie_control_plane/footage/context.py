@@ -382,6 +382,7 @@ GENERIC_TERMS = frozenset(
         "soal",
         "tentang",
         "terkait",
+        "oleh",
         "berita",
         "kasus",
         "momen",
@@ -618,23 +619,84 @@ def named_suspect(card: ContextCard) -> bool:
     return len(norm(name)) >= MIN_NAME and name != name.lower() and words[0] not in DESCRIBED
 
 
+# Who reports, and to whom; a clip of victims reporting shows nobody as the suspect.
+REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
+# Words of a clip about someone accused or taken in, named or not.
+SUSPECT_WORDS = re.compile(
+    ACCUSED.pattern
+    + r"|\b(?:ber)?inisial\b|\b(?:di|ter)?tangkap(?:nya)?\b|\b(?:me|pe)nangkap(?:an)?\b"
+    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus|bekuk|ciduk|borgol|gerebek)\b"
+    # "Diduga menjadi korban" is a victim; "diduga melakukan" is a suspect.
+    + r"|\bscam(?:mer)?s?\b|\bdiduga (?:kuat |telah )?(?:melakukan|terlibat|menipu|menggelapkan)\b",
+    re.IGNORECASE,
+)
+
+
+# "Daftar nama penipu", "list scammer"; not "daftar korban penipuan" or "masuk daftar tersangka".
+ACCUSED_LIST = re.compile(
+    r"(?<!masuk )\b(?:daftar|list|deretan|sederet|kumpulan)(?:\s+(?!korban\b)[\w-]+){0,2}\s+(?:"
+    + ACCUSED.pattern
+    + r"|\bscammers?\b)",
+    re.IGNORECASE,
+)
+
+
+def lists_accused(text: str) -> bool:
+    """Whether a caption or a screen presents a list of accused people. Naming the post's suspect
+    among others does not make it footage of them, and it accuses the rest (operator,
+    2026-12-28)."""
+    return ACCUSED_LIST.search(text) is not None
+
+
+def _alike_case(said: str, card: ContextCard) -> bool:
+    """Whether a text is about this kind of case: two distinctive event terms, or one and two of
+    the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
+    named = _named_words(card)
+    event_only = _terms(card.event) - named
+    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
+    if _event_match(matched, event_only):
+        return True
+    plain = {
+        word
+        for word in content_words(card.event) - named - event_only - GENERIC_TERMS
+        if len(word) >= MIN_TERM and not _YEAR.fullmatch(word)
+    }
+    own = {term for term in matched & event_only if not _YEAR.fullmatch(term)}
+    return bool(own) and sum(_says(said, word) for word in plain) >= 2
+
+
+def background_report(text: str, card: ContextCard, *, exclude_account: str = "") -> bool:
+    """Whether a clip shows, for a named suspect's story, only that victims of this kind of case
+    report it: the event's words, a report, and no word about any suspect (operator,
+    2026-12-27). It is background: it says nothing about the suspect of the post."""
+    said = norm(text)
+    if not named_suspect(card) or names_subject(said, card, exclude_account=exclude_account):
+        return False
+    return (
+        _alike_case(said, card)
+        and REPORTING.search(text) is not None
+        and SUSPECT_WORDS.search(text) is None
+    )
+
+
 def context_reason(
     text: str, card: ContextCard, *, exclude_account: str = ""
 ) -> Literal["story"] | None:
-    """None when the text names the subject, or two event terms, as whole words. A clip naming
-    only another card person is off the story (spec 10.12, revision 1). A commentary card also
-    takes two terms of one related event, or a discussed figure with a context word (spec
-    2026-11-26, 3.3). When the incident's subject is a named suspect the event is not enough: a
-    wave of alike cases shares its words, and a clip would show someone else as the suspect
-    (wf_70ee8eb1). On a commentary card an event match naming nobody also needs a topic word
-    or three terms, so a generic event vlog is off the story (spec 2026-11-27 ocr video credit,
-    3.4)."""
+    """None when the text names the subject, or two event terms, as whole words. A clip naming only
+    another card person is off the story (spec 10.12, revision 1). A commentary card also takes
+    two terms of one related event, or a discussed figure with a context word (spec 2026-11-26,
+    3.3). When the incident's subject is a named suspect the event is not enough: a wave of
+    alike cases shares its words, and a clip would show someone else as the suspect
+    (wf_70ee8eb1); only victims' reports in general pass, as background. On a commentary card an
+    event match naming nobody also needs a topic word or three terms, so a generic event vlog is
+    off the story (spec 2026-11-27 ocr video credit, 3.4)."""
     said = norm(text)
     commentary = card.main_kind == "commentary"
     if not commentary and names_subject(said, card, exclude_account=exclude_account):
         return None
     if not commentary and named_suspect(card):
-        return "story"
+        background = background_report(text, card, exclude_account=exclude_account)
+        return None if background else "story"
     if commentary and (
         names_subject_with_context(said, card, exclude_account=exclude_account)
         or names_discussed_with_context(said, card)

@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.tikwm import TikWmError
 from adrie_control_plane.acquisition.youtube_service import _Silent
 from adrie_control_plane.attribution.ports import AttributionError, Frame
@@ -250,6 +251,27 @@ async def test_the_scene_question_is_asked_only_with_a_reference(
     assert seen[1][1][0] is main and len(seen[1][1]) == 4
     assert answer.same_event == "yes"
     assert FootageAnswer(kind="footage", shows_object="no").same_event is None  # not asked
+
+
+async def test_a_background_clip_is_also_asked_for_a_suspect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompts: list[str] = []
+    answers = iter(["yes", None])
+
+    async def fake_run(self: Any, schema: Any, prompt: str, frames: Any) -> FootageAnswer:
+        prompts.append(prompt)
+        return FootageAnswer(
+            kind="footage", shows_object="yes", same_event="yes", shows_suspect=next(answers)
+        )
+
+    monkeypatch.setattr(AgnoFootageJudge, "_run", fake_run)
+    judge, frames = AgnoFootageJudge("k", "m"), [Frame(second=1.0, jpeg=b"x")]
+    answer = await judge.judge(frames, "victims", background=True)
+    assert "shows_suspect" in prompts[0] and "Answer four things." in prompts[0]
+    assert answer.shows_suspect == "yes" and answer.same_event is None  # no scene was asked
+    with pytest.raises(AttributionError, match="vision_unavailable"):  # never passes as "no"
+        await judge.judge(frames, "victims", background=True)
 
 
 async def test_an_unreferenced_check_never_carries_a_scene_answer(
@@ -501,6 +523,64 @@ async def test_no_lease_keeps_the_direct_failure(
         )
     assert str(raised.value) == "http_403"
     assert len(session.calls) == 1
+
+
+async def _rotating() -> str | None:
+    return "http://user:secret@gw.dataimpulse.com:823"
+
+
+def _refuses(first: int, ways: list[str]) -> Any:
+    """yt-dlp refused on the first ways; a later one writes the clip."""
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        ways.append(options["proxy"])
+        if len(ways) <= first:
+            raise RuntimeError("Sign in to confirm you\u2019re not a bot")
+        _writes(url, options)
+
+    return fake
+
+
+async def test_a_blocked_youtube_download_tries_fresh_addresses_before_a_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ways: list[str] = []
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _refuses(2, ways))
+    session, route = Session(), SignedOutRoute(_rotating)
+    downloader = YtDlpClipDownloader("ffmpeg", fallback_session=session, route=route)
+    await downloader.download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert ways[0] == "" and len(set(ways)) == 3 and session.calls == []
+    await downloader.download("https://youtu.be/def", None, tmp_path / "d.mp4")
+    assert ways[3] == ways[2]  # the address that worked goes first
+
+
+async def test_a_youtube_download_no_address_serves_goes_to_the_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ways: list[str] = []
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _refuses(4, ways))
+    session = Session()
+    await YtDlpClipDownloader(
+        "ffmpeg", fallback_session=session, route=SignedOutRoute(_rotating)
+    ).download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert len(ways) == 5 and ways[-1] == "http://leased" and session.ended == ["ok"]
+
+
+async def test_a_youtube_failure_that_is_no_block_tries_no_other_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ways: list[str] = []
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        ways.append(options["proxy"])
+        raise RuntimeError("Video unavailable")
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
+    with pytest.raises(ClipError):
+        await YtDlpClipDownloader("ffmpeg", route=SignedOutRoute(_rotating)).download(
+            "https://youtu.be/abc", None, tmp_path / "c.mp4"
+        )
+    assert ways == [""]
 
 
 async def test_a_leased_retry_is_logged_without_the_url(  # final review

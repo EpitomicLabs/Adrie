@@ -17,6 +17,7 @@ from adrie_control_plane.footage.context import (
     CardPerson,
     ContextCard,
     RelatedEvent,
+    background_report,
     card_material,
     card_names,
     card_objects,
@@ -26,6 +27,7 @@ from adrie_control_plane.footage.context import (
     event_terms,
     has_event_term,
     in_window,
+    lists_accused,
     names_discussed_with_context,
     names_subject,
     norm,
@@ -662,6 +664,84 @@ def test_a_clip_must_name_a_suspect_the_post_names(
     )
     assert context_reason("Penipuan tiket GRUP di Istora, pelaku diamankan", card) == reason
     assert context_reason(f"{name} bicara", card) is None or name == "HP"
+
+
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Puluhan korban penipuan tiket GRUP melapor ke polisi", True),
+        ("Ratusan orang laporkan penipuan tiket GRUP di Istora", True),
+        ("Polisi menerima 14 laporan penipuan tiket GRUP", True),
+        ("Korban penipuan tiket GRUP melapor, pelaku masih dicari", False),
+        ("Korban melapor, wanita berinisial PW menipu tiket GRUP", False),
+        ("Penipuan tiket GRUP: polisi tangkap seorang wanita usai laporan korban", False),
+        ("Korban penipuan tiket GRUP menangis", False),  # nobody reports anything
+        ("Korban investasi bodong melapor ke polisi", False),  # another kind of case
+    ],
+)
+def test_general_reports_by_victims_may_stand_behind_a_named_suspects_story(
+    text: str, general: bool
+) -> None:
+    """Operator, 2026-12-27: such clips are background, as long as they show no other suspect."""
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga pelaku")],
+        event="Penipuan tiket GRUP",
+        place="Istora",
+    )
+    assert background_report(text, card) is general
+    assert context_reason(text, card) == (None if general else "story")
+
+
+@pytest.mark.parametrize(
+    ("text", "general"),
+    [
+        ("Ratusan orang mengaku korban penipuan jastip tiket GRUP, polisi terima laporan", True),
+        ("Penipuan tiket konser GRUP, Polda terima 14 laporan", True),
+        ("14 korban penipuan tiket konser BANDLAIN lapor polisi", False),  # another concert
+        ("Korban investasi GRUP melapor ke polisi", False),  # another kind of case
+        ("Tiket GRUP dibeli oleh warga yang melapor ke panitia", False),  # "oleh" says nothing
+        ("Korban lapor polisi usai penipuan tiket konser GRUP oleh scammer ini", False),
+        ("Seorang wanita diduga melakukan penipuan tiket konser GRUP, korban melapor", False),
+        ("Seorang perempuan yang diduga terlibat penipuan tiket GRUP dilaporkan", False),
+        ("Mereka diduga menjadi korban penipuan tiket konser GRUP dan melapor", True),
+    ],
+)
+def test_a_plainly_written_event_still_has_background_clips(text: str, general: bool) -> None:
+    """wf_2f1de844: only capitalised words counted, so this event kept one word and no clip of
+    72 could ever match two."""
+    card = ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga")],
+        event="Polemik penipuan tiket konser GRUP oleh Budi",
+        place="Indonesia",
+    )
+    assert background_report(text, card) is general
+
+
+@pytest.mark.parametrize(
+    ("text", "listed"),
+    [
+        ("DAFTAR NAMA PENIPU TIKET GRUP\n1. PW\n2. Budi Contoh", True),
+        ("Daftar penipu tiket konser", True),
+        ("LIST SCAMMER TIKET", True),
+        ("Kumpulan nama-nama terduga pelaku jastip", True),
+        ("Deretan 5 tersangka penipuan tiket", True),
+        ("Daftar korban penipuan Budi Contoh", False),  # victims, not the accused
+        ("Budi Contoh, terduga penipu tiket GRUP, mengaku", False),
+        ("Tersangka masuk daftar pencarian orang", False),
+        ("Cara daftar jadi agen: pelaku usaha wajib tahu", False),
+    ],
+)
+def test_a_list_of_accused_people_is_told_from_a_story(text: str, listed: bool) -> None:
+    assert lists_accused(text) is listed
+
+
+def test_only_a_named_suspects_story_has_background_clips() -> None:
+    text = "Puluhan korban penipuan tiket GRUP melapor ke polisi"
+    event = ContextCard(event="Penipuan tiket GRUP")
+    victim = event.model_copy(update={"people": [CardPerson(name="Budi Contoh", role="korban")]})
+    named = event.model_copy(update={"people": [CardPerson(name="Budi Contoh", role="terduga")]})
+    assert not background_report(text, event) and not background_report(text, victim)
+    assert not background_report(f"{text}, Budi Contoh dicari", named)  # it is about them
 
 
 def _people(*names: str) -> ContextCard:

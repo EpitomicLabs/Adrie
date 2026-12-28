@@ -1,16 +1,18 @@
 """Footage search per platform (spec 2026-10-14, F4): TikTok and YouTube per query under the
-platform's access mode; X in one signed-in session per run (operator, 2026-10-15, option A)."""
+platform's access mode; X under one lease per run (operator, 2026-10-15, option A)."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.policy import Outcome
 from adrie_control_plane.acquisition.accounts.proxy_check import check_proxy
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.accounts.runner import Check, proxy_verdict
 from adrie_control_plane.acquisition.models import DiscoveredVideo, KeywordDiscovery
 from adrie_control_plane.attribution.adapters.discovery import (
@@ -26,7 +28,9 @@ from adrie_control_plane.footage.models import SearchBatch
 logger = logging.getLogger(__name__)
 
 
-def _youtube(access: SessionAccess | None, scratch: Path) -> Any:
+def _youtube(
+    access: SessionAccess | None, scratch: Path, route: SignedOutRoute | None = None
+) -> Any:
     from adrie_control_plane.acquisition.registry import _yt_dlp_factory
     from adrie_control_plane.acquisition.youtube_service import YtDlpClient
     from adrie_control_plane.footage.adapters.youtube import YouTubeSearchDiscovery
@@ -34,15 +38,20 @@ def _youtube(access: SessionAccess | None, scratch: Path) -> Any:
     factory = _yt_dlp_factory(access, scratch)
     # Original Indonesian titles, not YouTube's auto-translation (footage library spec 2026-11-15).
     return YouTubeSearchDiscovery(
-        YtDlpClient(factory, signed_in=access is not None, options={"extractor_args": ID_TITLES})
+        YtDlpClient(
+            factory,
+            signed_in=access is not None,
+            options={"extractor_args": ID_TITLES},
+            route=route if access is None else None,
+        )
     )
 
 
 def _x_search(access: SessionAccess | None) -> Any:
-    from adrie_control_plane.acquisition.registry import _browser_factory
+    from adrie_control_plane.acquisition.registry import _request_get
     from adrie_control_plane.footage.adapters.x_search import XSearchDiscovery
 
-    return XSearchDiscovery(_browser_factory(access))
+    return XSearchDiscovery(_request_get(access))
 
 
 SEARCH_FACTORIES: Mapping[str, DiscoveryFactory] = {"tiktok": _tiktok, "youtube": _youtube}
@@ -98,7 +107,7 @@ class PlatformSearch:
             return SearchBatch(found={}, failed=False)
         lease = await self._leases.lease("x") if self._leases is not None else None
         if lease is None:
-            # Signed out, X search returns nothing; never spend a browser on it.
+            # Signed out, X search returns nothing; never spend a request on it.
             logger.warning("footage search stopped platform=x reason=no_free_account")
             return SearchBatch(found={}, failed=True)
         outcome: Outcome | None = None
@@ -141,5 +150,8 @@ class PlatformSearch:
 ID_TITLES = {"youtube": {"lang": ["id"]}}
 
 
-def build_platform_search(leases: AccountLeases | None) -> PlatformSearch:
-    return PlatformSearch(ProfileDiscoverer(SEARCH_FACTORIES, leases=leases), leases)
+def build_platform_search(
+    leases: AccountLeases | None, route: SignedOutRoute | None = None
+) -> PlatformSearch:
+    factories = {**SEARCH_FACTORIES, "youtube": partial(_youtube, route=route)}
+    return PlatformSearch(ProfileDiscoverer(factories, leases=leases), leases)

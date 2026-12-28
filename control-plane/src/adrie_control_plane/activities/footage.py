@@ -15,6 +15,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
 
@@ -22,6 +23,7 @@ from pydantic import Field
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.models import SourceReport
 from adrie_control_plane.activities.content_assembly import (
     REPORT_FILE,
@@ -345,7 +347,9 @@ def _download_fallback_session(leases: StoreLeases) -> FallbackSession:
     return session
 
 
-def context_ports(settings: Settings, key: str, media: MediaStore) -> dict[str, object]:
+def context_ports(
+    settings: Settings, key: str, media: MediaStore, route: SignedOutRoute | None = None
+) -> dict[str, object]:
     """The footage library's ports (spec 2026-11-15): the card model with the query model as its
     fallback, long videos' captions, and a copy of a library clip's stored media."""
     from adrie_control_plane.acquisition.youtube_service import YtDlpClient
@@ -360,7 +364,7 @@ def context_ports(settings: Settings, key: str, media: MediaStore) -> dict[str, 
         "card": OpenRouterCardModel(
             key, [settings.ADRIE_FOOTAGE_CARD_MODEL, settings.ADRIE_FOOTAGE_QUERY_MODEL]
         ),
-        "captions_text": YtDlpCaptionFetcher(YtDlpClient()),
+        "captions_text": YtDlpCaptionFetcher(YtDlpClient(route=route)),
         "library_media": library_media,
     }
 
@@ -376,6 +380,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         DEFAULT_FACTORIES,
         ProfileDiscoverer,
         StoreLeases,
+        _youtube,
     )
     from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FfprobeDuration
     from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
@@ -399,10 +404,16 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         raise RuntimeError("footage needs the OpenRouter key and the editor database")
     accounts = _account_store(settings)
     leases = StoreLeases(accounts, _account_profiles(settings)) if accounts is not None else None
+    # YouTube refuses the server's own address: its account's proxy, without the account.
+    route = (
+        SignedOutRoute(partial(asyncio.to_thread, accounts.platform_proxy, "youtube"))
+        if accounts is not None
+        else None
+    )
     return FootageBuilder(
         FootagePorts(
             queries=AgnoQueryModel(key, settings.ADRIE_FOOTAGE_QUERY_MODEL),
-            search=build_platform_search(leases),
+            search=build_platform_search(leases, route),
             embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
             downloader=YtDlpClipDownloader(
                 settings.ADRIE_FFMPEG,
@@ -413,6 +424,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
                     if accounts is not None
                     else None
                 ),
+                route=route,
             ),
             frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
             probe=FfprobeDuration(settings.ADRIE_FFPROBE),
@@ -423,7 +435,12 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             captions=AgnoCaptionJudge(key, settings.ADRIE_SOURCE_VISION_MODEL),
             # Spec 5c-2: the creator's own videos, photos and page card, under the same
             # account access policy as every other listing.
-            creator=CreatorListings(ProfileDiscoverer(DEFAULT_FACTORIES, leases=leases)),
+            creator=CreatorListings(
+                ProfileDiscoverer(
+                    {**DEFAULT_FACTORIES, "youtube": partial(_youtube, route=route)},
+                    leases=leases,
+                )
+            ),
             photos=HttpPhotoFetcher(),
             # One copy of a recording (spec 2026-11-15, 9.9): 1 fps at 480 px, ORB in time.
             recording_frames=FfmpegFrameSource(settings.ADRIE_FFMPEG, width=RECORDING_WIDTH),
@@ -431,7 +448,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             # The story's subject by face (spec 2026-11-15, 10.12).
             faces=shared_reader(settings.ADRIE_FACE_MODELS_DIR),
             transcriber=shared_transcriber(settings.ADRIE_WHISPER_MODEL_DIR),
-            **context_ports(settings, key, build_media_store(settings)),  # type: ignore[arg-type]
+            **context_ports(settings, key, build_media_store(settings), route),  # type: ignore[arg-type]
         ),
         # The curated JSON list is not a filter (operator, 2026-10-31).
         aggregators=frozenset(),

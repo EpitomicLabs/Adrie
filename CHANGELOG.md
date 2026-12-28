@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Count an empty search as answered, and let plainly written events have background clips
+
+- On the branch `fix/footage-sources` (PR #212). Push and deploy approved by the operator in chat; merge is not.
+- **Record:** the VPS runs the branch image `4ec46d70` (`api` and `worker`, no migration) since 2026-12-27 18:08 UTC.
+- **Why:** run `wf_2f1de844d1898e36ae60e963`, the first on `4ec46d70`. The page showed YouTube as failed, and of 75 candidates one was kept.
+- **YouTube:** it had answered two of three queries. The third matches nothing on YouTube, asked again directly and through the proxy. An empty list counted as a missing answer, so the step was shown as failed and an account was asked for. It is now an answer.
+- **Background clips:** none could pass. Only capitalised words counted, and this event was written plainly ("penipuan tiket konser"), which left one word where two are needed. One distinctive word and two of the event's plain words now do as well. "Scammer" and "diduga melakukan" or "diduga terlibat" now count as words about a suspect.
+- **X:** during the checks after the run, X began to refuse every search with an error inside a normal page, and its home page marks the account as suspended. Such an answer now counts as a refusal, so the account cools down; before, it stayed "healthy" and was used again.
+- **Lists of accused people** (operator, 2026-12-28): the one kept clip carries the banner "DAFTAR NAMA PENIPU TIKET BTS" from start to end and passed because its caption also names the post's suspect. A caption or a screen that presents such a list is now refused. The pictures of the post itself are exempt.
+- **TikTok:** a search reads 20 results in place of 8. The one video found that names the suspect's account was the 10th.
+- **Replayed offline** on the 75 stored captions: reports by Kompas TV, Republika, Okezone, iNews and Tribunnews now pass the text check.
+- **Not covered:** the X account was used 24 times on 2026-12-27, about half of it by live checks, against 2 to 8 on other days; whether that caused the suspension is not known. A list of accused people in other words ("waspada nama-nama ini") still passes. Threads and Instagram are not searched.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,122 passed and 265 skipped. `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run, then the merge. The X account has to be checked by the operator.
+- Next work, approved by the operator: one held address per signed-in account, then a search on Threads.
+
+## 2026-12-28 - Search X and YouTube from the server again, and let victims' reports stand as background
+
+- On the branch `fix/footage-sources`, from `master` `999c4418`. Push and deploy approved by the operator in chat; merge is not.
+- **Record:** the VPS runs the branch image of PR #211 (`f2d65dcf`, `api` and `worker`, no migration) since 2026-12-27 16:44 UTC. PR #211 was merged as `999c4418`. The merge changed no file, so nothing was deployed again.
+- **Why:** run `wf_9e29226f8b3f281cfaf3f5ba`, the first on `f2d65dcf`, kept no clip. X and YouTube gave it nothing, and none of its 19 TikTok clips names the suspect.
+- **X:** the search page now holds its answer as text and asks for no `SearchTimeline` afterwards, so the browser waited for nothing. One plain signed-in request per query reads it, still under one lease with the same pauses. A page without a readable answer is now logged and counts as failed; before, it looked like an empty search.
+- **YouTube:** it answers a bot check to the server's own address for every video, and to many proxy addresses too. A signed-out page now moves on to the proxy of the YouTube account, without the account: up to three fresh addresses, each held by a DataImpulse session id, and the one that worked goes first for the next video. Details, captions, a creator's channel and clip downloads share it. The leased account stays the last resort.
+- **Found on the way:** searches ask for Indonesian titles, and YouTube then refuses in Indonesian, which the code did not recognize. A search stops after two refused videos, and starts no new detail after 60 seconds.
+- **Background clips:** by the operator's decision, a story with a named suspect may also show victims reporting this kind of case in general. The caption must hold the event's words and a report, and no word about any suspect. The text on screen and the vision check must show no suspect either. Such a clip is marked in its description, stays out of the library, and the script writer is told to call it victims' reports in general.
+- **Tried live on the VPS**, no paid model and no run: X answered two of two queries with 8 videos each, on one lease. Four YouTube searches in a row read 20 of 20 videos in 24 to 37 seconds each; four of four clip downloads succeeded in 19 to 22 seconds.
+- **Replayed offline** on the 19 stored captions of that run: four would now pass the text check as background.
+- **Data on the VPS:** the YouTube account now has the proxy on port 823, as the operator asked.
+- **Not covered:** a caption that names another suspect without any such word passes the text check; only the screen text and the vision check stand behind it. The new vision question and the script sentence were not tried on a paid model. Source attribution and a pasted YouTube link still go through the leased account only. Every platform account shares this one proxy, whose address changes on every connection.
+- **Checks:** the X tests and the later YouTube ones failed before their code; the background tests were proven by taking the checks out. Python suite in eight parallel parts, 6,099 passed and 265 skipped; `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run with a post of the operator's choice, then the merge.
+- Next work: the design of the embedded sign-in for all platforms, approved by the operator before it is built.
+- Open: one held address per signed-in account; clips of other suspects on a victim's post.
+
 ## 2026-12-27 - Keep a story on its own case, and stop the watchdog from killing the worker
 
 - On the local branch `fix/worker-crash-and-story-facts`, from `master` `b4c0342d`. Approved by the operator in chat. Not pushed.

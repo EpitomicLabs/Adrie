@@ -134,6 +134,9 @@ ACCUSED_RULE = (
     'when the facts give it ("terduga pelaku B.C."), else "terduga pelaku" alone. A public '
     "figure or an official may be named."
 )
+#: Opens the description of a clip kept as background for a named suspect's story (operator,
+#: 2026-12-27), so the planner, the Materials panel and the script all read what it is.
+BACKGROUND_NOTE = "Background: victims' reports in general, not one suspect."
 #: The same for one line that Story Assist rewrites, short enough to leave room for the prompt.
 ACCUSED_LINE_RULE = (
     'Someone accused of wrongdoing is only accused: keep or add "terduga" or "diduga", and give a '
