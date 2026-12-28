@@ -13,6 +13,7 @@ import itertools
 import json
 import logging
 import shutil
+import statistics
 import time
 import unicodedata
 from collections import Counter
@@ -224,6 +225,11 @@ OCR_TRACED = "ocr_trace"
 MAX_TRACE_QUERY = 80
 MAX_TRACE_LISTINGS = 3  # creator listings are browser work; a run traces few accounts
 COPY_SHARES = (0.2, 0.5, 0.8)  # the frames a copy is first tried on, and read for text
+# Frame pairs a copy check may compare one by one, about 10 ms each on the VPS; above it the
+# matching moments are looked up first, for the three frames above and then for six more.
+MATRIX_PAIRS = 3_000
+MORE_SHARES = (0.05, 0.3, 0.4, 0.6, 0.7, 0.95)
+FAR_FRAMES = 16
 ORIGINAL_SOURCES = ("creator", "trace")
 # Spec 2026-12-06 overlaid repost, goal 3: the credited account's most played uploads before
 # the repost, listed although off the story, only to be tried as the main's original.
@@ -2703,10 +2709,32 @@ class FootageBuilder:
         """Stage 1 on three frames against every second frame, then the 1 fps alignment."""
         if not frames or not other:
             return False
+        if len(frames) * len(other) > MATRIX_PAIRS and hasattr(self._ports.matcher, "moments"):
+            return await self._copy_of_long(frames, other)
         trigger = [frames[int(len(frames) * share)] for share in COPY_SHARES]
         if not triggered(await self._ports.matcher.compare(trigger, other[::2])):
             return False
         return is_copy(await self._ports.matcher.matrix(frames, other))
+
+    async def _copy_of_long(self, frames: list[Any], other: list[Any]) -> bool:
+        """The same verdict where the whole matrix would outlast the check. Nine of its rows,
+        each looked up in all of `other`: only the best places are compared, and the rest of
+        the row is taken from frames spread over `other`."""
+        matcher: Any = self._ports.matcher
+        far = other[:: max(1, len(other) // FAR_FRAMES)]
+        matrix: list[list[int]] = [[] for _ in frames]
+        for shares in (COPY_SHARES, MORE_SHARES):
+            at = [int(len(frames) * share) for share in shares]
+            found = await matcher.moments([frames[index] for index in at], other)
+            for index, places in zip(at, found, strict=True):
+                near = [other[place] for place in places]
+                (counts,) = await matcher.matrix([frames[index]], [*near, *far])
+                matrix[index] = [int(statistics.median(counts[len(near) :]))] * len(other)
+                for place, count in zip(places, counts, strict=False):
+                    matrix[index][place] = count
+            if not any(triggered(row) for row in matrix):
+                return False
+        return is_copy(matrix)
 
     async def _copy_facts(
         self, candidate: CandidateView, frames: list[Frame], state: _Build

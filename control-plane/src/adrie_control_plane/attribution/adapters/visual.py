@@ -14,6 +14,7 @@ cost is about 9 ms per frame pair instead of 0.7.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
@@ -25,6 +26,11 @@ FEATURES = 3000
 RATIO = 0.75  # Lowe's ratio test
 RANSAC_PIXELS = 5.0
 MIN_MATCHES = 8
+# `moments`: the corners kept of each searched frame, how near a corner must be to vote (of 256
+# bits), and the frames named. A zoomed, titled repost got 278 votes at its second, 11 elsewhere.
+VOTERS = 150
+VOTE_DISTANCE = 48
+MOMENTS = 3
 # A repost's pasted text holds most corners (2026-12-06: 97% on DgZcJZFgVBP slide 1); masking
 # each OCR box, padded by this share of the frame, leaves them to the footage.
 MASK_PAD = 0.03
@@ -57,6 +63,25 @@ class OrbMatcher:
         """Inliers for every pair, a row per frame of `a` (footage copies, spec 2026-11-15
         9.9: a copy's best matches line up in time)."""
         return await asyncio.to_thread(self._matrix, a, b)
+
+    async def moments(self, a: list[Any], b: list[Any]) -> list[list[int]]:
+        """For each frame of `a`, the frames of `b` that hold most of its corners, best first.
+        One search over all of `b`: under a second a frame against 18 minutes, where `compare`
+        takes six (VPS, 2026-12-28). A guess to check with `compare`, not a verdict."""
+        return await asyncio.to_thread(self._moments, a, b)
+
+    def _moments(self, a: list[Any], b: list[Any]) -> list[list[int]]:
+        if not b:
+            return [[] for _ in a]
+        cv2 = _cv2()
+        matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+        # ponytail: OpenCV numbers at most 8192 frames; past 2 h 16 min of video cut `b` in parts.
+        matcher.add([corners[:: max(1, len(corners) // VOTERS)] for _, corners in b[:8192]])
+        found = []
+        for _, corners in a:
+            votes = Counter(m.imgIdx for m in matcher.match(corners) if m.distance < VOTE_DISTANCE)
+            found.append([index for index, _ in votes.most_common(MOMENTS)])
+        return found
 
     def _matrix(self, a: list[Any], b: list[Any]) -> list[list[int]]:
         cv2 = _cv2()
