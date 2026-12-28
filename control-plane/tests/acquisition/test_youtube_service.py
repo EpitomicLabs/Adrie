@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from adrie_control_plane.acquisition import card_browser, youtube_service
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.youtube import MAX_DOWNLOAD_BYTES, FormatChoice
 from adrie_control_plane.acquisition.browser import active_scrapling_session_count
 from adrie_control_plane.acquisition.card_browser import COMMENT_ROW_ATTRIBUTE, CommentTarget
@@ -293,3 +294,86 @@ async def test_client_options_reach_every_call() -> None:
     await client.extract(URL, comments=False)
     assert seen[-1]["extractor_args"] == lang
     assert seen[-1]["skip_download"] is True
+
+
+BOT = RuntimeError("ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot")
+
+
+def _routed(answers: dict[str, Any], seen: list[str]) -> tuple[YtDlpClient, SignedOutRoute]:
+    """Each way (the proxy, "" when direct) answers with its own result; `fresh` for the rest."""
+
+    async def lookup() -> str | None:
+        return "http://user:secret@gw.dataimpulse.com:823"
+
+    def factory(options: dict[str, Any]) -> FakeYdl:
+        way = options.get("proxy", "")
+        seen.append(way)
+        return FakeYdl(options, answers.get(way, answers["fresh"]))
+
+    route = SignedOutRoute(lookup)
+    return YtDlpClient(factory, route=route), route
+
+
+@pytest.mark.asyncio
+async def test_a_bot_check_moves_on_to_a_fresh_address_and_keeps_it() -> None:
+    """YouTube refuses every video page to the server's own address (wf_9e29226f)."""
+    seen: list[str] = []
+    client, _ = _routed({"": BOT, "fresh": {"id": "x"}}, seen)
+    assert await client.extract(URL, comments=False) == {"id": "x"}
+    assert await client.extract(URL, comments=False) == {"id": "x"}
+    assert seen[0] == "" and "sessid." in seen[1] and seen[2] == seen[1] and len(seen) == 3
+
+
+@pytest.mark.asyncio
+async def test_three_refused_addresses_end_the_search_for_one() -> None:
+    seen: list[str] = []
+    client, _ = _routed({"fresh": BOT, "": BOT}, seen)
+    with pytest.raises(YtDlpError) as caught:
+        await client.extract(URL, comments=False)
+    assert caught.value.reason is AcquisitionReason.REQUEST_BLOCKED and len(set(seen)) == 4
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message",
+    ["ERROR: Video unavailable", "ERROR: Sign in to confirm your age", "ERROR: Read timed out"],
+)
+async def test_a_videos_own_failure_asks_for_no_other_address(message: str) -> None:
+    seen: list[str] = []
+    client, _ = _routed({"": RuntimeError(message), "fresh": {"id": "x"}}, seen)
+    with pytest.raises(YtDlpError):
+        await client.extract(URL, comments=False)
+    assert seen == [""]
+
+
+@pytest.mark.asyncio
+async def test_a_proxy_that_drops_out_leaves_the_block_as_the_reason() -> None:
+    dead = RuntimeError("Unable to connect to proxy: Tunnel connection failed: 407")
+    client, _ = _routed({"": BOT, "fresh": dead}, [])
+    with pytest.raises(YtDlpError) as caught:
+        await client.extract(URL, comments=False)
+    assert caught.value.reason is AcquisitionReason.REQUEST_BLOCKED
+
+
+BOT_ID = RuntimeError("ERROR: [youtube] x: Login untuk mengonfirmasi bahwa Anda bukan bot.")
+
+
+@pytest.mark.asyncio
+async def test_a_bot_check_in_indonesian_is_the_same_bot_check() -> None:
+    """Searches ask YouTube for Indonesian titles, and it answers its refusals in Indonesian."""
+    seen: list[str] = []
+    client, _ = _routed({"": BOT_ID, "fresh": {"id": "x"}}, seen)
+    assert await client.extract(URL, comments=False) == {"id": "x"} and len(seen) == 2
+    assert classify(BOT_ID) is AcquisitionReason.REQUEST_BLOCKED
+    assert classify(BOT_ID, signed_in=True) is AcquisitionReason.LOGIN_WALL
+    age = RuntimeError("ERROR: [youtube] x: Login untuk mengonfirmasi usia Anda")
+    assert classify(age, signed_in=True) is AcquisitionReason.REQUEST_INCOMPLETE
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_hangs_leaves_the_block_as_the_reason() -> None:
+    """A timeout in its place read as an empty search, which a run keeps for a day."""
+    client, _ = _routed({"": BOT, "fresh": TimeoutError()}, [])
+    with pytest.raises(YtDlpError) as caught:
+        await client.extract(URL, comments=False)
+    assert caught.value.reason is AcquisitionReason.REQUEST_BLOCKED

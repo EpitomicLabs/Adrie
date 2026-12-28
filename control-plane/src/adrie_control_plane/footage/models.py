@@ -10,8 +10,8 @@ from pydantic import Field
 from adrie_control_plane.acquisition.models import DiscoveredVideo
 from adrie_control_plane.domain.models import StrictModel
 
-FootagePlatform = Literal["tiktok", "youtube", "x"]
-CandidatePlatform = Literal["tiktok", "youtube", "x", "instagram"]
+FootagePlatform = Literal["tiktok", "youtube", "x", "threads"]
+CandidatePlatform = Literal["tiktok", "youtube", "x", "instagram", "threads"]
 FootageStatus = Literal["ok", "none", "disabled", "unavailable"]
 RejectReason = Literal[
     "main",

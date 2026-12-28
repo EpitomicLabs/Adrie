@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
+import subprocess
 import threading
 import time
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.tikwm import TikWmError
 from adrie_control_plane.acquisition.youtube_service import _Silent
 from adrie_control_plane.attribution.ports import AttributionError, Frame
 from adrie_control_plane.footage.adapters import downloader as downloader_module
+from adrie_control_plane.footage.adapters import ranged
 from adrie_control_plane.footage.adapters.downloader import ClipError, YtDlpClipDownloader
 from adrie_control_plane.footage.adapters.vision import (
     FOOTAGE_PROMPT,
@@ -200,9 +203,35 @@ async def test_a_tiktok_url_is_resolved_and_the_direct_url_downloaded(
     assert "download_ranges" in seen and seen["proxy"] == ""
 
 
-async def test_a_failing_tiktok_resolver_is_a_clip_error(tmp_path: Path) -> None:
+async def test_a_threads_clip_downloads_its_resolved_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """yt-dlp has no Threads reader; the post page names the file, signed out."""
+    seen: list[str] = []
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        seen.append(url)
+        Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"\x00" * 8)
+
+    async def resolve(url: str) -> str:
+        seen.append(url)
+        return "https://cdn.example/threads.mp4"
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
+    page = "https://www.threads.com/@a/post/AAA1"
+    await YtDlpClipDownloader("ffmpeg", resolve_threads=resolve).download(
+        page, None, tmp_path / "c.mp4"
+    )
+    assert seen == [page, "https://cdn.example/threads.mp4"]
+
+
+async def test_a_failing_tiktok_resolver_is_a_clip_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     async def resolve(url: str) -> str:
         raise RuntimeError("cdn_unavailable")
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _refused)
 
     with pytest.raises(ClipError):
         await YtDlpClipDownloader("ffmpeg", resolve_tiktok=resolve).download(
@@ -250,6 +279,27 @@ async def test_the_scene_question_is_asked_only_with_a_reference(
     assert seen[1][1][0] is main and len(seen[1][1]) == 4
     assert answer.same_event == "yes"
     assert FootageAnswer(kind="footage", shows_object="no").same_event is None  # not asked
+
+
+async def test_a_background_clip_is_also_asked_for_a_suspect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompts: list[str] = []
+    answers = iter(["yes", None])
+
+    async def fake_run(self: Any, schema: Any, prompt: str, frames: Any) -> FootageAnswer:
+        prompts.append(prompt)
+        return FootageAnswer(
+            kind="footage", shows_object="yes", same_event="yes", shows_suspect=next(answers)
+        )
+
+    monkeypatch.setattr(AgnoFootageJudge, "_run", fake_run)
+    judge, frames = AgnoFootageJudge("k", "m"), [Frame(second=1.0, jpeg=b"x")]
+    answer = await judge.judge(frames, "victims", background=True)
+    assert "shows_suspect" in prompts[0] and "Answer four things." in prompts[0]
+    assert answer.shows_suspect == "yes" and answer.same_event is None  # no scene was asked
+    with pytest.raises(AttributionError, match="vision_unavailable"):  # never passes as "no"
+        await judge.judge(frames, "victims", background=True)
 
 
 async def test_an_unreferenced_check_never_carries_a_scene_answer(
@@ -313,36 +363,13 @@ async def test_an_answer_without_the_asked_scene_is_unusable(
 
 
 # Footage sourcing v2 (spec 2026-11-27, 3.2 and 5.1): bun for YouTube's JS, TikWm codes kept,
-# and one leased retry only after the direct download fails.
+# and (2026-12-28) signed-out retries only: a refused leased one cost the account a day.
 
 TIKTOK = "https://www.tiktok.com/@podmuses/video/7400000000000000001"
 
 
 def _writes(url: str, options: dict[str, Any]) -> None:
     Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"\x00" * 64)
-
-
-class Session:
-    """A fake leased session: yields its options and records how the attempt ended."""
-
-    def __init__(self, extra: dict[str, Any] | None = None, *, lease: bool = True) -> None:
-        self.extra = extra or {"proxy": "http://leased", "cookiefile": "c.txt"}
-        self.lease = lease
-        self.calls: list[tuple[str, Path]] = []
-        self.ended: list[str] = []
-
-    def __call__(self, platform: str, scratch: Path) -> Any:
-        @asynccontextmanager
-        async def session() -> Any:
-            self.calls.append((platform, scratch))
-            try:
-                yield self.extra if self.lease else None
-                self.ended.append("ok")
-            except ClipError as error:
-                self.ended.append(str(error))
-                raise
-
-        return session()
 
 
 async def test_direct_downloads_solve_youtube_js_with_bun(
@@ -355,285 +382,251 @@ async def test_direct_downloads_solve_youtube_js_with_bun(
         _writes(url, options)
 
     monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    await YtDlpClipDownloader("ffmpeg", fallback_session=Session()).download(
+    await YtDlpClipDownloader("ffmpeg").download(
         "https://www.youtube.com/watch?v=x", (4.0, 12.0), tmp_path / "c.mp4"
     )
     assert seen["js_runtimes"] == {"bun": {}}
     assert seen["proxy"] == ""
 
 
+def _refused(url: str, options: dict[str, Any]) -> None:
+    raise RuntimeError("HTTP Error 403: Forbidden")
+
+
 @pytest.mark.parametrize("code", ["cdn_rate_limited", "cdn_unavailable"])
-async def test_a_tikwm_failure_keeps_its_code(tmp_path: Path, code: str) -> None:
+async def test_a_tikwm_failure_keeps_its_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str, caplog: pytest.LogCaptureFixture
+) -> None:
     async def resolve(url: str) -> str:
         raise TikWmError(code)  # type: ignore[arg-type]
 
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _refused)
     with pytest.raises(ClipError) as raised:
         await YtDlpClipDownloader("ffmpeg", resolve_tiktok=resolve).download(
             TIKTOK, None, tmp_path / "c.mp4"
         )
-    assert str(raised.value) == f"tikwm_{code}"
-    assert "tiktok.com" not in str(raised.value)
+    assert f"cause=tikwm_{code}" in caplog.text and str(raised.value) == "http_403"
+    assert "tiktok.com" not in caplog.text
 
 
-async def test_a_failed_tikwm_falls_back_to_a_leased_download_of_the_page(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+async def _cdn(url: str) -> str:
+    return "https://cdn.example/v.mp4"
+
+
+@pytest.mark.parametrize("window", [None, (2.0, 10.0)])
+async def test_a_failed_tiktok_download_takes_the_whole_page_video_signed_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, window: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async def resolve(url: str) -> str:
-        raise TikWmError("cdn_rate_limited")
-
     runs: list[tuple[str, dict[str, Any]]] = []
-
-    def fake(url: str, options: dict[str, Any]) -> None:
-        runs.append((url, options))
-        _writes(url, options)
-
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session()
-    target = tmp_path / "c.mp4"
-    downloader = YtDlpClipDownloader("ffmpeg", resolve_tiktok=resolve, fallback_session=session)
-    assert await downloader.download(TIKTOK, None, target) == target
-    ((url, options),) = runs
-    assert url == TIKTOK
-    assert options["proxy"] == "http://leased" and options["cookiefile"] == "c.txt"
-    assert options["js_runtimes"] == {"bun": {}}
-    ((platform, scratch),) = session.calls
-    assert platform == "tiktok" and Path(options["outtmpl"]).parent == scratch
-    assert session.ended == ["ok"]
-
-
-async def test_a_failed_cdn_download_falls_back_in_its_own_scratch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def resolve(url: str) -> str:
-        return "https://cdn.example/v.mp4"
-
-    runs: list[tuple[str, dict[str, Any]]] = []
+    cuts: list[tuple[float, float]] = []
 
     def fake(url: str, options: dict[str, Any]) -> None:
         runs.append((url, dict(options)))
-        if options["proxy"] == "":
+        if url != TIKTOK:
             raise RuntimeError("connection reset")
         _writes(url, options)
 
+    def cut(
+        ffmpeg: str, source: Path, span: tuple[float, float], out: Path, timeout: float
+    ) -> None:
+        cuts.append(span)
+        out.write_bytes(source.read_bytes())
+
     monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session()
-    downloader = YtDlpClipDownloader("ffmpeg", resolve_tiktok=resolve, fallback_session=session)
-    await downloader.download(TIKTOK, (2.0, 10.0), tmp_path / "c.mp4")
-    (direct_url, direct), (fallback_url, fallback) = runs
-    assert direct_url == "https://cdn.example/v.mp4" and fallback_url == TIKTOK
-    assert Path(direct["outtmpl"]).parent != Path(fallback["outtmpl"]).parent
-    assert "download_ranges" in fallback
+    monkeypatch.setattr(downloader_module, "_cut", cut)
+    target = tmp_path / "c.mp4"
+    with caplog.at_level(logging.INFO, logger=downloader_module.__name__):
+        await YtDlpClipDownloader("ffmpeg", resolve_tiktok=_cdn).download(TIKTOK, window, target)
+    (first, _), (page, options) = runs
+    assert (first, page) == ("https://cdn.example/v.mp4", TIKTOK)
+    assert options["proxy"] == "" and "cookiefile" not in options
+    assert "download_ranges" not in options  # a span read from the site stalls, the file does not
+    assert cuts == ([window] if window else [])
+    assert [path.name for path in tmp_path.iterdir()] == ["c.mp4"]
+    assert "footage download fallback platform=tiktok cause=RuntimeError" in caplog.text
+    assert "tiktok.com" not in caplog.text
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://www.youtube.com/watch?v=abc",
-        "https://youtu.be/abc",
-        "https://m.youtube.com/watch?v=abc",
-    ],
-)
-@pytest.mark.parametrize(
-    "message",
-    ["Sign in to confirm you are not a bot", "HTTP Error 403: Forbidden", "HTTP Error 429"],
-)
-async def test_a_blocked_youtube_download_retries_leased(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str, message: str
+async def test_a_real_cut_keeps_the_span(tmp_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("ffmpeg")
+    source, out = tmp_path / "s.mp4", tmp_path / "o.mp4"
+    make = f"{ffmpeg} -v error -f lavfi -i testsrc=d=6:s=64x64:r=10 -pix_fmt yuv420p {source}"
+    subprocess.run(make.split(), check=True)
+    downloader_module._cut(ffmpeg, source, (2.0, 5.0), out, 30.0)
+    probe = subprocess.run([ffmpeg, "-i", str(out)], capture_output=True, text=True, check=False)
+    assert "Duration: 00:00:03.0" in probe.stderr
+
+
+async def test_a_stalled_tiktok_download_leaves_time_for_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fake(link: str, options: dict[str, Any]) -> None:
-        if options["proxy"] == "":
-            raise RuntimeError(message)
-        _writes(link, options)
+    """The stalled one does not hear the stop, as ffmpeg's reads of a site do not."""
+    release = threading.Event()
+
+    def fake(url: str, options: dict[str, Any]) -> None:
+        if url != TIKTOK:
+            release.wait(30)
+            return
+        _writes(url, options)
 
     monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session()
-    await YtDlpClipDownloader("ffmpeg", fallback_session=session).download(
-        url, (40.0, 48.0), tmp_path / "c.mp4"
+    monkeypatch.setattr(downloader_module, "FIRST_TRY_SECONDS", 0.05)
+    monkeypatch.setattr(downloader_module, "SHORT_GRACE_SECONDS", 0.05)
+    monkeypatch.setattr(downloader_module, "MIN_FALLBACK_SECONDS", 1.0)
+    target = tmp_path / "c.mp4"
+    try:
+        await asyncio.wait_for(
+            YtDlpClipDownloader("ffmpeg", resolve_tiktok=_cdn).download(TIKTOK, None, target), 5
+        )
+    finally:
+        release.set()
+    assert target.is_file()
+
+
+async def test_a_slow_resolver_does_not_use_up_the_page_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(url: str) -> str:
+        await asyncio.sleep(30)
+        return "never"
+
+    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _writes)
+    monkeypatch.setattr(downloader_module, "FIRST_TRY_SECONDS", 0.05)
+    target = tmp_path / "c.mp4"
+    await asyncio.wait_for(
+        YtDlpClipDownloader("ffmpeg", resolve_tiktok=slow).download(TIKTOK, None, target), 5
     )
-    assert [platform for platform, _ in session.calls] == ["youtube"]
+    assert target.is_file()
 
 
-@pytest.mark.parametrize("failure", ["network", "nothing"])
-async def test_other_youtube_failures_do_not_lease(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
-) -> None:
-    def fake(url: str, options: dict[str, Any]) -> None:
-        if failure == "network":
-            raise RuntimeError("connection reset")
-
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session()
-    with pytest.raises(ClipError) as raised:
-        await YtDlpClipDownloader("ffmpeg", fallback_session=session).download(
-            "https://youtu.be/abc", None, tmp_path / "c.mp4"
-        )
-    assert str(raised.value) == ("RuntimeError" if failure == "network" else "no file")
-    assert session.calls == []
-
-
-async def test_a_failed_leased_retry_reports_its_cause(
+async def test_too_little_time_left_skips_the_page(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    urls: list[str] = []
+
     def fake(url: str, options: dict[str, Any]) -> None:
-        raise RuntimeError("HTTP Error 429: Too Many Requests")
-
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session()
-    with pytest.raises(ClipError) as raised:
-        await YtDlpClipDownloader("ffmpeg", fallback_session=session).download(
-            "https://youtu.be/abc", None, tmp_path / "c.mp4"
-        )
-    assert str(raised.value) == "http_429"
-    assert session.ended == ["http_429"]
-
-
-async def test_no_lease_keeps_the_direct_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def fake(url: str, options: dict[str, Any]) -> None:
+        urls.append(url)
         raise RuntimeError("HTTP Error 403: Forbidden")
 
     monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    session = Session(lease=False)
     with pytest.raises(ClipError) as raised:
-        await YtDlpClipDownloader("ffmpeg", fallback_session=session).download(
-            "https://youtu.be/abc", None, tmp_path / "c.mp4"
+        await YtDlpClipDownloader("ffmpeg", timeout=5.0, resolve_tiktok=_cdn).download(
+            TIKTOK, None, tmp_path / "c.mp4"
         )
-    assert str(raised.value) == "http_403"
-    assert len(session.calls) == 1
+    assert str(raised.value) == "http_403" and urls == ["https://cdn.example/v.mp4"]
 
 
-async def test_a_leased_retry_is_logged_without_the_url(  # final review
+async def _rotating() -> str | None:
+    return "http://user:secret@gw.dataimpulse.com:823"
+
+
+BOT = "Sign in to confirm you\u2019re not a bot"
+
+
+class YouTube:
+    """YouTube by address: the first `passing` ways through the proxy describe the video, and the
+    first `broken` files read are refused."""
+
+    def __init__(self, passing: int, message: str = BOT, broken: int = 0) -> None:
+        self.passing = passing
+        self.message = message
+        self.broken = broken
+        self.asked: list[str] = []
+        self.read: list[tuple[str, Any]] = []
+        self.good: list[str] = []
+        self.lock = threading.Lock()
+
+    def describe(self, url: str, options: dict[str, Any]) -> dict[str, Any]:
+        way = options["proxy"]
+        assert "cookiefile" not in options and options["js_runtimes"] == {"bun": {}}
+        assert options["extractor_retries"] == 0  # another address is the retry
+        with self.lock:
+            self.asked.append(way)
+            if way and len(self.good) < self.passing:
+                self.good.append(way)
+                return {"url": f"https://media.example/{len(self.good)}"}
+        raise RuntimeError(self.message)
+
+    def span(self, info: dict[str, Any], proxy: str, window: Any, out: Path, **_: Any) -> float:
+        with self.lock:
+            self.read.append((proxy, window))
+            if len(self.read) <= self.broken:
+                raise ranged.RangeError("http_403")
+        out.write_bytes(b"\x00" * 64)
+        return 3.0
+
+
+def _youtube(monkeypatch: pytest.MonkeyPatch, site: YouTube) -> YtDlpClipDownloader:
+    monkeypatch.setattr(downloader_module, "_describe", site.describe)
+    monkeypatch.setattr(downloader_module, "read_span", site.span)
+    return YtDlpClipDownloader("ffmpeg", route=SignedOutRoute(_rotating))
+
+
+async def test_a_youtube_clip_is_read_from_the_answer_of_a_fresh_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asking twice is refused half the time, even from the address that just answered."""
+    site = YouTube(passing=1)
+    cuts: list[Any] = []
+
+    def cut(ffmpeg: str, source: Path, span: Any, out: Path, timeout: float) -> None:
+        cuts.append(span)
+        out.write_bytes(source.read_bytes())
+
+    monkeypatch.setattr(downloader_module, "_cut", cut)
+    target = tmp_path / "c.mp4"
+    await _youtube(monkeypatch, site).download("https://youtu.be/abc", (4.0, 24.0), target)
+    assert "" in site.asked and len(site.asked) == len(set(site.asked)) == 4
+    assert site.read == [(site.good[0], (4.0, 24.0))]
+    assert cuts == [(1.0, 21.0)]  # what was read starts at the keyframe before, at 3.0
+    assert [path.name for path in tmp_path.iterdir()] == ["c.mp4"]
+
+
+async def test_a_refused_youtube_file_is_read_through_another_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def fake(url: str, options: dict[str, Any]) -> None:
-        if options["proxy"] == "":
-            raise RuntimeError("HTTP Error 403: Forbidden")
-        _writes(url, options)
-
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", fake)
-    with caplog.at_level(logging.INFO, logger=downloader_module.__name__):
-        await YtDlpClipDownloader("ffmpeg", fallback_session=Session()).download(
-            "https://youtu.be/abc", None, tmp_path / "c.mp4"
-        )
+    site = YouTube(passing=9, broken=1)
+    await _youtube(monkeypatch, site).download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert len(site.asked) == 4 and len({way for way, _ in site.read}) == 2
     assert "footage download fallback platform=youtube cause=http_403" in caplog.text
-    assert "youtu.be" not in caplog.text
+    assert "youtu.be" not in caplog.text and "media.example" not in caplog.text
 
 
-def _hangs_when_direct(url: str, options: dict[str, Any]) -> None:
-    if options["proxy"] != "":
-        _writes(url, options)
-        return
-    while True:  # a direct download that only ends when the downloader stops it
-        for hook in options["progress_hooks"]:
-            hook({})
-        time.sleep(0.01)
-
-
-async def test_the_direct_attempt_leaves_time_for_the_fallback(
+async def test_refused_addresses_are_replaced_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _hangs_when_direct)
-    monkeypatch.setattr(downloader_module, "DIRECT_FALLBACK_CAP_SECONDS", 0.1)
-    monkeypatch.setattr(downloader_module, "MIN_FALLBACK_SECONDS", 1.0)
-    monkeypatch.setattr(downloader_module, "BLOCKED_CAUSES", frozenset({"TimeoutError"}))
-    session = Session()
-    target = tmp_path / "c.mp4"
-    started = time.monotonic()
-    await asyncio.wait_for(
-        YtDlpClipDownloader("ffmpeg", timeout=30.0, fallback_session=session).download(
-            "https://youtu.be/abc", None, target
-        ),
-        10,
-    )
-    assert time.monotonic() - started < 5
-    assert target.is_file() and session.ended == ["ok"]
+    site = YouTube(passing=0)
+    with pytest.raises(ClipError, match="bot_check"):
+        await _youtube(monkeypatch, site).download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert len(site.asked) == 8 and site.read == []
 
 
-async def test_too_little_time_left_skips_the_fallback(
+async def test_a_video_that_is_gone_is_not_asked_for_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(downloader_module, "_run_yt_dlp", _hangs_when_direct)
-    monkeypatch.setattr(downloader_module, "BLOCKED_CAUSES", frozenset({"TimeoutError"}))
-    session = Session()
-    with pytest.raises(ClipError) as raised:
-        await YtDlpClipDownloader("ffmpeg", timeout=0.2, fallback_session=session).download(
-            "https://youtu.be/abc", None, tmp_path / "c.mp4"
+    site = YouTube(passing=0, message="Video unavailable")
+    with pytest.raises(ClipError, match="RuntimeError"):
+        await _youtube(monkeypatch, site).download("https://youtu.be/abc", None, tmp_path / "c.mp4")
+    assert len(site.asked) == 4
+
+
+async def test_a_stalled_youtube_file_ends_with_the_clip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stopped = threading.Event()
+
+    def stalled(info: Any, proxy: str, window: Any, out: Path, stop: threading.Event) -> float:
+        stop.wait(30)
+        stopped.set()
+        raise ranged.RangeError("stopped")
+
+    downloader = _youtube(monkeypatch, YouTube(passing=9))
+    monkeypatch.setattr(downloader_module, "read_span", stalled)
+    downloader._timeout = 0.3
+    with pytest.raises(ClipError, match="TimeoutError"):
+        await asyncio.wait_for(
+            downloader.download("https://youtu.be/abc", None, tmp_path / "c.mp4"), 5
         )
-    assert str(raised.value) == "TimeoutError"
-    assert session.calls == []
-
-
-class Leases:
-    def __init__(self, mode: str = "fallback", lease: object | None = None) -> None:
-        self._mode = mode
-        self._lease = lease
-        self.leased: list[str] = []
-        self.released: list[tuple[object, str | None]] = []
-
-    async def mode(self, platform: str) -> str:
-        return self._mode
-
-    async def lease(self, platform: str) -> object | None:
-        self.leased.append(platform)
-        return self._lease
-
-    async def release(self, lease: object, outcome: str | None) -> None:
-        self.released.append((lease, outcome))
-
-
-class Access:
-    def yt_dlp_options(self, directory: Path) -> dict[str, Any]:
-        return {"proxy": "http://leased", "cookiefile": str(directory / "cookies.txt")}
-
-
-class Lease:
-    access = Access()
-
-
-async def test_the_production_session_honors_an_anonymous_policy(tmp_path: Path) -> None:
-    leases = Leases(mode="anonymous", lease=Lease())
-    async with _download_fallback_session(leases)("tiktok", tmp_path) as extra:
-        assert extra is None
-    assert leases.leased == [] and leases.released == []
-
-
-async def test_the_production_session_without_an_account_yields_nothing(tmp_path: Path) -> None:
-    leases = Leases(lease=None)
-    async with _download_fallback_session(leases)("youtube", tmp_path) as extra:
-        assert extra is None
-    assert leases.leased == ["youtube"] and leases.released == []
-
-
-@pytest.mark.parametrize(
-    ("raised", "outcome"),
-    [
-        (None, "success"),
-        (ClipError("http_429"), "rate_limited"),
-        (ClipError("bot_check"), "blocked"),
-        (ClipError("http_403"), "blocked"),
-        (ClipError("TimeoutError"), None),
-        (ClipError("no file"), None),
-        (asyncio.CancelledError(), None),
-    ],
-)
-async def test_the_production_session_reports_the_outcome(
-    tmp_path: Path, raised: BaseException | None, outcome: str | None
-) -> None:
-    lease = Lease()
-    leases = Leases(lease=lease)
-    session = _download_fallback_session(leases)("youtube", tmp_path)
-    if raised is None:
-        async with session as extra:
-            assert extra == {"proxy": "http://leased", "cookiefile": str(tmp_path / "cookies.txt")}
-    else:
-        with pytest.raises(type(raised)):
-            async with session:
-                raise raised
-    assert leases.released == [(lease, outcome)]
-
-
-def _download_fallback_session(leases: Leases) -> Any:
-    from adrie_control_plane.activities.footage import _download_fallback_session as build
-
-    return build(leases)  # type: ignore[arg-type]
+    assert stopped.is_set() and list(tmp_path.iterdir()) == []

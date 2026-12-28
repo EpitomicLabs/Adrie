@@ -8,15 +8,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from adrie_control_plane.attribution.credit import (
+    PLACEHOLDERS,
     caption_credits,
     frame_credits,
+    frame_handles,
     normalize,
-    text_handles,
 )
 from adrie_control_plane.attribution.models import SourceAttribution
 from adrie_control_plane.footage.context import ContextCard, account_ref, card_names
 
-YOUTUBE_WORD = re.compile(r"youtube|\byt\b", re.IGNORECASE)
 MIN_ACCOUNT_NAME = 6
 
 
@@ -31,31 +31,53 @@ class CreditRef:
     platform: str | None
 
 
-def credited_source(text: str) -> CreditRef | None:
-    """The source a caption credits (spec 2026-11-27, 4.1): a caption convention, then a named
-    credit, then the first usable @handle."""
-    credits = caption_credits(text)
-    if credits:
-        return CreditRef(*credits[0])
-    handles = text_handles(text)
-    if not handles:
-        return None
-    handle = handles[0].lstrip("@").rstrip(".")
-    return CreditRef(handle, handle, "youtube" if YOUTUBE_WORD.search(text) else None)
-
-
-def frame_credited_source(frames: Sequence[Sequence[str]]) -> CreditRef | None:
-    """The source burned into a repost's frames (spec 2026-11-27 ocr video credit, 3.2): each
-    frame's lines, and a prefix box joined to its neighbour in the same frame; the first YouTube
-    credit across frames, else the first credit. A bare @handle is the uploader's watermark."""
-    first: CreditRef | None = None
-    for lines in frames:
-        for named in frame_credits(lines):
-            ref = CreditRef(*named)
-            if ref.platform == "youtube":
-                return ref
-            first = first or ref
-    return first
+def origin_lead(
+    caption: str, frames: Sequence[Sequence[str]] | None, uploader: str, platform: str
+) -> tuple[str, CreditRef | None]:
+    """Classify the screen independently of which credit wins."""
+    owner = normalize(uploader)
+    named = {}
+    marks: dict[str, set[int]] = {}
+    handles = {}
+    self_seen = False
+    for index, lines in enumerate(frames or []):
+        for credit in frame_credits(lines):
+            key = normalize(credit[0])
+            if key == owner:
+                self_seen = True
+            elif key:
+                named[key, credit[2] or platform] = CreditRef(*credit)
+        for handle in frame_handles(lines):
+            key = normalize(handle)
+            if key == owner:
+                self_seen = True
+            else:
+                marks.setdefault(key, set()).add(index)
+                handles.setdefault(key, handle)
+    lead = None
+    if frames is None:
+        category = "unavailable"
+    elif named:
+        category = "named" if len(named) == 1 else "ambiguous"
+        if len(named) == 1:
+            lead = next(iter(named.values()))
+    elif len(marks) > 1:
+        category = "ambiguous"
+    elif marks:
+        category = "watermark"
+        key, seen = next(iter(marks.items()))
+        if len(seen) >= 2:
+            lead = CreditRef(handles[key], handles[key], platform)
+    else:
+        category = "self_only" if self_seen else "none"
+    explicit = {
+        (normalize(a), p or platform): CreditRef(a, d, p)
+        for a, d, p in caption_credits(caption)
+        if normalize(a) and normalize(a) != owner
+    }
+    if explicit:
+        lead = next(iter(explicit.values())) if len(explicit) == 1 else None
+    return category, lead if owner and owner not in PLACEHOLDERS else None
 
 
 _RULE = re.compile(r"^@(\S+) on (\S+)$")
@@ -84,12 +106,6 @@ def credited_in_attribution(attribution: SourceAttribution | None) -> CreditRef 
     if not account or normalize(account) == normalize(attribution.input.owner_handle):
         return None
     return CreditRef(account, account, platform or attribution.input.platform)
-
-
-def credited_account(text: str) -> str | None:
-    """The account a caption credits, or None (see `credited_source`)."""
-    ref = credited_source(text)
-    return ref.account if ref is not None else None
 
 
 def is_own_account(owner_handle: str, card: ContextCard) -> bool:

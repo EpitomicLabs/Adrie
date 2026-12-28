@@ -26,6 +26,7 @@ from adrie_control_plane.domain.narration import (
     SfxEntry,
     TranscriptSegment,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE, BACKGROUND_NOTE
 from adrie_control_plane.domain.skills import with_skills
 from adrie_control_plane.domain.style_templates import DEFAULT_DELIVERY, DeliveryRules
 from adrie_control_plane.voice.audio_tags import (
@@ -74,6 +75,11 @@ BEAT_GUIDE: dict[BeatId, str] = {
     "new fact.",
     "outro": "the closing seconds: why this matters to the viewer, with no new fact.",
 }
+BACKGROUND_LINE = (
+    "Some of the footage is background: it shows victims' reports in general, not the person this "
+    "post is about. When you speak of it, call it reports by victims of this kind of case in "
+    "general, and never say or imply that those reports, victims or losses belong to this person."
+)
 #: How far past the target length an answer may run before it is refused.
 LENGTH_SLACK = 1.25
 DESCRIPTION_LIMIT = 500
@@ -120,6 +126,7 @@ class ScriptFacts(StrictModel):
     comments: list[str] = Field(default_factory=list)
     footage_talk: list[FootageTalk] = Field(default_factory=list)
     slides: list[SlideFact] = Field(default_factory=list)
+    background: bool = False  # some footage shows victims' reports in general
 
 
 def _clean(text: str, limit: int) -> str:
@@ -180,6 +187,8 @@ def build_script_request(
     if facts.footage_talk:
         lines.append("What people say in other videos (auto-captions, may be misheard):")
         lines += [f"- from {talk.label}: {talk.text}" for talk in facts.footage_talk]
+    if facts.background:
+        lines.append(BACKGROUND_LINE)
     if facts.slides:
         lines.append("The post's photos (text read by OCR, may be misread):")
         lines += [_slide_line(slide) for slide in facts.slides]
@@ -209,7 +218,9 @@ def build_script_request(
             "read aloud."
         )
         contract = f"{contract} {CARD_CONTRACT}"
-    system = f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{contract}"
+    system = (
+        f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\n{contract}"
+    )
     # Every style and every saved prompt gets stressed delivery; a model that would read a tag
     # aloud is never asked for one.
     if supports_audio_tags(preset.voice_model):
@@ -330,6 +341,16 @@ def _fold(text: str) -> str:
     return re.sub(r"[^\w]", "", text.lower().lstrip("@"))
 
 
+def _initials(text: str) -> set[str]:
+    """The initials of every name of up to three words: "bc", "b" and "c" for "Budi Contoh". A
+    script gives someone who is only accused by them (operator, 2026-12-27)."""
+    found: set[str] = set()
+    for name in re.findall(r"\b[A-Z]\w*(?: [A-Z]\w*)*", text):
+        letters = "".join(word[0] for word in name.split()).lower()
+        found |= {letters[i : i + n] for n in (1, 2, 3) for i in range(len(letters) - n + 1)}
+    return found
+
+
 def _evidence(
     facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
 ) -> tuple[set[str], set[str]]:
@@ -352,7 +373,7 @@ def _evidence(
     )
     # "Sumber:TikTok/dubbers17" holds a platform and a handle: its parts count as words too.
     tokens = [*evidence_text.split(), *re.split(r"[\s/:]+", evidence_text)]
-    words = {_fold(token) for token in tokens} - {""}
+    words = ({_fold(token) for token in tokens} | _initials(evidence_text)) - {""}
     numbers = {re.sub(r"\D", "", token) for token in re.findall(r"\d[\d.,]*", evidence_text)}
     return words, numbers
 
@@ -422,7 +443,13 @@ def facts_from_materials(
         comments=[text for comment in comments if (text := without_emotes(comment))],
         footage_talk=_footage_talk(materials),
         slides=_slides(materials),
+        background=any(_is_background(item) for item in materials.items),
     )
+
+
+def _is_background(item: Any) -> bool:
+    description = getattr(item, "description", None) or ""
+    return item.role in FOOTAGE_ROLES and description.startswith(BACKGROUND_NOTE)
 
 
 def _slides(materials: Any) -> list[SlideFact]:
@@ -453,9 +480,10 @@ def _footage_talk(materials: Any) -> list[FootageTalk]:
         if item.role not in FOOTAGE_ROLES or not getattr(item, "said", None):
             continue
         platform = PLATFORM_NAMES.get(item.platform or "", "Social media")
+        kind = " (background)" if _is_background(item) else ""
         talk.append(
             FootageTalk(
-                label=f"{platform} video {len(talk) + 1}",
+                label=f"{platform} video {len(talk) + 1}{kind}",
                 text=_clean(" ".join(line.text for line in item.said), FOOTAGE_TALK_LIMIT),
             )
         )

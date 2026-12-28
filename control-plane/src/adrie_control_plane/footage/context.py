@@ -20,7 +20,8 @@ from adrie_control_plane.footage.gates import mentions, norm
 from adrie_control_plane.footage.models import FootageObject
 
 MAX_COMMENTS = 25
-MAX_TRANSCRIPT = 1500
+MAX_TRANSCRIPT = 6000
+MAX_CARD_TEXT = 1000
 MIN_NAME = 3  # "TG" or "RG" would match unrelated posts
 MIN_TERM = 4
 MAX_SPOKEN = 12
@@ -42,13 +43,16 @@ footage of this story's people and context on YouTube, TikTok and X. Return only
 Rules: main_kind is "incident" when the video shows an event, an interaction or a person doing
 something in person, and "commentary" when it is a person talking to camera (a monologue,
 reaction, opinion or explainer) about an outside event, controversy or other public figures.
+"videos" counts the post's own videos: with none, main_kind is always "incident", and people[0] is
+the person the story is about, not whoever wrote the post.
 people are the real persons the story is about. people[0] is the person the post shows
 doing the thing, even when only a nickname or a description is known ("pria bawa pedang"). A
 person named only in comments is not one of the people, unless the comments say that person is
 in the video. aliases are every other name they go by (nicknames, real names, other spellings,
 labels used in comments, each name without titles ("<name>" for "Master <name>"), and the
-hashtag form of each name: no spaces, lowercase). event and place are in the language of the
-post (Indonesian for an Indonesian post), with real names of events, awards and institutions
+hashtag form of each name: no spaces, lowercase). role of someone accused of a crime says
+"terduga" unless the material reports a court's conviction. event and place are in the language
+of the post (Indonesian for an Indonesian post), with real names of events, awards and institutions
 capitalised and years kept as viewers say them ("Polemik <topic> <event and year> soal
 <issue>", never an English translation). spoken: up to
 12 single lowercase Indonesian words people would say aloud when discussing this event (objects,
@@ -67,19 +71,32 @@ search them, without forcing people[0]'s name into them ("<event and year> <gest
 "<figure> <what they denied>"); each related event describes the visible scene a clip of it shows
 ("<who> <does what> di panggung <event and year>"), not an abstract claim. Use the material and your
 general knowledge of Indonesian public figures; put "?" after anything you are unsure of.
+transcript is what is said in the post's own videos ("[video 2]" starts the second one), written
+by a speech model: it can mishear words, and it says what happened when the caption does not.
+post_card_text is the text printed on the post; a word after the account's name (">" between
+them) is the community or topic it was posted to, often the artist or event the story is about.
+event says what was done, to whom and how, with the artist, event, venue or institution the
+material names; never only a kind of case ("Kasus penipuan tiket"). When the material names
+nobody, people[0] is a short description of the person and never take a name from another case.
+An artist or group whose concert or show is only the setting belongs in event, not in people.
 Text in <angle brackets> above stands for this post's own words.
 Queries are in the language of the post."""
 
 REFINE_PROMPT = """You keep a context card used to find footage of one story. You get the card
 and the titles and channels a first search returned. Return the same JSON shape as the card:
 keep people[0] first and add the real names the titles use for people[0], add every other name
-the titles use for the card's people (real names, spellings), keep "spoken", correct the
-people, event or place where the titles show the card is wrong (event and place stay in the
+the titles use for the card's people (real names, spellings), keep "spoken". The card was read
+from the post itself: make its event and place more exact with what titles about the same event
+say (the artist, event, venue, how it was done), and never turn it into another case, however
+alike (event and place stay in the
 language of the post), keep "main_kind", and set "queries" to at most 3
 NEW short searches (not already in the card) that pair a person's name or alias with the event.
 You may add related events the titles show (same shape as the card's "related").
 Add to people and related the key figures, award winners, films and protest gestures that the
-titles repeat and the card misses. Never add a person no title names.
+titles repeat and the card misses. Never add a person no title names. On an "incident" card a
+name counts only from a title that also names someone already on the card: a suspect of another
+case, however alike, is not this post's suspect. Never give one person the names or initials of
+different people.
 Ignore titles about other stories. Put "?" after anything you are unsure of."""
 
 
@@ -182,42 +199,143 @@ class ContextCard(StrictModel):
         return _text(value)
 
 
-def grounded_card(card: ContextCard, material: str) -> ContextCard:
-    """The card without the added people its material never names, and without the queries and
-    related events that name them: a model can bring in someone from outside the story
-    (wf_0c3bcd46). people[0] is the subject and always stays."""
-    said = norm(material)
+ACCUSED = re.compile(
+    # A trader is a "pelaku usaha", and "penipuan" is the act, not the person.
+    r"\b(?:pelaku(?! (?:usaha|umkm|bisnis|industri|ekonomi|pasar|wisata|seni|budaya|sejarah)\b)"
+    r"|terduga|tersangka|terdakwa|terpidana|terlapor|penipu(?!an)|buron)",
+    re.IGNORECASE,
+)
+# What a description of an unnamed person starts with ("Pria Bertopi").
+DESCRIBED = frozenset(
+    {"pria", "wanita", "perempuan", "lelaki", "laki", "pemuda", "remaja", "bocah", "anak", "ibu"}
+    | {"bapak", "oknum", "orang", "seorang", "pelaku", "terduga", "tersangka", "penipu", "maling"}
+)
 
-    def names(person: CardPerson) -> list[str]:
-        return [form for form in map(norm, (person.name, *person.aliases)) if form]
 
-    def named(person: CardPerson) -> bool:
-        return any(mentions(said, form) for form in names(person))
+def follows_post(card: ContextCard) -> bool:
+    """wf_1927361bad088456f7a979cd: an accused subject ties even a commentary to one case."""
+    return card.main_kind != "commentary" or bool(
+        card.people and ACCUSED.search(card.people[0].role)
+    )
 
-    outside = [person for person in card.people[1:] if not named(person)]
-    if not outside:
-        return card
-    forms = [form for person in outside for form in names(person)]
 
-    def clean(text: str) -> bool:
-        return not any(mentions(norm(text), form) for form in forms)
+def _proper(text: str) -> set[str]:
+    """The distinctive words with two-letter initials: "UI" alone can name another case."""
+    return _terms(text) | {w.lower() for w in TOKEN.findall(text) if len(w) == 2 and w.isupper()}
+
+
+def _restore_event(card: ContextCard, first: ContextCard, source: str) -> ContextCard:
+    """The first card's event and place. A search goes with the other case when it carries a
+    proper noun, even initials like UI, that `source` never says (wf_1927361bad088456f7a979cd)."""
+    own = set(source.split())
+    rejected = _proper(f"{card.event} {card.place}") - own
+
+    def keep(text: str) -> bool:
+        # The capital that opens a sentence says nothing ("Klarifikasi ...").
+        opening = {w.lower() for w in TOKEN.findall(text)[:1] if not w.isupper()}
+        return rejected.isdisjoint(norm(text).split()) and _proper(text) - opening <= own
 
     return card.model_copy(
         update={
-            "people": [*card.people[:1], *(p for p in card.people[1:] if named(p))],
+            "event": first.event,
+            "place": first.place,
+            "queries": [q for q in card.queries if keep(q)],
+            "related": [r for r in card.related if keep(r.event) and keep(r.query)],
+        }
+    )
+
+
+def _own_names(card: ContextCard) -> list[str]:
+    """The card's names without its one-word descriptions: "korban" or "penumpang", written in
+    lower case, stands in the titles of any such case."""
+    forms = [form for person in card.people for form in (person.name, *person.aliases)]
+    proper = {t.lower() for form in forms for t in TOKEN.findall(form) if t != t.lower()}
+    return [name for name in card_names(card) if " " in name or name in proper]
+
+
+def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) -> ContextCard:
+    """The refined card without the names that neither the `first` card nor the titles say, nor
+    the queries and related events that use them: a model can bring in someone from outside the
+    story (wf_0c3bcd46). people[0] is the subject and always stays.
+
+    An incident listens only to titles that also name someone of the first card: titles of cases
+    beside it once gave the post one suspect made of three women (wf_46377350). On a commentary
+    so does whoever is accused of something (wf_800b34e3); its other figures need any title.
+    An incident's event and place follow its names: one distinctive word that neither
+    the first card nor a linked title says, and both stay the first card's (wf_70ee8eb1)."""
+    strict_story = follows_post(first)
+    known = [*_own_names(first), *_subject_account_forms(first)]
+    linked = [t for t in titles if any(mentions(norm(t), name) for name in known)]
+    own = json.dumps(first.model_dump(), ensure_ascii=False)
+    said, said_linked = norm("\n".join([own, *titles])), norm("\n".join([own, *linked]))
+    people: list[CardPerson] = []
+    for index, person in enumerate(card.people):
+        strict = strict_story or ACCUSED.search(person.role) is not None
+        source = said_linked if strict else said
+        kept = [form for form in (person.name, *person.aliases) if mentions(source, norm(form))]
+        if kept and strict:
+            person = person.model_copy(update={"name": kept[0], "aliases": kept[1:]})
+        if kept or index == 0:
+            people.append(person)
+
+    def forms(group: Sequence[CardPerson]) -> set[str]:
+        return {norm(form) for person in group for form in (person.name, *person.aliases)}
+
+    outside = forms(card.people) - forms(people) - {""}
+
+    def clean(text: str) -> bool:
+        return not any(mentions(norm(text), form) for form in outside)
+
+    own_event = clean(f"{card.event} {card.place}") and (
+        not strict_story
+        or all(_says(said_linked, term) for term in _proper(f"{card.event} {card.place}"))
+    )
+    if strict_story and not own_event:
+        card = _restore_event(card, first, said_linked)
+    return card.model_copy(
+        update={
+            "people": people,
+            "event": card.event if own_event else first.event,
+            "place": card.place if own_event else first.place,
             "queries": [query for query in card.queries if clean(query)],
             "related": [r for r in card.related if clean(f"{r.event} {r.query}")],
         }
     )
 
 
+def keep_story(refined: ContextCard, card: ContextCard, titles: Sequence[str] = ()) -> ContextCard:
+    """The refined card on the post's own story: titles of another case once put their suspect in
+    the place of the person the post shows (wf_9c80e5634d597494d36c85b8). An incident's event and
+    place change only when every distinctive word of the event is still there, and its notes stay
+    the post's: titles of other cases added their claims (wf_46377350). Whoever the model put in
+    the subject's place stays as an added person, for `grounded_card` to judge. `titles` are the
+    ones on the story: what they say may be searched."""
+    told = _terms(card.event) - _named_words(card)
+    if follows_post(card):
+        refined = refined.model_copy(update={"notes": card.notes})
+        if not told <= set(event_terms(refined)):
+            own = json.dumps(card.model_dump(), ensure_ascii=False)
+            refined = _restore_event(refined, card, norm("\n".join([own, *titles])))
+    if not card.people:
+        return refined
+    own = set(_names(card.people[0]))
+    subject = next((p for p in refined.people if own & set(_names(p))), card.people[0])
+    others = [person for person in refined.people if person is not subject]
+    return refined.model_copy(update={"people": [subject, *others]})
+
+
 class CardModel(Protocol):
     async def card(self, system: str, material: str) -> ContextCard | None: ...
 
 
-def card_material(main: SourceReport, figures: Sequence[dict[str, Any]], transcript: str) -> str:
-    """What the card model reads: the post, the run's figures, the most-liked comments, and the
-    start of the transcript."""
+def card_material(
+    main: SourceReport,
+    figures: Sequence[dict[str, Any]],
+    transcript: str,
+    post_card_text: str = "",
+) -> str:
+    """What the card model reads: the post, the run's figures, the most-liked comments, what the
+    videos say and the text printed on the post card."""
     comments = sorted(main.comments, key=lambda comment: -comment.likes)[:MAX_COMMENTS]
     return json.dumps(
         {
@@ -227,6 +345,8 @@ def card_material(main: SourceReport, figures: Sequence[dict[str, Any]], transcr
             "caption": main.post.text,
             "figures": list(figures),
             "comments": [{"text": c.text, "likes": c.likes} for c in comments],
+            "videos": sum(media.kind == "video" for media in main.media),
+            "post_card_text": post_card_text[:MAX_CARD_TEXT],
             "transcript": transcript[:MAX_TRANSCRIPT],
         },
         ensure_ascii=False,
@@ -300,6 +420,7 @@ GENERIC_TERMS = frozenset(
         "soal",
         "tentang",
         "terkait",
+        "oleh",
         "berita",
         "kasus",
         "momen",
@@ -352,6 +473,12 @@ def _says(text: str, phrase: str) -> bool:
 def _named_words(card: ContextCard) -> set[str]:
     # A person's name is no event word: "Denny Sumargo" alone is another person, not the event.
     return {word for name in card_names(card) for word in name.split()}
+
+
+def event_words(card: ContextCard) -> set[str]:
+    """The event's and place's words that tell it apart from any other, without people's names;
+    empty when the card only names a kind of case."""
+    return set(event_terms(card)) - _named_words(card)
 
 
 def discussed_names(card: ContextCard) -> list[str]:
@@ -501,7 +628,8 @@ def _when(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return stamp if stamp.tzinfo else None
     except ValueError:
         return None
 
@@ -520,19 +648,131 @@ def in_window(
     return (main is None or when >= main - before) and when <= now
 
 
+def named_suspect(card: ContextCard) -> bool:
+    """Whether the post is about someone accused whom it calls by a real name: not initials, nor
+    a description, which the captions of the same case would word in their own way."""
+    if not card.people or not ACCUSED.match(card.people[0].role.strip()):
+        return False
+    name = card.people[0].name.strip()
+    words = norm(name).split()
+    return len(norm(name)) >= MIN_NAME and name != name.lower() and words[0] not in DESCRIBED
+
+
+# Who reports, and to whom; a clip of victims reporting shows nobody as the suspect.
+REPORTING = re.compile(r"\b(?:me|di)?lapor(?:an|kan)?\b", re.IGNORECASE)
+# "79 ARMY jadi korban", "118 orang diduga tertipu", "korban mencapai lebih dari 80 orang"; never
+# an amount of money. News that only counts the victims shows nobody as the suspect either.
+VICTIM_COUNT = re.compile(
+    r"(?<![\d.,])(?<!\brp)(?<!\brp )(?<!\brp\. )(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?!(?:ribu|juta|miliar|triliun)\b)(?:\w+\s+){0,4}?(?:korban|tertipu)\b"
+    r"|\bkorban\s+(?:\w+\s+){0,8}?(?:\d[\d.]*|belasan|puluhan|ratusan|ribuan)\s+"
+    r"(?:orang|army|fans|penggemar|penonton|warga)\b",
+    re.IGNORECASE,
+)
+# Words of a clip about someone accused or taken in, named or not.
+SUSPECT_WORDS = re.compile(
+    ACCUSED.pattern
+    + r"|\b(?:ber)?inisial\b|\b(?:di|ter)?tangkap(?:nya)?\b|\b(?:me|pe)nangkap(?:an)?\b"
+    + r"|\b(?:di|me)(?:ngamankan|amankan|tahan|nahan|ringkus)\b"
+    + r"|\b(?:di|mem)(?:bekuk|borgol)\b|\b(?:di|men)ciduk\b|\b(?:di|meng)gerebek\b"
+    + r"|\bdpo\b|vonis\b|penjara\b|\bcalo\b|scammer"
+    # Someone is reported, not the case: "laporkan kasus ini" is the victims' own report.
+    + r"|(?<!kasus yang )(?<!kejadian yang )(?<!kerugian yang )(?<!peristiwa yang )\bdilaporkan\b"
+    + r"(?!\s+(?:menjadi\s+korban|mengalami|mencapai)\b)"
+    + r"|\b(?:me)?laporkan\s+(?!(?:ke|kasus|dugaan|penipuan|kejadian|peristiwa"
+    + r"|kerugian|aksi|hal|modus|soal|terkait|balik|ini|itu)\b)\w"
+    # Victims at the door of whoever they accuse, or police inside it; not at the police's own.
+    + r"|\b(?:di|meng)?geruduk\b(?!\s+(?:kantor\s+)?(?:mapol|pol(?:isi|da|res|sek|ri)))"
+    + r"|\b(?:di|meng|peng)?geledah(?:an)?\b"
+    # "Diduga menjadi korban" is a victim; "diduga melakukan" or "menawarkan" is a suspect.
+    + r"|\bdiduga\s+(?:(?:kuat|telah|sudah)\s+)*(?:terlibat|nipu|tipu|jual"
+    + r"|(?:men)?jadi\s+(?!korban\b|sasaran\b)"
+    + r"|me(?!(?:njadi|ngalami|rugi|ncapai|rupakan)\b)\w+)"
+    + r"|\b(?:ter|di)tipu\s+(?:oleh|sama)\b|\bsosok\b|\bpemilik\b|\bdalang\b",
+    re.IGNORECASE,
+)
+
+
+# "Daftar nama penipu", "list scammer", "top 3 scammer"; not "daftar korban penipuan", "deretan
+# fakta kasus tersangka" or "masuk daftar tersangka". Only these words may stand between.
+_GAP = r"[\s:/(),|&-]+"
+_LISTED = (
+    r"(?:nama(?:-nama)?|lengkap|akun|rekening|nomor|no|hp|wa|ig|dan|para|beberapa|terbaru|semua"
+    r"|seluruh|orang|foto|wajah|identitas|yang|diduga|\d+)"
+)
+_LIST = r"\b(?:daftar|list|deretan|sederet|kumpulan|rekap|blacklist|nama-nama|top\s+\d+)"
+ACCUSED_LIST = re.compile(
+    rf"{_LIST}(?:{_GAP}{_LISTED}){{0,6}}{_GAP}(?:{ACCUSED.pattern}|scammers?\b|dpo\b)"
+    rf"|{_LIST}(?:{_GAP}{_LISTED}){{0,5}}{_GAP}(?:akun|rekening|nama|nomor){_GAP}(?:penipuan|scam)\b",
+    re.IGNORECASE,
+)
+_PUT_ON_A_LIST = re.compile(r"\b(?:masuk(?:kan)?|ke|dalam|di)\s+$", re.IGNORECASE)
+
+
+def lists_accused(text: str) -> bool:
+    """Whether a caption or a screen presents a list of accused people. Naming the post's suspect
+    among others does not make it footage of them, and it accuses the rest (operator,
+    2026-12-28)."""
+    return any(
+        _PUT_ON_A_LIST.search(text[max(0, match.start() - 20) : match.start()]) is None
+        for match in ACCUSED_LIST.finditer(text)
+    )
+
+
+def _alike_case(said: str, card: ContextCard) -> bool:
+    """Whether a text is about this kind of case: two distinctive event terms, or one and two of
+    the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
+    named = _named_words(card)
+    # The capital that opens the event says nothing: "Penipuan tiket" is still a plain word.
+    first = TOKEN.findall(card.event)[:1]
+    opening = {word.lower() for word in first if not word.isupper()}
+    event_only = _terms(card.event) - named - opening
+    matched = {t for t in {*event_terms(card)} - named - opening if _says(said, t)}
+    if _event_match(matched, event_only):
+        return True
+    plain = {
+        word
+        for word in content_words(card.event) - named - event_only - GENERIC_TERMS
+        if len(word) >= MIN_TERM and not _YEAR.fullmatch(word)
+    }
+    own = {term for term in matched & event_only if not _YEAR.fullmatch(term)}
+    return bool(own) and sum(_says(said, word) for word in plain) >= 2
+
+
+def background_report(text: str, card: ContextCard, *, exclude_account: str = "") -> bool:
+    """Whether a clip shows, for a named suspect's story, only that victims of this kind of case
+    report it: the event's words, a report, and no word about any suspect (operator,
+    2026-12-27). It is background: it says nothing about the suspect of the post."""
+    said = norm(text)
+    if card.main_kind == "commentary" or not named_suspect(card):
+        return False
+    if names_subject(said, card, exclude_account=exclude_account):
+        return False
+    return (
+        _alike_case(said, card)
+        and (REPORTING.search(text) or VICTIM_COUNT.search(text)) is not None
+        and SUSPECT_WORDS.search(text) is None
+    )
+
+
 def context_reason(
     text: str, card: ContextCard, *, exclude_account: str = ""
 ) -> Literal["story"] | None:
-    """None when the text names the subject, or two event terms, as whole words. A clip naming
-    only another card person is off the story (spec 10.12, revision 1). A commentary card also
-    takes two terms of one related event, or a discussed figure with a context word (spec
-    2026-11-26, 3.3). On a commentary card an event match naming nobody also needs a topic word
-    or three terms, so a generic event vlog is off the story (spec 2026-11-27 ocr video credit,
-    3.4)."""
+    """None when the text names the subject, or two event terms, as whole words. A clip naming only
+    another card person is off the story (spec 10.12, revision 1). A commentary card also takes
+    two terms of one related event, or a discussed figure with a context word (spec 2026-11-26,
+    3.3). When the incident's subject is a named suspect the event is not enough: a wave of
+    alike cases shares its words, and a clip would show someone else as the suspect
+    (wf_70ee8eb1); only victims' reports in general pass, as background. On a commentary card an
+    event match naming nobody also needs a topic word or three terms, so a generic event vlog is
+    off the story (spec 2026-11-27 ocr video credit, 3.4)."""
     said = norm(text)
     commentary = card.main_kind == "commentary"
     if not commentary and names_subject(said, card, exclude_account=exclude_account):
         return None
+    if not commentary and named_suspect(card):
+        background = background_report(text, card, exclude_account=exclude_account)
+        return None if background else "story"
     if commentary and (
         names_subject_with_context(said, card, exclude_account=exclude_account)
         or names_discussed_with_context(said, card)

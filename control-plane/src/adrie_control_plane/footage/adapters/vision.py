@@ -39,6 +39,12 @@ _SCENE_QUESTION = (
     "same_event: do the frames of the short video show the same scene and moment as the first "
     "image? Answer yes or no. "
 )
+# A background clip may show no suspect at all: beside the story it would pass as this one.
+_SUSPECT_QUESTION = (
+    "shows_suspect: do any frames show a person who was arrested or is presented as a suspect "
+    "(handcuffed, led by police, in a detainee's vest, or a suspect's photo or name)? Answer "
+    "yes or no. "
+)
 
 
 class _PlainFootageAnswer(BaseModel):
@@ -56,6 +62,7 @@ class _PlainFootageAnswer(BaseModel):
 
 class FootageAnswer(_PlainFootageAnswer):
     same_event: Literal["yes", "no"] | None = None  # answered only when asked
+    shows_suspect: Literal["yes", "no"] | None = None  # answered only when asked
 
 
 class AgnoFootageJudge(AgnoVisionReader):
@@ -66,20 +73,32 @@ class AgnoFootageJudge(AgnoVisionReader):
         *,
         person: bool = False,
         reference: Frame | None = None,
+        background: bool = False,
     ) -> FootageAnswer:
         """Raises `AttributionError("vision_unavailable")` on a provider error or a bad answer.
-        With `reference` (a frame of the main), it also answers `same_event`."""
+        With `reference` (a frame of the main), it also answers `same_event`;
+        with `background`, `shows_suspect`."""
         template = PERSON_PROMPT if person else FOOTAGE_PROMPT
         prompt = template.format(visual=" ".join(visual.split())[:300])
-        if reference is None:
+        if reference is None and not background:
             plain = await self._run(_PlainFootageAnswer, prompt, frames[:MAX_FRAMES])
             return FootageAnswer(
                 kind=plain.kind, shows_object=plain.shows_object, description=plain.description
             )
-        prompt = _SCENE + prompt.replace("Answer three things.", "Answer four things.").replace(
-            "description:", _SCENE_QUESTION + "description:"
+        scene = reference is not None
+        questions = (_SCENE_QUESTION if scene else "") + (_SUSPECT_QUESTION if background else "")
+        count = "five" if scene and background else "four"
+        prompt = prompt.replace("Answer three things.", f"Answer {count} things.").replace(
+            "description:", questions + "description:"
         )
-        answer = await self._run(FootageAnswer, prompt, [reference, *frames[:MAX_FRAMES]])
-        if answer.same_event is None:  # skipped, it would pass as another event
+        images = [*([reference] if reference is not None else []), *frames[:MAX_FRAMES]]
+        answer = await self._run(FootageAnswer, (_SCENE if scene else "") + prompt, images)
+        # A skipped question would pass as "no": another event, or a clip without a suspect.
+        if (scene and answer.same_event is None) or (background and answer.shows_suspect is None):
             raise AttributionError("vision_unavailable")
-        return answer
+        return answer.model_copy(
+            update={
+                "same_event": answer.same_event if scene else None,
+                "shows_suspect": answer.shows_suspect if background else None,
+            }
+        )

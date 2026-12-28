@@ -21,6 +21,7 @@ from typing import Any
 
 from adrie_control_plane import progress
 from adrie_control_plane.acquisition.accounts.proxy_errors import is_proxy_failure
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.adapters.youtube import (
     MAX_DOWNLOAD_BYTES,
     FormatChoice,
@@ -64,6 +65,11 @@ logger = logging.getLogger(__name__)
 
 CONTENT_METHOD = "yt_dlp"
 EXTRACT_TIMEOUT_SECONDS = 90.0
+# Through a proxy address that passes, a video page takes 3 to 11 seconds (2026-12-28); a slower
+# one is given up for the next.
+ROUTED_TIMEOUT_SECONDS = 15.0
+BLOCKS = (AcquisitionReason.REQUEST_BLOCKED, AcquisitionReason.LOGIN_WALL)
+ROUTED_OPTIONS: dict[str, Any] = {"socket_timeout": 10, "retries": 0, "extractor_retries": 0}
 # `inspect_source_candidates` runs under a 5-minute start-to-close timeout; extract and
 # download must time out first and leave a minute for the cards and the adoption.
 # ponytail: 450 MB in 150 s needs about 25 Mbit/s; heartbeat the activity to go slower.
@@ -80,9 +86,12 @@ YTDLP_OPTIONS: dict[str, Any] = {
     # yt-dlp solves YouTube's JavaScript challenges with an external runtime.
     "js_runtimes": {"bun": {}},
 }
-BOT_CHECK = ("sign in to confirm",)
+# In English and, for the searches that ask for Indonesian titles, in Indonesian.
+BOT_CHECK = ("sign in to confirm", "login untuk mengonfirmasi")
 # An age gate is about the video, not the session: a signed-in miss leaves the account alone.
-AGE_GATE = ("confirm your age",)
+AGE_GATE = ("confirm your age", "mengonfirmasi usia")
+# What YouTube says to an address it does not trust, about no video in particular.
+REFUSED_ADDRESS = ("not a bot", "bukan bot", "http error 403", "http error 429")
 GONE = (
     "private video",
     "video unavailable",
@@ -161,9 +170,10 @@ YOUTUBE_LAYOUT = CardLayout(
 class YtDlpError(Exception):
     """An extraction failure, already mapped to its acquisition reason."""
 
-    def __init__(self, reason: AcquisitionReason) -> None:
+    def __init__(self, reason: AcquisitionReason, *, refused_address: bool = False) -> None:
         super().__init__(reason.value)
         self.reason = reason
+        self.refused_address = refused_address  # another address may get the same video
 
 
 def classify(error: BaseException, *, signed_in: bool = False) -> AcquisitionReason:
@@ -219,9 +229,12 @@ class YtDlpClient:
         *,
         signed_in: bool = False,
         options: dict[str, Any] | None = None,
+        route: SignedOutRoute | None = None,
     ) -> None:
         self._factory = factory or _default_factory
         self._signed_in = signed_in
+        #: Other addresses for a signed-out page YouTube refuses to this one.
+        self._route = route
         #: Merged into every call before the call's own options (footage: `lang=id` titles).
         self._options = dict(options or {})
 
@@ -255,12 +268,42 @@ class YtDlpClient:
         return await self._info(url, options)
 
     async def _info(self, url: str, options: dict[str, Any]) -> dict[str, Any]:
+        if self._route is None:
+            return await self._info_by(url, options, "")
+        failed: YtDlpError | None = None
+        async for way in self._route.ways():
+            try:
+                info = await self._info_by(url, options, way)
+            except YtDlpError as error:
+                if not error.refused_address:
+                    raise
+                # An address that hangs or drops out says less than the block it was tried for.
+                if failed is None or error.reason in BLOCKS:
+                    failed = error
+                continue
+            self._route.worked(way)
+            return info
+        assert failed is not None  # the direct way is always offered
+        raise failed
+
+    async def _info_by(self, url: str, options: dict[str, Any], way: str) -> dict[str, Any]:
+        timeout = EXTRACT_TIMEOUT_SECONDS
+        if way:
+            options = {**options, **ROUTED_OPTIONS, "proxy": way}
+            timeout = ROUTED_TIMEOUT_SECONDS
         try:
             info = await self._run(
-                options, lambda ydl: ydl.extract_info(url, download=False), EXTRACT_TIMEOUT_SECONDS
+                options, lambda ydl: ydl.extract_info(url, download=False), timeout
             )
         except Exception as error:
-            raise YtDlpError(classify(error, signed_in=self._signed_in)) from None
+            reason = classify(error, signed_in=self._signed_in)
+            text = str(error).lower()
+            refused = any(phrase in text for phrase in REFUSED_ADDRESS)
+            if way:  # a proxy address also hangs or drops out; the video's own answer stands
+                refused = reason is not AcquisitionReason.REQUEST_INCOMPLETE and not any(
+                    phrase in text for phrase in AGE_GATE
+                )
+            raise YtDlpError(reason, refused_address=refused) from None
         if not isinstance(info, dict):
             raise YtDlpError(AcquisitionReason.REQUEST_INCOMPLETE)
         return info

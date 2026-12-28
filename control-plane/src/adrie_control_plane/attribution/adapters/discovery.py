@@ -22,6 +22,7 @@ from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.policy import Mode, Outcome
 from adrie_control_plane.acquisition.accounts.profiles import AccountProfiles
 from adrie_control_plane.acquisition.accounts.proxy_check import check_proxy
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.accounts.runner import Check, proxy_verdict
 from adrie_control_plane.acquisition.models import (
     DiscoveredPhoto,
@@ -159,13 +160,17 @@ def _x(access: SessionAccess | None, scratch: Path) -> Any:
     return XProfileDiscovery()
 
 
-def _youtube(access: SessionAccess | None, scratch: Path) -> Any:
+def _youtube(
+    access: SessionAccess | None, scratch: Path, route: SignedOutRoute | None = None
+) -> Any:
     from adrie_control_plane.acquisition.registry import _yt_dlp_factory
     from adrie_control_plane.acquisition.youtube_discovery import YouTubeChannelDiscovery
     from adrie_control_plane.acquisition.youtube_service import YtDlpClient
 
     factory = _yt_dlp_factory(access, scratch)
-    return YouTubeChannelDiscovery(YtDlpClient(factory, signed_in=access is not None))
+    return YouTubeChannelDiscovery(
+        YtDlpClient(factory, signed_in=access is not None, route=route if access is None else None)
+    )
 
 
 DEFAULT_FACTORIES: Mapping[str, DiscoveryFactory] = {

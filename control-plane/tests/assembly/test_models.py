@@ -225,6 +225,16 @@ def test_footage_urls_are_unique_and_never_the_main() -> None:
         parse(_footage_set(footage=[_footage(url=main_url)], footage_status="ok"))
 
 
+def test_a_threads_posts_own_video_is_footage() -> None:
+    own = _footage(
+        source="carousel",
+        platform="threads",
+        url="https://www.threads.com/@akun.satu/post/MAIN1#slide2",
+        owner_handle="akun.satu",
+    )
+    assert parse(_footage_set(footage=[own], footage_status="ok")).footage[0].platform == "threads"
+
+
 def test_subtitled_footage_is_refused() -> None:
     subtitled = {
         **OCR,

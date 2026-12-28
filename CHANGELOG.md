@@ -4,12 +4,258 @@ All notable changes to this project will be documented in this changelog.
 
 ## 2026-12-28 - Measure the YouTube wall on the VPS and the laptop, and record the proxy findings
 
-- Research record on the local branch `research/editorial-intelligence`. The full sourced report in Indonesian is `reports/Alternatif proxy gratis Adrie.md`; the researcher notes stay under `research_notes/`. Not pushed; the push of this branch stays its own gate.
+- Research record on the branch `research/editorial-intelligence`, pushed to origin on 2026-12-28. The full sourced report in Indonesian is `reports/Alternatif proxy gratis Adrie.md`; the researcher notes stay under `research_notes/`. The operator keeps this branch out of master until the research is finished (2026-12-28) and wants it kept current with master; this merge is that sync.
 - **Measured on 2026-12-28** on the VPS (datacenter IP) and the laptop (residential IP), both on yt-dlp 2026.12.12: the bgutil PO-token stack attaches tokens fetched from the VPS IP, yet clients that need no token (`android_vr`, `web_embedded`, `tv`) still answer `LOGIN_REQUIRED`, so the wall is the datacenter IP at the issue stage, not the token; the same fresh googlevideo URL with identical headers answers `206` on the laptop and `403` on the VPS, so the download binds to the minting IP (`ip=` param) and a split path fails; the legacy `get_video_info` endpoint is `410 Gone`; public Piped instances are all dead from the VPS (ducks.party 500 `LOGIN_REQUIRED`) and public Invidious instances are locked; a self-hosted Invidious on the VPS answers search in 0.84 s but its companion PO-token validation fails (invidious-companion #413) and downloads from the same IP stay `LOGIN_REQUIRED`.
 - **Laptop lesson:** the laptop's download 403 was a stale yt-dlp 2026.07.04, not the IP; after `yt-dlp -U` the full download succeeded (629,172 bytes) with no token provider. yt-dlp must stay current; the update workflow now runs hourly (cron `17 * * * *`, PR #215, `4e7cc379`), so a new tag reaches master within about an hour; the VPS deploy stays a separate gate.
 - **Consequence recorded in the report:** the VPS needs ONE consistent residential IP for the whole YouTube exchange; the $0 answers left are a home exit node (needs a router or a Pi) or an untested free cloud relay, while search is already solved at $0 by a self-hosted Invidious.
 - **Shitter self-host tested on the VPS, 2026-12-28:** the healthy X account's session was extracted from the encrypted vault with its values never printed; `mv12star/shitter:latest` and `redis:6-alpine` run from `/root/shitter` on `127.0.0.1:8090`, loopback only. The home page, a known tweet and two searches (`kompas` 20 results, `bandung` 16) all answer 200; 7 MB memory, stable, no new errors. X search from the VPS datacenter IP works with the account session. The account is now shared between Adrie's scraper and Shitter, so its token pool refreshes about hourly; watch it for "suspicious activity".
 - **Next steps:** the proxy refill gates the YouTube link proof and the TikTok sign-in trial; the relay decision (Cloudflare Worker vs home exit node) awaits the operator.
+
+## 2026-12-28 - Refuse false certificates in browser sessions
+
+- Branch `fix/verified-certificates`, from master `c573142f`. Approved by the operator up to a local commit; push and deploy are separate.
+- **Why:** Scrapling accepts any certificate by default. A leased browser session sends the account's cookies through a third party's proxy, so whoever sits on that way could have read them with a certificate of their own. Whether it ever happened was not checked.
+- **Basis:** Playwright refuses untrusted certificates unless told otherwise (`ignoreHTTPSErrors`, default `false`, [params.md](https://github.com/microsoft/playwright/blob/main/docs/src/api/params.md)); Scrapling 0.5.1 turns that around (`engines/_browsers/_base.py:584`). Accepting an invalid certificate lets an attacker between host and client pose as the site ([CWE-295](https://cwe.mitre.org/data/definitions/295.html)).
+- **Change:** the one function that makes our browser sessions now asks for a valid certificate, for signed-in and signed-out pages alike.
+- **Proved on the VPS** against a fake HTTPS server inside the worker, with a made-up cookie: before, the page opened and the cookie arrived; after, the browser refused it and nothing arrived. Camoufox (Instagram), plain requests and yt-dlp refused it already.
+- **Rule for agents:** `AGENTS.md` now asks for evidence before a decision or a statement (operator, 2026-12-28).
+- **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,261 passed and 269 skipped; `make lint` clean. TikTok and Threads opened through the proxy with the check on. X's sign-in page took too long both with and without it.
+- **Deployed** to the VPS as a branch image on 2026-12-28 08:38 UTC; push and pull request #214 followed. The operator approved the merge on 2026-12-28; the branch-graph check found this CHANGELOG in conflict with the entries of PR #215/#216, and the conflict is resolved in the merge commit with both entries kept.
+
+**Next steps**
+
+- None left for this branch; the merge carries it.
+- Open, each its own gate: sign-in inside Adrie (a trial per platform with a spare account before anything is built); YouTube search through Google's official API with a key kept in the settings (design to approve).
+
+## 2026-12-28 - Check for yt-dlp updates hourly
+
+- On the branch `chore/ytdlp-hourly`, on top of `c573142f` (PR #213). Approved by the operator in chat, with the pull request route chosen over a `--no-verify` push. Merged as `4e7cc379` (PR #215) on 2026-12-28 13:29 UTC. A local pre-push hook in the shared git directory refuses a direct push to master, so the change went through a pull request even with no review needed. The merge's local branch cleanup was finished by hand, because the default branch is checked out in another worktree.
+- **Why:** a stale yt-dlp silently 403s googlevideo downloads even from a trusted IP. Measured on 2026-12-28 on the laptop: yt-dlp 2026.07.04 refused the download, and the full download succeeded after `yt-dlp -U` to 2026.12.12. The update workflow checked PyPI once a day (cron `17 3 * * *`), so a new tag could wait up to about 24 hours before it reached the pin.
+- **Change:** the cron is now `17 * * * *`, the check runs hourly at minute 17, and the "Daily:" comments and the pull request body were renamed to match. The stale comment in `control-plane/pyproject.toml` now says the pin lives in the `acquisition` extra: `scout-runtime` was retired with Scout and only that one extra remains; `test_container_contract` already asserts exactly one yt-dlp pin, and the assertion holds. The bump, the offline suite, the self-merge and the image build are unchanged; the workflow's own pull request stays an audit trail.
+- **Checks:** the workflow YAML parses with schedule `17 * * * *`; no "daily" or old-cron text remains in it; the single-pin check passes. A manual `workflow_dispatch` run 52305219679 (2026-12-28 13:30 UTC) finished `success` with every update step `skipped`, because the pin 2026.12.12 equals the latest version on PyPI: a no-op that proves the conditional chain end to end. A new tag now reaches master within about an hour.
+- **Not changed:** the VPS receives a new yt-dlp only at the next deploy, which stays its own gate. The VPS container runs 2026.12.12, the pin and the latest PyPI version, so nothing lags today.
+
+**Next steps**
+
+- None for this change; it is merged and verified.
+- Carried over, each its own operator gate: the merge of PR #214 after a branch-graph check; the push and deploy of `feat/youtube-recent-search`; the proxy refill that gates the YouTube link proof and the TikTok sign-in trial; the $0 relay decision for the YouTube exchange (a Cloudflare Worker needs wrangler and an account, a home exit node needs a router or a Pi).
+
+## 2026-12-28 - Hold one address per account, and search Threads for clips
+
+- On the local branch `feat/held-address-threads-search`, on top of `fix/footage-sources` (PR #212). The work is approved by the operator in chat; push and deploy are approved too, merge is not.
+- **Record:** the VPS runs the branch image `cf9aebed` of PR #212 (`api` and `worker`, no migration) since 2026-12-27 18:47 UTC.
+- **Why:** all five accounts share one mobile proxy that gives every connection another address, so a signed-in account seemed to jump between networks within a minute. The last story came from Threads, and Threads was not searched for clips.
+- **Held address:** a lease now asks the proxy for an address of that account's own, through DataImpulse's session id. The provider holds it for 30 minutes, so an account can still change address between leases. A failure of the account moves it to another. A dead address stays until the provider lets it go. Other providers' proxies stay as they are. Twelve of twelve held addresses answered on the VPS.
+- **Proxy test:** after a failure the proxy is tested without the held address, so one dead address does not mark the proxy of all five accounts as failing.
+- **Threads search:** a fourth platform beside TikTok, YouTube and X. Signed out the search page holds no results, so one lease serves the queries, 5 to 10 seconds apart, at most three per search round. A login page, a challenge or a refusal stops it, and an expired session or a refusal is reported on the account.
+- **Reviewed by a second agent** (Codex) before the deploy. Fixed after it: a platform set to `anonymous` no longer spends its account on an X or Threads search; every part of Adrie agrees on an account's address; a site outage does not count against the account; other providers' proxy names stay untouched; a clip whose length the search did not list is measured against the 3 second and 15 minute limits.
+- **PR #212 reviewed by a third agent** (Antigravity). Fixed on this branch: more words that name another accused person ("membekuk", "dilaporkan", "DPO", "divonis", "calo") keep a clip from standing as background; more kinds of lists of accused people are refused ("nama-nama penipu", "top 3 scammer"), and "masuk dalam daftar buron" or "deretan fakta kasus tersangka" no longer are; a capital that only opens the event is not a distinctive word; an X error beside an empty result, and X's lock page, count as a refusal; a YouTube block followed by a slow address stays a block, where it was kept as an empty search for a day; slow addresses leave a download time for the leased account.
+- **Deployed** to the VPS as `f95e6a0d` (api and worker, database 0042) on 2026-12-27 19:15 UTC. The operator asked for a run with the last run's link: `wf_25aeecbfeedf7386891a48cb` completed and kept no clip (66 candidates: 61 story, 4 on-screen text, 1 YouTube bot check).
+- **Fault found by that run:** Threads answered all three searches, but the database refused to keep them, because the platform rule of `footage_searches` never learned Threads. The clip step failed twice and finished on its third try without Threads. Migration 0043 adds Threads; a Postgres test now saves a search for every searched platform. The local suite uses SQLite, which has no such rule. Suite with it: 6,186 passed and 269 skipped, and all 247 Postgres tests passed. Push, deploy and another run are approved by the operator.
+- **Counted victims** (operator, 2026-12-28): a caption that only counts the victims ("79 ARMY jadi korban", "118 orang diduga tertipu") may stand as background without a word for a report. An amount of money is no count. Three kinds of words now mark another accused party, because captions of that run used them: "diduga" with an active verb such as "menawarkan", "geruduk" anywhere but at the police, and "digeledah". Replayed on the run's 66 stored captions, four more pass the text check and none of them names a suspect; the clip about a couple accused in another case stays out.
+- **Rule reviewed by a second agent** (Codex). Fixed after it: "tertipu oleh", "diduga menjadi otaknya", "diduga jual", "sosok", "pemilik" and "dalang" keep a clip out; "Rp. 500.000" is no count; "79 penggemar" is one; an odd X answer cannot break the search.
+- **X:** the operator replaced the sign-in, but the stored account and its session are the same as before (compared with a database backup, yes or no only), so the suspended account is still in use. One signed-in search was refused, and nothing said why. A refusal now logs the status, the kind of page and known words of X's answer such as "suspend", never its text, so the next run tells a suspended account from a rate limit without another check.
+- **An outlet's own text** (operator, 2026-12-28): the four clips that fell for on-screen text in that run are reports uploaded by the outlets themselves, not reposts. A background clip from an account on an exact list of news outlets per platform (checked by a second agent, which found one hotel chain and three unconfirmed accounts, now left out) keeps its titles or subtitles and is stored without a blur box, because the assembly drops a clip whose text still has to be hidden. Clips that name the suspect, clips from any other account and pages of text are refused as before, and so is a screen with a word about a suspect. Local only: not part of the image deployed for the next run.
+- **Measured on 85 stored runs:** of 493 videos refused for on-screen text, 26 name a credit in the caption, 33 only tag another account and 434 have neither; about 179 come from outlets. A credit is a lead, not a proof of origin. Tracing gave clips in 8 runs. The text on screen of refused clips is not stored, so its credits are not counted.
+- **Deployed** to the VPS as `649b61da` (api and worker, database 0043) on 2026-12-28 01:09 UTC. Run `wf_4a802710cf90f1202682fabb` with the same link completed in nine minutes and kept no clip of 40: 33 story, 5 on-screen text, 2 failed downloads. Threads answered all searches and its results were stored. X refused with the words "deny", "disabled" and "suspend". Four of the five text refusals and both failed downloads are victims' reports by outlets, so the outlet rule, not yet deployed, would have let those four reach the later checks. One counted-victims clip passed its caption and fell later, before the vision check, most likely for a word about a suspect on screen.
+- **The outlet rule** runs on the VPS as `c1df5d38` since 2026-12-28 02:02 UTC (api and worker, database 0043), checked after the deploy. The operator replaced the X account; one search through the held proxy answered with 20 videos.
+- **Earlier uploads behind text-rejected clips** (design approved by the operator on 2026-12-28). A search clip refused for its on-screen text is a lead when its caption or its frames credit one other account, or when one foreign watermark shows on two frames. A tag without a credit word is no lead. The credited account's earlier uploads are compared by picture; a match is screened as the original. With no match, the account's clips on the story are screened as any other, because the comparison covers the first minute only. Limits per run: 3 accounts, 6 downloads, 30 seconds. The log holds counts only. A search clip whose caption credits an account is now screened before anything replaces it.
+- **Review** (a second agent, 7 findings, each reproduced): a matched original no longer waits behind a full query, an already cut video is known by its sections, work that will not stop is left behind, a slow comparison no longer turns a text refusal into a failed download, and leads that cannot be traced cost no time. The caption reads of long videos stay under the run's own limit rather than the 30 seconds. Suite 6,255 passed, 269 skipped; lint clean.
+- **The tracing** runs on the VPS as `28e55a21` since 2026-12-28 02:42 UTC (api and worker, database 0043), checked after the deploy.
+- **Downloads without an account** (operator, 2026-12-28). A footage download no longer borrows a signed-in account. A refused one paused the TikTok account for 24 hours, and the YouTube account never served one download (0 of 5).
+  - **TikTok:** when the file named by TikWm fails or takes 40 seconds, the clip's own page is downloaded whole, signed out and direct, and the window is cut on the server. Reading only a window from the page can stall. Tried on the VPS: 5 of 5, among them the clip that failed in the last run. The proxy did worse here (1 of 5), against the plan told to the operator.
+  - **YouTube:** the direct way and three held proxy addresses are asked at once, and the clip is read from the first answer that serves it, in parts of 1 MB. One long read was slowed to 80 to 200 KB/s where parts came at 380 to 1200 KB/s, and an address that had just answered refused the second ask in 2 of 4 cases.
+  - **YouTube stays weak:** the finished code got 1 of 3 clips. A quarter to a half of the addresses answer, and the proxy itself gave 70 to 120 KB/s to a neutral site at that hour. A token provider (bgutil) is the known next step and is not approved.
+  - **Checks:** Python suite in eight parallel parts, 6,239 passed and 269 skipped; `make lint` clean. Self-reviewed. The tests of the leased retry went with it.
+  - **Deployed** to the VPS as `05f92091` (api and worker, database 0043) on 2026-12-28 03:43 UTC, checked after the deploy; one TikTok clip came through the page download there in 14 seconds.
+- **Run on `05f92091`** with a new link from the operator (`wf_1927361bad088456f7a979cd`, 2026-12-28 04:36 UTC): completed in nine minutes and kept no clip of 57 (53 story, 2 reaction text, 1 subtitle, 1 the post itself). The post comments on a recording of the day before. The second search round rewrote its story into an older case at another campus, because a commentary is exempt from the date window and from the check that an event must come from linked titles. Twelve candidates belong to the right case, most of them copies of that recording. TikTok and YouTube downloads were not reached, so the new ones are still unproven in a run.
+- **A commentary keeps to its case:** when its subject is accused of something, only titles of the post's own 30 days and on its story can change the card, as for an incident. Event, place and notes stay the post's, and a search that carries another case's names, initials such as "UI" included, is dropped. A commentary about a public figure works as before.
+- **The recording a commentary shows is found by picture:** up to eight earlier uploads are compared with six frames of the post on their first 20 seconds, signed out and without a model. The earliest match is screened first and keeps its own subtitles. Vision still refuses reaction videos, and a caption that lists accused people still keeps a clip out.
+  - **Measured on the VPS** with that run's stored candidates and a hand-written card: ten copies of the recording reached 50 to 130 matching points on four of six frames, ten other clips at most 15. The new step took 38 seconds, knew all five copies among its eight clips and chose the earliest one. This was before the review fixes; vision was not asked.
+  - **Review** by a second agent: eight findings, six fixed test-first (accused lists reopened, a shortened download kept as the whole clip, a copy lost with a refused first upload, a retry that swapped the kept upload, two-letter initials, opening capitals). Two were left: a search may use words of any title that passed the story check, and a lawyer of a suspect still speaks about one case.
+  - **Checks:** Python suite in eight parallel parts, 6,259 passed and 269 skipped; `make lint` clean.
+  - **Deployed** to the VPS as `e3149e33` (api and worker, database 0043) on 2026-12-28 07:16 UTC, checked after the deploy.
+- **Run on `e3149e33`** with the same link (`wf_19630625b57e494602cfe2ce`, 2026-12-28 07:17 UTC): completed in ten minutes and kept one clip of 37, the first 30 seconds of the recording the post comments on, from its earliest upload found. The picture step knew five copies among eight clips. The card stayed on its case and no clip of another case came in. TikTok refused the signed-out search while its account was paused; YouTube answered with 14 videos, none on the story.
+- **Next steps:** the operator judges the run, then says yes to the merge of PR #212 and this branch. The branch graph was checked on 2026-12-28: one straight line on top of master, no conflict. The sign-in design waits for four answers; the token provider for YouTube waits for the operator.
+- **Tests restored:** three tests of silent TikTok searches had been removed by mistake with the old X tests in `8a5d332c`.
+- **Threads clips:** the file is read from the post's page signed out, so no account is spent on a download.
+- **Tried live on the VPS**, no paid model and no run: one signed-in request returned six posts, four with a video. One of two found videos downloaded signed out, in 3 seconds.
+- **Not covered:** some Threads posts open only when signed in, as the other of those two; they count as a failed download. The new search code itself was not run live, only the request it is built on. Instagram is still not searched.
+- **Checks:** the new tests failed before the code. Python suite in eight parallel parts, 6,185 passed and 265 skipped. `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run on PR #212, then its merge after a look at the branch graph; push, pull request and deploy of this branch.
+- Open: whether posts that open only when signed in may be downloaded through the account; four questions of the embedded sign-in design; the X account.
+
+## 2026-12-28 - Count an empty search as answered, and let plainly written events have background clips
+
+- On the branch `fix/footage-sources` (PR #212). Push and deploy approved by the operator in chat; merge is not.
+- **Record:** the VPS runs the branch image `4ec46d70` (`api` and `worker`, no migration) since 2026-12-27 18:08 UTC.
+- **Why:** run `wf_2f1de844d1898e36ae60e963`, the first on `4ec46d70`. The page showed YouTube as failed, and of 75 candidates one was kept.
+- **YouTube:** it had answered two of three queries. The third matches nothing on YouTube, asked again directly and through the proxy. An empty list counted as a missing answer, so the step was shown as failed and an account was asked for. It is now an answer.
+- **Background clips:** none could pass. Only capitalised words counted, and this event was written plainly ("penipuan tiket konser"), which left one word where two are needed. One distinctive word and two of the event's plain words now do as well. "Scammer" and "diduga melakukan" or "diduga terlibat" now count as words about a suspect.
+- **X:** during the checks after the run, X began to refuse every search with an error inside a normal page, and its home page marks the account as suspended. Such an answer now counts as a refusal, so the account cools down; before, it stayed "healthy" and was used again.
+- **Lists of accused people** (operator, 2026-12-28): the one kept clip carries the banner "DAFTAR NAMA PENIPU TIKET BTS" from start to end and passed because its caption also names the post's suspect. A caption or a screen that presents such a list is now refused. The pictures of the post itself are exempt.
+- **TikTok:** a search reads 20 results in place of 8. The one video found that names the suspect's account was the 10th.
+- **Replayed offline** on the 75 stored captions: reports by Kompas TV, Republika, Okezone, iNews and Tribunnews now pass the text check.
+- **Not covered:** the X account was used 24 times on 2026-12-27, about half of it by live checks, against 2 to 8 on other days; whether that caused the suspension is not known. A list of accused people in other words ("waspada nama-nama ini") still passes. Threads and Instagram are not searched.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,122 passed and 265 skipped. `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run, then the merge. The X account has to be checked by the operator.
+- Next work, approved by the operator: one held address per signed-in account, then a search on Threads.
+
+## 2026-12-28 - Search X and YouTube from the server again, and let victims' reports stand as background
+
+- On the branch `fix/footage-sources`, from `master` `999c4418`. Push and deploy approved by the operator in chat; merge is not.
+- **Record:** the VPS runs the branch image of PR #211 (`f2d65dcf`, `api` and `worker`, no migration) since 2026-12-27 16:44 UTC. PR #211 was merged as `999c4418`. The merge changed no file, so nothing was deployed again.
+- **Why:** run `wf_9e29226f8b3f281cfaf3f5ba`, the first on `f2d65dcf`, kept no clip. X and YouTube gave it nothing, and none of its 19 TikTok clips names the suspect.
+- **X:** the search page now holds its answer as text and asks for no `SearchTimeline` afterwards, so the browser waited for nothing. One plain signed-in request per query reads it, still under one lease with the same pauses. A page without a readable answer is now logged and counts as failed; before, it looked like an empty search.
+- **YouTube:** it answers a bot check to the server's own address for every video, and to many proxy addresses too. A signed-out page now moves on to the proxy of the YouTube account, without the account: up to three fresh addresses, each held by a DataImpulse session id, and the one that worked goes first for the next video. Details, captions, a creator's channel and clip downloads share it. The leased account stays the last resort.
+- **Found on the way:** searches ask for Indonesian titles, and YouTube then refuses in Indonesian, which the code did not recognize. A search stops after two refused videos, and starts no new detail after 60 seconds.
+- **Background clips:** by the operator's decision, a story with a named suspect may also show victims reporting this kind of case in general. The caption must hold the event's words and a report, and no word about any suspect. The text on screen and the vision check must show no suspect either. Such a clip is marked in its description, stays out of the library, and the script writer is told to call it victims' reports in general.
+- **Tried live on the VPS**, no paid model and no run: X answered two of two queries with 8 videos each, on one lease. Four YouTube searches in a row read 20 of 20 videos in 24 to 37 seconds each; four of four clip downloads succeeded in 19 to 22 seconds.
+- **Replayed offline** on the 19 stored captions of that run: four would now pass the text check as background.
+- **Data on the VPS:** the YouTube account now has the proxy on port 823, as the operator asked.
+- **Not covered:** a caption that names another suspect without any such word passes the text check; only the screen text and the vision check stand behind it. The new vision question and the script sentence were not tried on a paid model. Source attribution and a pasted YouTube link still go through the leased account only. Every platform account shares this one proxy, whose address changes on every connection.
+- **Checks:** the X tests and the later YouTube ones failed before their code; the background tests were proven by taking the checks out. Python suite in eight parallel parts, 6,099 passed and 265 skipped; `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: a fresh run with a post of the operator's choice, then the merge.
+- Next work: the design of the embedded sign-in for all platforms, approved by the operator before it is built.
+- Open: one held address per signed-in account; clips of other suspects on a victim's post.
+
+## 2026-12-27 - Keep a story on its own case, and stop the watchdog from killing the worker
+
+- On the local branch `fix/worker-crash-and-story-facts`, from `master` `b4c0342d`. Approved by the operator in chat. Not pushed.
+- **Record:** the VPS runs the branch image of PR #210 (`2a8a9ac5`, `api` and `worker`, no migration) since 2026-12-27 13:02 UTC. PR #209 and #210 were merged as `2b4ab93a` and `b4c0342d`. The merges changed no file, so nothing was deployed again.
+- **Why:** run `wf_70ee8eb1854a80c47e18eb30`, the first on `2a8a9ac5`. Its people were right, but its event and place came from another case, and none of its four clips could be tied to its suspect. The worker also died in the middle of it; Docker restarted it and the footage step ran twice.
+- **Worker:** the stall watchdog dumped every thread's stack through `faulthandler`, which reads them without the GIL. The kernel logged a segmentation fault and the log ends inside such a dump, as on 2026-12-23. The dump is gone. The log still says how long the event loop stood still, but no longer where.
+- **Event and place:** on an incident, both stay as read from the post when the new wording holds a distinctive word that neither the post's card nor a title naming someone from the post says.
+- **Clips:** when the post gives its suspect a real name, a searched clip must name that suspect. Initials and descriptions are exempt, because other captions word them differently. So are victims and traders ("pelaku usaha"). Such a story also takes no clip from the library, whose rows bear the names of their old card and not of whom they show.
+- **Accused people:** the narration script and Story Assist are now always told that an accused person is only accused ("terduga", "diduga"), whatever the post, a photo or a comment says. The card prompt asks for the same in a role. The run's card had said "pelaku"; that role never reaches the script, but the post's own words do.
+- **Names:** by the operator's decision, a private person who is only accused is called "terduga pelaku" with initials when the name is known, else "terduga pelaku" alone. Public figures and officials may be named. The check that drops a headline with a word the facts lack now knows the initials of the names in the facts. Story Assist gets a shorter rule, and its input now holds a saved prompt of full length, which failed before.
+- **Replayed offline** on the 22 stored incident stories, with the first card's event rebuilt because it is not stored. Only the five clips of the two runs on this post are newly refused.
+- **Not covered:** a post about a victim still takes clips of other suspects. With the new rule this post would have kept no clip at all. The new prompt sentences were not tried on a paid model, and nothing checks the finished script for them. A picture of the post still shows whatever name or face it holds.
+- **Checks:** the new tests failed before the fix. Python suite in eight parallel parts, 6,070 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. Then a fresh run.
+- Open: clips of other suspects on a victim's post; YouTube and X searches fail on the VPS.
+
+## 2026-12-27 - Keep suspects of other cases out of commentary posts too
+
+- On the local branch `fix/weak-footage-clips`, on top of the clip fix below. Approved by the operator in chat. Not pushed.
+- **Why:** run `wf_800b34e3f39f2c520e003f12`, the first on PR #209, still took two suspects from other cases, and its only clip shows one of them.
+- **Cause:** the post is a written opinion without a video, but its card was read as `commentary`, and the rule for names of PR #209 works only on incidents. The card prompt defines a commentary as a person talking to camera.
+- **Fix:** a post without a video is always an incident. The card model is told how many videos the post has. On a real commentary, a person whose role says they are accused of something now counts only from a title that also names someone the post is about. Other figures are taken as before.
+- **Replayed offline** on the 11 stored commentary runs, with the first card rebuilt because it is not stored. The 10 with a video keep the same people, queries and matching titles. The run above loses both suspects and the queries built on one of them.
+- **Changed tests:** five tests of commentary runs used a post without any video; they now have one. Their checks are the same.
+- **Not covered:** the clip of the other case still passes the text check, because its caption speaks of the same kind of fraud. The new prompt sentence was not tried on the paid model; the code sets the kind whatever the model answers.
+- **Checks:** the new tests failed before the fix. Python suite in six parallel parts, 6,057 passed and 265 skipped; `make lint` clean. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. Then a fresh run, to prove it.
+- Open: clips of another case of the same kind still pass.
+
+## 2026-12-27 - Refuse clips of still pictures and clips under paragraphs of text
+
+- On the local branch `fix/weak-footage-clips`, which starts from `fix/unlinked-suspects` (PR #209). Approved by the operator in chat. Not pushed.
+- **Record:** PR #209 runs on the VPS from its branch image (`f95aa435`, `api` and `worker`, no migration) since 2026-12-27 12:11 UTC. Not merged.
+- **Why:** run `wf_46377350ba33614269c535ae` kept a video made of two drawn pictures, and a news clip whose story stood over the whole picture.
+- **Cause:** the vision model called the drawn pictures footage. The text rules had marked the news clip, but the caption check cleared it, because it asks only for speech captions.
+- **Still pictures:** a clip whose picture does not change in 70% of its half-second steps is refused as `commentary`, before the paid vision check. The post's own videos, moments of long videos, and originals found through a credit are exempt.
+- **Text:** a clip that shows six or more lines of text on about a tenth of the picture, for most of its length, is refused as `subtitle`. A source printed on it is then looked up, as for a subtitled clip. The post's own videos are exempt.
+- **Measured** with the product's own code on the stored clips, 185 different ones. The still-picture rule marks three, all of them really still, and one of those is exempt; the nearest real footage measures 0.984 against a limit of 0.99. The text rule marks 16. Fourteen were looked at and all carry heavy text.
+- **Effect to expect:** about one kept clip in eleven would now be refused. One of them is the news clip of the mass report to the police in the run above, which fitted the story but had a large box of text.
+- **Not covered:** a drawn picture that moves or zooms, and a text box of four or five lines. A clip of another case of the same kind still passes.
+- **Checks:** the new tests failed before the fix. Python suite in six parallel parts, 6,055 passed and 265 skipped; `make lint` clean. No model was called. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes. PR #209 goes first.
+- Open: a commentary post still takes suspects from titles of other cases, seen in run `wf_800b34e3f39f2c520e003f12`.
+
+## 2026-12-27 - Keep suspects of other cases out of a post's story
+
+- On the local branch `fix/unlinked-suspects`, approved by the operator in chat. Not pushed.
+- **Why:** run `wf_46377350ba33614269c535ae` is about a ticket buyer who was cheated by a seller the post does not name. Its story named a suspect, with two more people's initials as aliases, and claimed a forged ID and losses of billions. All of that came from titles about other sellers in the same wave of ticket fraud.
+- **Cause:** round two let any title of the same days and the same kind of event add a person. Nothing asked whether the title had anything to do with the post, and nothing checked the aliases.
+- **Names:** on an incident, a name or an alias now counts only when the story read from the post already has it, or when a title gives it that also names someone from the post. A one-word description in lower case ("korban") is no such link. The post's subject follows the same rule. Searches, related events, the event and the place lose a refused name too.
+- **Notes:** an incident's notes stay the ones read from the post.
+- **Prompt:** round two is told the same rule. Commentary posts keep their behaviour, because they discuss several figures.
+- **Replayed offline** on the 20 stored incident stories. The false suspect of this run and wrong names in four earlier stories are gone. The real names of the posts' own people stay. One suspect of an unrest in Malang, who may be right, is left out too. The story read from the post is not stored, so it was rebuilt from the names the post itself says.
+- **Two older tests got fuller titles:** they had accepted a name that no title tied to the post.
+- **Not covered:** the check on a clip is unchanged. A clip of another case with the same artist and the same fraud still passes, as do a clip of drawn pictures and one full of text. A subject known only by a longer description ("penumpang KRL") can still be linked to someone else. The place can still be made more exact by such a title. A suspect whose titles never name anyone from the post is left out, even when it is the right one.
+- **Checks:** Python suite in six parallel parts, 6,047 passed and 265 skipped; `make lint` clean. No model was called and no run was started. Self-reviewed.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge, each on its own yes.
+- Then: refuse clips of drawn pictures and clips full of text.
+- To check on the operator's next fresh run: the names in the story, and creator photos on a TikTok, Instagram or X post.
+
+## 2026-12-27 - Deploy record: creator photo fix
+
+- PR #208 ran on the VPS from its branch image (`c328ba59`, `api` and `worker`, no migration) since 11:08 UTC, and was merged as `e695e4bf`. The merge changed no file, so nothing was deployed again.
+- No creator photo has gone through it yet: the one run since then is a Threads post, and Threads has no creator photos.
+
+## 2026-12-27 - Read JPEG photos of a creator
+
+- On the local branch `fix/creator-photo-frames`, approved by the operator in chat. Not pushed.
+- **Record:** PR #207 merged as `01160974`, which this branch starts from, and was deployed to the VPS on 2026-12-25.
+- **Why:** no creator photo ever reached a stored draft. In the backup of 2026-12-27, 47 photos had passed the story check and all were rejected as `media_failed`.
+- **Cause:** `FfmpegFrameSource.frame_at` put `-ss 0` before the picture. ffmpeg then gives no frame for a JPEG. PNG and WebP were not affected. The footage tests use a fake frame reader and could not see it.
+- **Fix:** no `-ss` for second 0. The first frame of a test video stays byte for byte the same. The first photo of a post that has only photos is read by the same call and works again too.
+- **Log:** a creator photo that cannot be downloaded or read now logs its cause, never its link.
+- **Not proven:** that all 47 failed for this reason. A refused download was stored under the same reason. Only a real run can show it.
+- **Checks:** both new tests failed before the fix. In a stored Adrie image with ffmpeg 5.1.9 the old code fails on a JPEG and the new code reads four variants. Python suite in six parallel parts, 6,043 passed and 265 skipped; `make lint` clean. No dashboard change. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Only the worker's code changes. No migration.
+- After the deploy: a run of a TikTok post whose creator also posts photos on the story, and a look at the log and the draft.
+- After that: decide on fetching every photo of a creator's post, today only the first is used, and on the creator photo design that is on hold.
+
+## 2026-12-25 - Read the post's own story before looking for clips
+
+- On the local branch `fix/threads-own-videos`, second commit, approved by the operator in chat. Not pushed.
+- **Why:** the operator asked for a fact check of run `wf_9c80e5634d597494d36c85b8` before any push. News of the same evening tells of tickets allegedly redeemed with a forged ID. The run's story was a general reseller fraud whose suspect came from a 2023 case. It turned away all 37 clips it found, some of them news of this very event.
+- **Cause:** the model that writes the story saw only a short caption. The place for the videos' speech existed since 2026-11-15 and nothing ever filled it. Round two then let titles of older cases rewrite the story.
+- **Speech and post card:** the story is now written from what all of the post's own videos say (up to 180 s together, transcribed on the worker, no paid call) and from the text printed on the post card, which holds the Threads community label. A failed transcription is skipped. A missing speech model stops the worker at startup.
+- **Older cases:** round two of an incident reads only titles from 30 days before the post up to the run. The post's own subject stays first, the event only gets more exact, and a new person must be named by a title on this story. Commentary posts keep their older titles, because they discuss older events.
+- **Prompts:** the event must say what was done and name the artist, venue or institution. An unnamed person is described, never given a name from another case.
+- **Own videos and search:** the post's own videos no longer end the search. The remaining places, up to eight clips in all, are searched for. This also applies to X and Instagram, and such runs now make more paid vision checks and take longer. If the search fails, the post's own videos are still kept.
+- **Run page:** a new line while the post is read, and a warning when every clip was turned away because the story is too general, in English and Indonesian.
+- **Replayed offline** with the run's real videos, post card and stored candidates, and the run's own bad answer as the round-two model: the wrong suspect no longer gets in. With a correct first story written by hand, three clips of that day passed the story check. With the old vague story none passed and the warning showed.
+- **Not proven:** no model was called, so whether it writes the right story from the new material is only known after a real run. Two more news clips pass only when the story also names the venue. A clip of another case of the same artist in the same month can still pass the text check.
+- **Checks:** Python suite in three parallel parts, 6,039 passed and 265 skipped; `make lint` clean. Dashboard: 2,283 tests, type check and build passed. The new lines were not looked at in a browser. Self-reviewed.
+
+**Next steps**
+
+- Operator gates, each with its own approval: push and PR, merge, then deploy to the VPS. Api, worker and web change, and migration `0042` runs.
+- After the deploy: a new run of the same post, and a look at its story before narrating. The old run does not change.
+- Still open: YouTube has no working proxy and X does not load through its proxy; a missing profile card is not shown as a problem; hardening part B.
+
+## 2026-12-25 - Use every video of a Threads post
+
+- On the local branch `fix/threads-own-videos`, approved by the operator in chat. Not pushed.
+- **Record:** PR #206 merged as `4f901fea` and was deployed to the VPS on 2026-12-23 at 20:59 UTC. Only api and worker were recreated. No migration. Rollback: `/root/adrie-4f901fea/rollback.sh`.
+- **Why:** run `wf_9c80e5634d597494d36c85b8` downloaded all three videos and the photo of a Threads post, but its content set held only the first video and the photo. It searched other platforms instead and kept no clip.
+- **Cause:** the rule that turns a post's later videos into clips covered X and Instagram only. The `footage_candidates` platform check refused Threads too.
+- **Threads:** its later videos are now clips like the others. Migration `0042` widens the platform check. Threads is still never searched for clips.
+- **A person talking:** a post's own video is no longer rejected because someone talks to the camera. This also applies to X and Instagram. The checks for subtitles, duplicates and an off-story picture stay.
+- **Run page:** it now lists the post's own videos that were left out, one line for each reason, in English and Indonesian. A post with more videos than a run can keep says so.
+- **Replayed offline** with the run's own files, the real text, frame and duplicate checks, and a stand-in vision answer that calls every clip a person talking: both missing videos were kept and nothing was searched.
+- **Not proven:** the paid vision check was not called. It can still find one of the videos off the story, and the run page would then say so.
+- **Checks:** Python suite in three parallel parts, 6,017 passed and 265 skipped; the footage store and migration tests also passed on a real Postgres (33); `make lint` clean. Dashboard: 2,282 tests, type check and build passed. The new lines were not looked at in a browser. Self-reviewed.
+
+Next steps: see the entry above, on the same branch.
 
 ## 2026-12-24 - Read a caption's credit, and keep extra footage on the story
 

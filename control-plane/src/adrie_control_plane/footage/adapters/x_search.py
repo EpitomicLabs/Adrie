@@ -1,23 +1,25 @@
-"""X keyword search for footage: one signed-in browser session opens the search page for each
-query and captures the page's own `SearchTimeline` response (verified live 2026-10-15, research
-section 10). Only video tweets of their own author are kept; retweets are dropped.
+"""X keyword search for footage: a plain signed-in request for the search page of each query.
+Since 2026-12 the page holds its answer as text and asks for no `SearchTimeline` afterwards, so a
+browser waits for nothing (wf_9e29226f). Only video tweets are kept.
 
-Operator decision 2026-10-15 (option A): one session, so one lease and one unit of the X budget,
-serves every query of a footage run, 5-10 s apart. A refusal (HTTP 400 or above, or a GraphQL
-error body) stops the remaining queries; an empty timeline is an answer (ruling P3). Never
-raises.
+Operator decision 2026-10-15 (option A): one lease, one unit of the X budget, serves every query
+of a footage run, 5-10 s apart. A refusal (HTTP 400 or above, or a GraphQL error body) stops the
+remaining queries, and so does a page without a readable answer; an empty timeline is an answer
+(ruling P3). Never raises.
 """
 
 from __future__ import annotations
 
 import asyncio
 import html
+import json
+import logging
 import random
+import re
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from adrie_control_plane.acquisition.accounts.proxy_errors import is_proxy_failure
 from adrie_control_plane.acquisition.accounts.session_check import CHECKS
@@ -28,27 +30,25 @@ from adrie_control_plane.acquisition.adapters.x import (
     page_tweets,
     post_url,
 )
-from adrie_control_plane.acquisition.browser import (
-    _decrement_active_sessions,
-    _default_session_factory,
-    _increment_active_sessions,
-)
 from adrie_control_plane.acquisition.card_browser import is_login_path
-from adrie_control_plane.acquisition.discovery import MAX_CAPTION, _empty
+from adrie_control_plane.acquisition.discovery import MAX_CAPTION
 from adrie_control_plane.acquisition.models import (
     DiscoveredVideo,
     DiscoveryDrops,
-    DiscoveryReason,
     DiscoveryResult,
 )
 from adrie_control_plane.acquisition.normalize import numeric_id, published_at_from_epoch
-from adrie_control_plane.attribution.adapters.frames import ToolMissing
+from adrie_control_plane.acquisition.threads_service import REQUEST_OPTIONS, _scrapling_get
 
-XHR_PATTERN = r"/SearchTimeline"
+logger = logging.getLogger(__name__)
+
 VIDEO_TYPES = frozenset({"video", "animated_gif"})
-CREATED_AT = "%a %b %d %H:%M:%S %z %Y"
-FETCH_TIMEOUT_MS = 60_000
+# An answer in the page's own script: a JSON text inside a JavaScript string.
+ANSWER = re.compile(r'"\{\\"(?:data|errors)\\":')
+# JavaScript's `\x3C`, which JSON does not know; a doubled backslash before it is no escape.
+HEX_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\x([0-9A-Fa-f]{2})")
 X_PAUSE_SECONDS = (5.0, 10.0)
+REFUSAL_WORDS = re.compile(r"suspend|lock|rate limit|disabled|den(?:y|ied)|authori[sz]|csrf|verif")
 
 
 def _count(value: object) -> int | None:
@@ -62,7 +62,7 @@ def _count(value: object) -> int | None:
 
 
 def _video_media(tweet: dict[str, Any]) -> dict[str, Any] | None:
-    media = _get(tweet, "legacy", "extended_entities", "media")
+    media = tweet.get("media_entities2")
     for item in media if isinstance(media, list) else []:
         if isinstance(item, dict) and item.get("type") in VIDEO_TYPES:
             return item
@@ -70,13 +70,8 @@ def _video_media(tweet: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _published(tweet: dict[str, Any]) -> str | None:
-    value = _get(tweet, "legacy", "created_at")
-    if not isinstance(value, str):
-        return None
-    try:
-        return published_at_from_epoch(int(datetime.strptime(value, CREATED_AT).timestamp()))
-    except ValueError:
-        return None
+    millis = _count(_get(tweet, "details", "created_at_ms"))
+    return published_at_from_epoch(millis // 1000) if millis is not None else None
 
 
 def _video(tweet: dict[str, Any], owner: str, media: dict[str, Any]) -> DiscoveredVideo | None:
@@ -85,14 +80,14 @@ def _video(tweet: dict[str, Any], owner: str, media: dict[str, Any]) -> Discover
         return None
     text = _get(tweet, "note_tweet", "note_tweet_results", "result", "text")
     if not isinstance(text, str):
-        text = _get(tweet, "legacy", "full_text")
+        text = _get(tweet, "details", "full_text")
     millis = _count(_get(media, "video_info", "duration_millis"))
     engagement = {
         key: count
         for key, count in (
-            ("like", _count(_get(tweet, "legacy", "favorite_count"))),
-            ("comment", _count(_get(tweet, "legacy", "reply_count"))),
-            ("share", _count(_get(tweet, "legacy", "retweet_count"))),
+            ("like", _count(_get(tweet, "counts", "favorite_count"))),
+            ("comment", _count(_get(tweet, "counts", "reply_count"))),
+            ("share", _count(_get(tweet, "counts", "retweet_count"))),
             ("play", _count(_get(tweet, "views", "count"))),
         )
         if count is not None
@@ -121,9 +116,7 @@ def parse_search(roots: Iterable[object], limit: int) -> DiscoveryResult:
     photo_posts = invalid = 0
     for tweet in tweets:
         owner = _get(tweet, "core", "user_results", "result", "core", "screen_name")
-        if not isinstance(owner, str) or isinstance(
-            _get(tweet, "legacy", "retweeted_status_result"), dict
-        ):
+        if not isinstance(owner, str):
             invalid += 1
             continue
         media = _video_media(tweet)
@@ -144,32 +137,41 @@ def parse_search(roots: Iterable[object], limit: int) -> DiscoveryResult:
     )
 
 
-def _answer(response: Any, limit: int) -> DiscoveryResult:
-    """One search page's captured responses: an answer, a refusal (BLOCKED), or unknown
-    (NO_DATA: nothing captured — a slow load, a changed page, a logged-out session)."""
-    captured = getattr(response, "captured_xhr", None) or []
-    if not captured:
-        return _empty("keyword", DiscoveryReason.NO_DATA)
-    roots: list[object] = []
-    refused = False
-    for entry in captured:
-        status = getattr(entry, "status", None)
-        if not isinstance(status, int):
-            continue  # an unknown shape is neither a refusal nor an answer (ruling P3)
-        if status >= 400:
-            refused = True
-            continue
+def _bodies(page: str) -> list[dict[str, Any]]:
+    """The GraphQL bodies the page's script holds, the search's own and others."""
+    page = HEX_ESCAPE.sub(r"\1\\u00\2", page)
+    decoder = json.JSONDecoder()
+    bodies: list[dict[str, Any]] = []
+    for match in ANSWER.finditer(page):
         try:
-            body = entry.json()
-        except Exception:
+            body = json.loads(decoder.raw_decode(page, match.start())[0])
+        except ValueError:
             continue
-        if isinstance(body, dict) and body.get("errors") and not body.get("data"):
-            refused = True  # GraphQL refusals (a rate limit) arrive with HTTP 200
-            continue
-        roots.append(body)
-    if not roots:
-        return _empty("keyword", DiscoveryReason.BLOCKED if refused else DiscoveryReason.NO_DATA)
-    return parse_search(roots, limit)
+        if isinstance(body, dict):
+            bodies.append(body)
+    return bodies
+
+
+def _is_search(body: dict[str, Any]) -> bool:
+    timeline = _get(body, "data", "search_by_raw_query", "search_timeline", "timeline")
+    return isinstance(_get(timeline, "instructions"), list)
+
+
+def _log_refusal(response: Any, bodies: Sequence[dict[str, Any]] = ()) -> None:
+    """Only known words of X's answer are logged: a path or a message can name the account."""
+    said: set[str] = set()
+    for body in bodies:
+        errors = body.get("errors")
+        for error in errors if isinstance(errors, list) else []:
+            if isinstance(error, dict):
+                said.update(REFUSAL_WORDS.findall(str(error.get("message")).lower()))
+                if isinstance(error.get("code"), int):
+                    said.add(str(error["code"]))
+    page = urlsplit(str(response.url)).path.strip("/").split("/")[0]
+    page = page if page in {"search", "account", "home", "i"} else "other"
+    logger.warning(
+        "x search refused status=%d page=%s said=%s", response.status, page, sorted(said)
+    )
 
 
 def search_url(query: str) -> str:
@@ -188,61 +190,50 @@ class XSearchBatch:
 class XSearchDiscovery:
     def __init__(
         self,
-        session_factory: Callable[..., Any] = _default_session_factory,
+        get: Callable[..., Awaitable[Any]] | None = None,
         *,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         pause: Callable[[], float] = lambda: random.uniform(*X_PAUSE_SECONDS),
     ) -> None:
-        self._session_factory = session_factory
+        self._get = get or _scrapling_get
         self._sleep = sleep
         self._pause = pause
 
     async def search_many(self, queries: Sequence[str], limit: int) -> XSearchBatch:
-        try:
-            # One try a page: a run searches twice, and a page that never loads costs a minute.
-            session = self._session_factory(
-                headless=True, max_pages=1, capture_xhr=XHR_PATTERN, retries=1
-            )
-            active = await session.__aenter__()
-        except ToolMissing:
-            raise  # a missing tool is an explicit error, not an unavailable platform
-        except Exception as error:
-            return XSearchBatch(unavailable=True, proxy_failed=is_proxy_failure(error))
-        _increment_active_sessions()
         found: dict[str, list[DiscoveredVideo]] = {}
-        refused = unavailable = login_wall = proxy_failed = False
-        try:
-            for index, query in enumerate(queries):
-                if index:
-                    await self._sleep(self._pause())
-                try:
-                    response = await active.fetch(
-                        search_url(query), network_idle=True, timeout=FETCH_TIMEOUT_MS
-                    )
-                except Exception as error:
-                    unavailable = True  # a timeout or a dead browser: stop, keep what we have
-                    proxy_failed = is_proxy_failure(error)
-                    break
-                if is_login_path(getattr(response, "url", ""), CHECKS["x"].signed_out_paths):
-                    login_wall = True  # expired cookies: stop, keep what we have
-                    break
-                result = _answer(response, limit)
-                if result.reason is DiscoveryReason.BLOCKED:
-                    refused = True
-                    break
-                if result.reason is None:
-                    found[query] = list(result.videos)
-        finally:
+        for index, query in enumerate(queries):
+            if index:
+                await self._sleep(self._pause())
             try:
-                await session.__aexit__(None, None, None)
-            except Exception:
-                pass
-            finally:
-                _decrement_active_sessions()
-        return XSearchBatch(
-            found=found,
-            refused=refused,
-            unavailable=unavailable,
-            login_wall=login_wall,
-            proxy_failed=proxy_failed,
-        )
+                response = await self._get(search_url(query), **REQUEST_OPTIONS)
+            except Exception as error:  # a timeout or a dead proxy: stop, keep what we have
+                return XSearchBatch(
+                    found=found, unavailable=True, proxy_failed=is_proxy_failure(error)
+                )
+            if is_login_path(str(response.url), CHECKS["x"].signed_out_paths):
+                return XSearchBatch(found=found, login_wall=True)  # expired cookies
+            # A locked account leaves the search page for another one of X's.
+            moved = not urlsplit(str(response.url)).path.startswith("/search")
+            if moved or response.status >= 400:
+                _log_refusal(response)
+                return XSearchBatch(found=found, refused=True)
+            bodies = _bodies(response.body.decode("utf-8", "replace"))
+            answers = [body for body in bodies if _is_search(body)]
+            # GraphQL refusals arrive with HTTP 200: a rate limit without data, a suspended
+            # account with an error where the search's answer belongs. Beside results it is noise.
+            if not page_tweets(answers) and any(
+                body.get("errors")
+                and (not body.get("data") or "search_by_raw_query" in body["data"])
+                for body in bodies
+            ):
+                _log_refusal(response, bodies)
+                return XSearchBatch(found=found, refused=True)
+            if not answers:
+                logger.warning(
+                    "x search page unreadable bytes=%d answers=%d",
+                    len(response.body),
+                    len(bodies),
+                )
+                return XSearchBatch(found=found, unavailable=True)
+            found[query] = list(parse_search(answers, limit).videos)
+        return XSearchBatch(found=found)

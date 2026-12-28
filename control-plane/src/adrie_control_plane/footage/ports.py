@@ -61,6 +61,7 @@ class FootageJudge(Protocol):
         *,
         person: bool = False,
         reference: Frame | None = None,
+        background: bool = False,
     ) -> FootageAnswer: ...
 
 

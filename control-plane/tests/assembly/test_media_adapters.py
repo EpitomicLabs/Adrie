@@ -65,6 +65,23 @@ async def test_frame_at_returns_one_jpeg_at_the_requested_width(clip: Path) -> N
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["JPEG", "PNG", "WEBP"])
+async def test_frame_at_zero_reads_a_photo(tmp_path: Path, kind: str) -> None:
+    # Until 2026-12-27 ffmpeg gave no frame for a JPEG behind `-ss 0`: every creator photo was lost.
+    from PIL import Image
+
+    from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource
+
+    photo = tmp_path / f"photo.{'jpg' if kind == 'JPEG' else kind.lower()}"
+    Image.new("RGB", (1080, 1440), (200, 30, 30)).save(photo, kind)
+    frame = await FfmpegFrameSource(_require(FFMPEG, "ffmpeg")).frame_at(photo, 0.0, width=360)
+
+    assert frame.second == 0.0
+    with Image.open(io.BytesIO(frame.jpeg)) as image:
+        assert image.size == (360, 480)
+
+
+@pytest.mark.asyncio
 async def test_frame_at_past_the_end_raises_frame_error(clip: Path) -> None:
     from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FrameError
 

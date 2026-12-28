@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 import gc
 import hashlib
 import json
@@ -21,12 +22,16 @@ from sqlalchemy import create_engine
 from adrie_control_plane.acquisition.models import DiscoveredPhoto, DiscoveredVideo, SourceReport
 from adrie_control_plane.assembly.ports import AssemblyError
 from adrie_control_plane.attribution.adapters.discovery import CreatorListing
-from adrie_control_plane.attribution.ports import AttributionError, Frame
+from adrie_control_plane.attribution.adapters.frames import FrameError
+from adrie_control_plane.attribution.ports import AttributionError, Frame, Segment, Transcript
 from adrie_control_plane.footage.adapters.downloader import ClipError
+from adrie_control_plane.footage.adapters.photos import PhotoError
 from adrie_control_plane.footage.adapters.vision import FootageAnswer
 from adrie_control_plane.footage.models import SearchBatch
 from adrie_control_plane.footage.queries import FootageQueryAnswer
 from adrie_control_plane.footage.service import (
+    DEFAULT_VISUAL,
+    SEARCH_PLATFORMS,
     FootageBuilder,
     FootageInputs,
     FootagePorts,
@@ -41,12 +46,16 @@ from tests.assembly.support import report as support_report
 NOW = datetime(2026, 10, 15, 12, tzinfo=UTC)
 
 
-X_MAIN = "https://x.com/akun/status/1800000000000000001"
+MAIN_URLS = {
+    "instagram": "https://www.instagram.com/p/MAIN1/",
+    "x": "https://x.com/akun/status/1800000000000000001",
+    "threads": "https://www.threads.com/@akun/post/MAIN1",
+}
 
 
 def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     """A TikTok main without media, or a carousel-shaped main with `slides` videos: an
-    Instagram /p/ post, or an X post (`platform="x"`)."""
+    Instagram /p/ post, or an X or Threads post (`platform`)."""
     if not slides:
         return support_report(
             url="https://www.tiktok.com/@akun/video/7499999999999999999",
@@ -58,7 +67,7 @@ def _report(*, slides: int = 0, platform: str = "instagram") -> SourceReport:
     data["workflow_id"] = "wf_a"
     data["source"] = {
         "platform": platform,
-        "canonical_url": X_MAIN if platform == "x" else "https://www.instagram.com/p/MAIN1/",
+        "canonical_url": MAIN_URLS[platform],
     }
     data["post"].update(owner_handle="akun", text="Banjir besar di Kemang pagi ini")
     video = data["media"][0]
@@ -142,9 +151,12 @@ class Downloader:
     def __init__(self, fail: set[str] | None = None) -> None:
         self.fail = fail or set()
         self.calls: list[tuple[str, Any]] = []
+        self.probes: list[str] = []  # downloads made only to compare pictures
 
     async def download(self, url: str, window: Any, target: Path) -> Path:
         self.calls.append((url, window))
+        if target.name.endswith(".origin.mp4"):
+            self.probes.append(url)
         if url in self.fail:
             raise ClipError("network")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -366,7 +378,7 @@ async def test_a_fourth_query_is_screened_before_the_rejected_get_a_second_turn(
         context_enabled=True,
     )
     builder._concurrency = 3
-    await builder.build(_inputs(tmp_path))
+    await builder.build(_inputs(tmp_path, _video_main(tmp_path)))
     order = [url for url, _ in downloader.calls]
     second = {_url(2 * n + 2, f"{owner}lagi") for n, owner in enumerate(owners)}
     assert _url(7, "empat") in order[3:6]  # the fourth query's first clip, in batch two
@@ -544,7 +556,7 @@ async def test_a_duplicate_of_an_admitted_clip_is_rejected(
 
 
 async def test_all_platforms_failing_is_unavailable(store: FootageStore, tmp_path: Path) -> None:
-    result = await _builder(store, search=Search(fail={"tiktok", "youtube", "x"})).build(
+    result = await _builder(store, search=Search(fail=set(SEARCH_PLATFORMS))).build(
         _inputs(tmp_path)
     )
     assert result.status == "unavailable"
@@ -650,7 +662,8 @@ async def test_a_carousel_main_uses_its_own_video_slides(
         _inputs(tmp_path, _report(slides=4))
     )
     # Three slides after the main, all from one "query": the per-query cap of two does not apply.
-    assert result.admitted == 3 and search.calls == [] and downloader.calls == []
+    assert result.admitted == 3 and downloader.calls == []
+    assert search.calls != []  # the rest of the run's places are still searched for
     admitted = store.admitted("wf_a")
     assert {c.source for c in admitted} == {"carousel"}
     assert all(c.url.startswith("https://www.instagram.com/p/MAIN1/#slide") for c in admitted)
@@ -664,20 +677,81 @@ def _slides(tmp_path: Path, count: int) -> None:
         location.write_bytes(bytes([index]) * 20_000)
 
 
-async def test_an_x_main_with_two_videos_uses_its_other_videos(
-    store: FootageStore, tmp_path: Path
+@pytest.mark.parametrize("platform", ["x", "threads"])
+async def test_a_main_with_two_videos_uses_its_other_videos(
+    store: FootageStore, tmp_path: Path, platform: str
 ) -> None:
-    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel.
+    # Spec 2026-10-23 G6: a multi-video X post follows 5b F2 like an Instagram carousel, and so
+    # does a Threads post (wf_9c80e5634d597494d36c85b8 dropped two of its three videos).
     _slides(tmp_path, 2)
     search = Search()
     result = await _builder(store, search=search).build(
-        _inputs(tmp_path, _report(slides=2, platform="x"))
+        _inputs(tmp_path, _report(slides=2, platform=platform))
     )
-    assert result.admitted == 1 and search.calls == []
+    assert result.admitted == 1
     admitted = store.admitted("wf_a")
     assert {c.source for c in admitted} == {"carousel"}
-    assert {c.platform for c in admitted} == {"x"}
-    assert all(c.url.startswith(f"{X_MAIN}#slide") for c in admitted)
+    assert {c.platform for c in admitted} == {platform}
+    assert all(c.url.startswith(f"{MAIN_URLS[platform]}#slide") for c in admitted)
+
+
+async def test_the_posts_own_videos_leave_room_for_searched_clips(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # wf_9c80e5634d597494d36c85b8: news clips of the same event exist beside the post's own two.
+    _slides(tmp_path, 3)
+    result = await _builder(store, search=Search(_hits(_video(1)))).build(
+        _inputs(tmp_path, _report(slides=3, platform="threads"))
+    )
+    assert result.status == "ok"
+    assert [c.source for c in store.admitted("wf_a")] == ["carousel", "carousel", "search"]
+
+
+async def test_a_post_with_enough_own_videos_is_not_searched(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    _slides(tmp_path, 9)
+    search = Search()
+    result = await _builder(store, search=search).build(
+        _inputs(tmp_path, _report(slides=9, platform="threads"))
+    )
+    assert result.admitted == 8 and search.calls == []
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [
+        {"queries": Queries(None)},
+        {"queries": Queries(FootageQueryAnswer.model_validate({"subjects": [], "objects": []}))},
+        {"search": Search(fail=set(SEARCH_PLATFORMS))},
+    ],
+    ids=["no query model", "nothing to search", "search down"],
+)
+async def test_the_posts_own_videos_survive_a_failed_search(
+    store: FootageStore, tmp_path: Path, ports: dict[str, Any]
+) -> None:
+    _slides(tmp_path, 2)
+    published: list[list[str]] = []
+
+    async def publish(locations: list[str]) -> None:
+        published.append(locations)
+
+    inputs = _inputs(tmp_path, _report(slides=2, platform="threads"))
+    result = await _builder(store, **ports).build(dataclasses.replace(inputs, publish=publish))
+    assert (result.status, result.admitted) == ("ok", 1)
+    assert published[-1] == ["reports/wf_a/media/slide-2.mp4"]
+
+
+async def test_the_posts_own_video_of_a_person_talking_is_kept(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # The author chose it for this story: talking to the camera is no reason to drop it.
+    _slides(tmp_path, 2)
+    talking = FootageAnswer(kind="commentary", shows_object="yes", description="A woman talks.")
+    result = await _builder(store, judge=Judge({DEFAULT_VISUAL: talking})).build(
+        _inputs(tmp_path, _report(slides=2, platform="threads"))
+    )
+    assert result.admitted == 1 and result.rejected == {}
 
 
 async def test_an_x_main_with_one_video_searches(store: FootageStore, tmp_path: Path) -> None:
@@ -1219,7 +1293,7 @@ async def test_search_failing_still_uses_creator_footage(
     store: FootageStore, tmp_path: Path
 ) -> None:
     ports = _creator(CreatorListing(videos=[_own(1, "banjir kemang")], photos=[]))
-    search = Search(fail={"tiktok", "youtube", "x"})
+    search = Search(fail=set(SEARCH_PLATFORMS))
     result = await _builder(store, search=search, **ports).build(_creator_inputs(tmp_path))
     assert result.status == "ok" and result.admitted == 1
 
@@ -1235,6 +1309,31 @@ async def test_creator_photos_are_capped_at_three(store: FootageStore, tmp_path:
     assert result.photos == 3
     rejected = {c.url: c.reason for c in store.candidates("wf_a") if c.status == "rejected"}
     assert rejected[str(photos[-1].canonical_url)] == "story"
+
+
+async def test_a_lost_creator_photo_logs_its_cause_without_its_url(
+    store: FootageStore, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Refused(Photos):
+        async def fetch(self, url: str, target: Path) -> Path:
+            raise PhotoError("status 403")
+
+    class Unreadable(Frames):
+        async def frame_at(self, video: Path, second: float, *, width: int) -> Frame:
+            raise FrameError("ffmpeg_failed")
+
+    listing = CreatorListing(videos=[], photos=[_photo(1)])
+    for name, ports, cause in (
+        ("wf_a", {**_creator(listing), "photos": Refused()}, "status 403"),
+        ("wf_b", {**_creator(listing), "frames": Unreadable()}, "ffmpeg_failed"),
+    ):
+        caplog.clear()
+        inputs = dataclasses.replace(_creator_inputs(tmp_path), workflow_id=name)
+        with caplog.at_level(logging.WARNING, logger="adrie_control_plane.footage.service"):
+            await _builder(store, **ports).build(inputs)
+        assert [c.reason for c in store.candidates(name)] == ["media_failed"]
+        assert f"footage creator photo failed cause={cause}" in caplog.text
+        assert "http" not in caplog.text
 
 
 async def test_the_tiktok_page_card_is_kept_on_the_run(store: FootageStore, tmp_path: Path) -> None:
@@ -1309,7 +1408,7 @@ async def test_a_search_outage_with_creator_material_is_logged(
 ) -> None:
     # Final review I2: creator material keeps the run, but the outage stays visible.
     ports = _creator(CreatorListing(videos=[_own(1, "banjir kemang")], photos=[]))
-    search = Search(fail={"tiktok", "youtube", "x"})
+    search = Search(fail=set(SEARCH_PLATFORMS))
     with caplog.at_level(logging.WARNING):
         result = await _builder(store, search=search, **ports).build(_creator_inputs(tmp_path))
     assert result.status == "ok"
@@ -1319,6 +1418,13 @@ async def test_a_search_outage_with_creator_material_is_logged(
 # The context path (footage library spec 2026-11-15, 4.1-4.3).
 
 CONTEXT = Path(__file__).resolve().parents[1] / "fixtures" / "footage" / "context"
+POST_CARD = {
+    "location": "reports/wf_a/cards/post.png",
+    "checksum": "sha256:" + "0" * 64,
+    "bytes": 100,
+    "width": 40,
+    "height": 40,
+}
 
 
 def _card(name: str = "mutant_card") -> Any:
@@ -1369,6 +1475,7 @@ async def test_sneakers_are_rejected_and_saiful_passes(store: FootageStore, tmp_
         _hits(
             _video(1, caption="Master Saiful ngamuk di USS"),
             _video(2, caption="Sneakers hitam putih yang simpel"),
+            _video(3, caption="Saiful alias Mutant minta maaf"),  # ties the name to the post
             query="Mutant USS Denny Sumargo",
         )
     )
@@ -1401,6 +1508,486 @@ async def test_round_two_never_searches_a_person_the_titles_do_not_name(
     run = store.run("wf_a")
     assert run is not None and run.context is not None
     assert "Orang Luar" not in [person["name"] for person in run.context["people"]]
+
+
+class Speech:
+    """The transcriber: what each file says, or the error it fails with."""
+
+    def __init__(self, said: dict[str, str | Exception]) -> None:
+        self.said = said
+        self.asked: dict[str, float] = {}
+
+    async def transcribe(self, video: Path, *, seconds: float) -> Transcript:
+        self.asked[video.name] = seconds
+        said = self.said[video.name]
+        if isinstance(said, Exception):
+            raise said
+        return Transcript("id", (Segment(0.0, 1.0, said),))
+
+
+async def test_the_card_reads_the_speech_of_every_own_video_and_the_post_card(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_9c80e5634d597494d36c85b8: the caption alone made a wrong story; the forged ID was only
+    said in the videos and the artist only on the post's community label."""
+    from adrie_control_plane.attribution.matching import TextBox
+
+    _slides(tmp_path, 2)
+    report = _report(slides=2, platform="threads")
+    card_file = tmp_path / "reports/wf_a/cards/post.png"
+    card_file.parent.mkdir(parents=True)
+    card_file.write_bytes(make_png(40, 40))
+    data = json.loads(report.model_dump_json())
+    data["post_card"] = POST_CARD
+    report = SourceReport.model_validate_json(json.dumps(data))
+
+    class CardText(Text):
+        async def read(self, frame: Frame) -> list[Any]:
+            shown = frame.jpeg == card_file.read_bytes()
+            return [TextBox("akun > GRUP 1d", 0.0, 0.1)] if shown else []
+
+    speech = Speech({"slide-1.mp4": "KTP-nya dipalsuin", "slide-2.mp4": "beli tiketnya di mana"})
+    cards = Cards(_card())
+    await _builder(
+        store, card=cards, transcriber=speech, text=CardText(), context_enabled=True
+    ).build(_inputs(tmp_path, report))
+    material = json.loads(cards.materials[0])
+    assert material["transcript"] == "[video 1] KTP-nya dipalsuin\n[video 2] beli tiketnya di mana"
+    assert material["post_card_text"] == "akun > GRUP 1d"
+
+
+async def test_long_speech_is_shared_between_the_own_videos(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.footage.service import SPEECH_SECONDS
+
+    _slides(tmp_path, 3)
+    lengths = {"slide-1.mp4": 900.0, "slide-2.mp4": 12.0, "slide-3.mp4": 600.0}
+
+    class Lengths(Probe):
+        async def duration(self, video: Path) -> float:
+            return lengths[video.name]
+
+    speech = Speech(dict.fromkeys(lengths, "kata " * 5000))
+    said = await _builder(store, probe=Lengths(), transcriber=speech)._speech(
+        _report(slides=3, platform="threads"), tmp_path
+    )
+    assert speech.asked["slide-2.mp4"] == 12.0  # a short one is heard whole
+    assert speech.asked["slide-1.mp4"] == speech.asked["slide-3.mp4"] == (SPEECH_SECONDS - 12) / 2
+    assert [line[:9] for line in said.split("\n")] == ["[video 1]", "[video 2]", "[video 3]"]
+    assert len(said) <= 6100
+
+
+async def test_unreadable_speech_leaves_the_card_without_it(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    _slides(tmp_path, 2)
+    report = _report(slides=2, platform="threads")
+    speech = Speech(
+        {"slide-1.mp4": AttributionError("transcription_failed"), "slide-2.mp4": "halo"}
+    )
+    assert await _builder(store, transcriber=speech)._speech(report, tmp_path) == "[video 2] halo"
+    broken = Speech({"slide-1.mp4": AttributionError("whisper_model_missing"), "slide-2.mp4": ""})
+    with pytest.raises(AttributionError, match="whisper_model_missing"):  # a tool fails loud
+        await _builder(store, transcriber=broken)._speech(report, tmp_path)
+
+
+async def test_a_commentary_on_an_accused_student_stays_with_the_recording(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_1927361bad088456f7a979cd: an older campus case replaced a two-day-old recording."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    subject = CardPerson(
+        name="laki-laki anonim", role="terduga", aliases=["mahasiswa hukum", "terduga pelaku ks"]
+    )
+    card = ContextCard(
+        main_kind="commentary",
+        people=[subject],
+        event="Rekaman mahasiswa hukum bercanda seksual tentang anak",
+        notes="Dua hari lalu",
+        queries=["mahasiswa hukum bercanda"],
+    )
+    refined = ContextCard(
+        people=[subject],
+        event="16 mahasiswa di Grup UI",
+        place="UI",
+        notes="Grup percakapan",
+        queries=["mahasiswa hukum UI", "rekaman mahasiswa hukum"],
+        related=[{"event": "klarifikasi", "query": "Rektor UI bicara"}],
+    )
+    old = _video(1, caption="Rektor UI bahas grup 16 mahasiswa").model_copy(
+        update={"published_at": "2026-02-14T00:00:00Z"}
+    )
+    recent = _video(2, caption=card.event).model_copy(
+        update={"published_at": "2026-10-12T12:00:00Z"}
+    )
+    search = Search(_hits(old, recent, query=card.queries[0]))
+    cards = Cards(card, refined)
+    report = _video_main(tmp_path)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    assert [r["title"] for r in json.loads(cards.materials[1])["results"]] == [card.event]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["event"] == card.event
+    assert run.context["place"] == card.place
+    assert run.context["notes"] == card.notes
+    assert "rekaman mahasiswa hukum" in _searched(search)
+    assert not {"mahasiswa hukum UI", "Rektor UI bicara"} & _searched(search)
+
+
+async def test_a_commentary_still_learns_a_public_figure_from_an_old_title(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_1927361bad088456f7a979cd: a commentator can discuss an older speech."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        main_kind="commentary",
+        people=[CardPerson(name="Nara Contoh")],
+        queries=["pidato wali kota"],
+    )
+    mayor = CardPerson(name="Tara Rekaan", role="wali kota")
+    refined = card.model_copy(
+        update={"people": [*card.people, mayor], "event": "Pidato Tara Rekaan"}
+    )
+    old = _video(1, caption=refined.event).model_copy(
+        update={"published_at": "2026-02-14T00:00:00Z"}
+    )
+    cards = Cards(card, refined)
+    report = _video_main(tmp_path)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    search = Search(_hits(old, query=card.queries[0]))
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    assert [r["title"] for r in json.loads(cards.materials[1])["results"]] == [old.caption]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["people"][1]["name"] == mayor.name
+    assert run.context["event"] == refined.event
+
+
+async def test_an_older_case_never_rewrites_the_story(store: FootageStore, tmp_path: Path) -> None:
+    """wf_9c80e5634d597494d36c85b8: titles of a three-year-old case replaced the post's subject
+    with a person from that case."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        people=[CardPerson(name="wanita di loket tiket")],
+        event="Tiket konser ditukar orang lain",
+        queries=["maling tiket konser"],
+    )
+    refined = card.model_copy(
+        update={
+            "people": [CardPerson(name="Orang Lama", aliases=["Rekannya"])],
+            "queries": ["penipuan tiket Orang Lama", "tiket ditukar orang lain"],
+        }
+    )
+    old = _video(1, caption="Orang Lama tersangka penipuan tiket konser").model_copy(
+        update={"published_at": "2023-11-17T00:00:00Z"}
+    )
+    new = _video(2, caption="Penukaran tiket konser ricuh").model_copy(
+        update={"published_at": "2026-10-14T00:00:00Z"}
+    )
+    search = Search(_hits(old, new, query="maling tiket konser"))
+    cards = Cards(card, refined)
+    report = _report().model_copy(deep=True)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    titles = [r["title"] for r in json.loads(cards.materials[1])["results"]]
+    assert titles == ["Penukaran tiket konser ricuh"]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert [p["name"] for p in run.context["people"]] == ["wanita di loket tiket"]
+    assert "penipuan tiket Orang Lama" not in _searched(search)
+    assert "tiket ditukar orang lain" in _searched(search)
+
+
+async def test_a_suspect_of_a_case_beside_the_post_never_joins_its_story(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350: the titles were of the same days and the same kind of fraud, yet of other
+    sellers. The claims about them stay out of the notes too."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        people=[CardPerson(name="korbanasli")],
+        event="Penipuan tiket konser GRUP",
+        queries=["penipuan tiket GRUP"],
+        notes="Penjual menghilang di hari konser.",
+    )
+    refined = card.model_copy(
+        update={
+            "people": [*card.people, CardPerson(name="Rahayu", aliases=["R", "PW"])],
+            "queries": ["Rahayu penipuan tiket GRUP", "korban tiket GRUP lapor polisi"],
+            "notes": "Pelaku memakai KTP palsu.",
+        }
+    )
+    titles = ("Penipuan tiket GRUP, Rahayu dikawal polisi", "Penipuan tiket GRUP: PW diamankan")
+    search = Search(
+        _hits(*(_video(i, caption=t) for i, t in enumerate(titles, 1)), query=card.queries[0])
+    )
+    await _builder(store, search=search, card=Cards(card, refined), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert [(p["name"], p["aliases"]) for p in run.context["people"]] == [("korbanasli", [])]
+    assert run.context["notes"] == card.notes
+    assert "Rahayu penipuan tiket GRUP" not in _searched(search)
+    assert "korban tiket GRUP lapor polisi" in _searched(search)
+
+
+def _suspect_card() -> Any:
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    return ContextCard(
+        people=[CardPerson(name="Budi Contoh", role="terduga pelaku")],
+        event="Penipuan tiket konser GRUP",
+        queries=["penipuan tiket GRUP"],
+    )
+
+
+class BackgroundJudge(Judge):
+    def __init__(self, shows_suspect: str) -> None:
+        super().__init__()
+        self.shows_suspect = shows_suspect
+        self.background: list[bool] = []
+
+    async def judge(self, frames: Any, visual: str, **asked: Any) -> FootageAnswer:
+        self.background.append(asked.pop("background", False))
+        answer = await super().judge(frames, visual, **asked)
+        return answer.model_copy(update={"shows_suspect": self.shows_suspect})
+
+
+REPORTS = "Puluhan korban penipuan tiket konser GRUP melapor ke polisi"
+
+
+async def test_victims_reports_stand_behind_a_named_suspects_story_as_background(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_9e29226f kept no clip at all; the operator lets such reports in as background."""
+    from adrie_control_plane.domain.prompts import BACKGROUND_NOTE
+
+    named = _video(1, caption="Budi Contoh dan penipuan tiket konser GRUP")
+    judge = BackgroundJudge("no")
+    await _builder(
+        store,
+        search=Search(_hits(named, _video(2, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1)}),  # the background clip shows no face of the subject
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    said = {clip.url: clip.description or "" for clip in store.admitted("wf_a")}
+    assert set(said) == {_url(1), _url(2)} and sorted(judge.background) == [False, True]
+    assert said[_url(2)].startswith(BACKGROUND_NOTE)
+    assert BACKGROUND_NOTE not in said[_url(1)]
+
+
+async def test_a_background_clip_that_shows_a_suspect_is_refused(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    await _builder(
+        store,
+        search=Search(_hits(_video(1, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=BackgroundJudge("yes"),
+        card=Cards(_suspect_card()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == ("rejected", "story")
+
+
+async def test_a_background_clip_whose_screen_names_a_suspect_costs_no_vision_call(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage import service
+
+    real = service.analyze_main_ocr
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        kwargs["collected_frames"].append(["TERSANGKA PENIPUAN TIKET", "DITANGKAP"])
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    judge = BackgroundJudge("no")
+    await _builder(
+        store,
+        search=Search(_hits(_video(1, caption=REPORTS), query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == ("rejected", "story") and judge.background == []
+
+
+@pytest.mark.parametrize(
+    ("owner", "caption", "outcome", "heavy", "kept"),
+    [
+        ("kompastv.indonesia", REPORTS, "subtitle", False, True),
+        ("RepublikaOnline", REPORTS, "overlay", False, True),
+        ("clipper.siapaaja", REPORTS, "subtitle", False, False),  # origin unknown
+        ("kompastv.fans", REPORTS, "subtitle", False, False),  # borrows the name
+        ("kompastv.indonesia", REPORTS, "subtitle", True, False),  # a page to read
+        (
+            "kompastv.indonesia",
+            "Budi Contoh dan penipuan tiket konser GRUP",
+            "subtitle",
+            False,
+            False,
+        ),
+    ],
+)
+async def test_an_outlets_own_text_may_stand_on_a_background_clip(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str,
+    caption: str,
+    outcome: str,
+    heavy: bool,
+    kept: bool,
+) -> None:
+    """wf_25aeecbf: four reports by outlets fell for their own titles (operator, 2026-12-28)."""
+    from adrie_control_plane.assembly.models import MainOcr
+    from adrie_control_plane.assembly.service import _footage_item
+    from adrie_control_plane.footage import service
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        return MainOcr(
+            analyzed_at=NOW,
+            requested_frames=4,
+            valid_frames=4,
+            outcome=outcome,
+            trim_start=1.0,
+            mute_audio=outcome == "subtitle",
+            subtitle_blur=[{"x": 0.1, "y": 0.8, "w": 0.8, "h": 0.1}],
+        )
+
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    monkeypatch.setattr(service, "text_heavy", lambda *_: heavy)
+    video = _video(1, caption=caption).model_copy(update={"owner_handle": owner})
+    await _builder(
+        store,
+        search=Search(_hits(video, query="penipuan tiket GRUP")),
+        judge=BackgroundJudge("no"),
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1)}),
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert (row.status, row.reason) == (("admitted", None) if kept else ("rejected", "subtitle"))
+    if kept:  # it reaches the draft, with no box standing over the outlet's title
+        item = _footage_item(store.admitted("wf_a")[0])
+        assert item is not None and item.ocr.trim_start == 1.0 and not item.ocr.subtitle_blur
+
+
+@pytest.mark.parametrize(
+    ("platform", "handle", "outlet"),
+    [
+        ("tiktok", "merdekacom", True),
+        ("tiktok", "merdeka.com", False),  # someone else's
+        ("youtube", "merdekacom", False),  # someone else's too
+        ("youtube", "KOMPASTV", True),
+        ("threads", "detikcom", True),  # an Instagram name is the same account on Threads
+        ("carousel", "detikcom", False),
+    ],
+)
+def test_an_outlets_name_counts_only_on_its_own_platform(
+    platform: str, handle: str, outlet: bool
+) -> None:
+    from adrie_control_plane.footage.newsrooms import is_newsroom
+
+    assert is_newsroom(platform, handle) is outlet
+
+
+async def test_a_list_of_accused_people_is_never_footage(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """wf_2f1de844 kept only a clip titled "DAFTAR NAMA PENIPU", as its caption also named the
+    post's suspect (operator, 2026-12-28)."""
+    from adrie_control_plane.footage import service
+
+    real = service.analyze_main_ocr
+
+    async def with_text(*args: Any, **kwargs: Any) -> Any:
+        kwargs["collected_frames"].append(["DAFTAR NAMA PENIPU", "TIKET GRUP"])
+        return await real(*args, **kwargs)
+
+    listed = _video(1, caption="Daftar penipu tiket GRUP: 1. PW 2. Budi Contoh")
+    on_screen = _video(2, caption="Budi Contoh dan penipuan tiket konser GRUP")
+    judge = BackgroundJudge("yes")
+    monkeypatch.setattr(service, "analyze_main_ocr", with_text)
+    await _builder(
+        store,
+        search=Search(_hits(listed, on_screen, query="penipuan tiket GRUP")),
+        judge=judge,
+        card=Cards(_suspect_card()),
+        faces=Faces({_url(1), _url(2)}),
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    assert [(row.status, row.reason) for row in store.candidates("wf_a")] == [
+        ("rejected", "story")
+    ] * 2
+    assert judge.background == []  # refused before any paid call
+
+
+async def test_tiktok_answers_with_more_results_than_the_others(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """The one video naming the suspect was TikTok's 10th result; a run read eight."""
+    limits: dict[str, int] = {}
+
+    class Counting(Search):
+        async def search(self, platform: str, queries: Sequence[str], limit: int) -> SearchBatch:
+            limits[platform] = limit
+            return await super().search(platform, queries, limit)
+
+    await _builder(store, search=Counting()).build(_inputs(tmp_path))
+    assert limits == {"tiktok": 20, "youtube": 8, "x": 8, "threads": 8}
+
+
+async def test_a_clip_whose_length_was_not_listed_is_measured(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """Threads lists no length; the limits of 3 seconds and 15 minutes hold for it too."""
+
+    class Short:
+        async def duration(self, path: Path) -> float:
+            return 2.0
+
+    video = _video(1).model_copy(update={"duration_seconds": None})
+    judge = Judge()
+    await _builder(store, search=Search(_hits(video)), probe=Short(), judge=judge).build(
+        _inputs(tmp_path)
+    )
+    assert [(row.status, row.reason) for row in store.candidates("wf_a")] == [
+        ("rejected", "duration")
+    ]
+
+
+async def test_threads_is_asked_for_the_first_few_searches_only(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """Every search spends the signed-in account, and X suspended one on 2026-12-28."""
+    many = FootageQueryAnswer.model_validate(
+        {
+            "subjects": ["kemang"],
+            "objects": [{"name": f"banjir {n}", "visual": "a flooded street"} for n in range(6)],
+        }
+    )
+    search = Search()
+    await _builder(store, search=search, queries=Queries(many)).build(_inputs(tmp_path))
+    asked = {name: [q for p, q in search.calls if p == name] for name in ("x", "threads")}
+    assert len(asked["x"]) > 3 and asked["threads"] == asked["x"][:3]
 
 
 async def test_the_subjects_own_upload_needs_the_story_in_its_caption(
@@ -1640,7 +2227,7 @@ def _saiful() -> Any:
     return card
 
 
-async def test_a_credited_repost_is_replaced_by_its_original(
+async def test_a_clean_credited_clip_keeps_its_own_screening(
     store: FootageStore, tmp_path: Path
 ) -> None:
     creator = TraceCreator([_podcast()])
@@ -1657,9 +2244,9 @@ async def test_a_credited_repost_is_replaced_by_its_original(
         context_enabled=True,
     ).build(_inputs(tmp_path))
     rows = {c.caption: c for c in store.candidates("wf_a")}
-    assert (rows[REPOST].status, rows[REPOST].reason) == ("rejected", "repost")
-    assert any(c.source == "trace" and c.url == PODCAST for c in store.candidates("wf_a"))
-    assert ("youtube", "curhatbang") in creator.calls
+    assert rows[REPOST].status == "admitted"
+    assert not any(c.source == "trace" and c.url == PODCAST for c in store.candidates("wf_a"))
+    assert ("youtube", "curhatbang") not in creator.calls
 
 
 async def test_a_traced_original_that_is_the_main_post_is_rejected_main(  # Review Focus 5
@@ -1673,20 +2260,13 @@ async def test_a_traced_original_that_is_the_main_post_is_rejected_main(  # Revi
         caption="Banjir besar di Kemang pagi ini",
         duration_seconds=20.0,
     )
-    search = Search(
-        _hits(_video(1, caption=REPOST, owner="tribunbanten"), query="Mutant USS Denny Sumargo")
+    from adrie_control_plane.footage.gates import MainIdentity
+
+    url = str(main.source.canonical_url)
+    rows = _builder(store)._trace_rows(
+        None, "tiktok", [own], set(), MainIdentity.of(url, [url], main.post.text), main, _saiful()
     )
-    await _builder(
-        store,
-        search=search,
-        card=Cards(_saiful()),
-        creator=TraceCreator([own]),
-        photos=Photos(),
-        context_enabled=True,
-    ).build(_inputs(tmp_path, main))
-    rows = {c.url: c for c in store.candidates("wf_a")}
-    assert rows[str(main.source.canonical_url)].reason == "main"
-    assert rows[str(_video(1, owner="tribunbanten").canonical_url)].reason != "repost"
+    assert [(row.url, row.reason) for row in rows] == [(url, "main")]
 
 
 # The library across runs (spec 2026-11-15, 4.6).
@@ -1857,7 +2437,7 @@ async def test_an_own_account_clip_tagging_someone_is_not_a_repost(  # final rev
     assert ("tiktok", "tretanmuslim") not in creator.calls
 
 
-async def test_trace_lists_at_most_three_accounts(  # final review, Important 7
+async def test_clean_caption_credits_take_no_trace_slots(  # final review, Important 7
     store: FootageStore, tmp_path: Path
 ) -> None:
     reposts = [
@@ -1874,7 +2454,7 @@ async def test_trace_lists_at_most_three_accounts(  # final review, Important 7
         context_enabled=True,
     ).build(_inputs(tmp_path))
     traced = [call for call in creator.calls if call[1].startswith("sumber")]
-    assert len(traced) == 3
+    assert not traced
 
 
 async def test_library_clips_survive_a_search_outage(  # final review, Important 7
@@ -1886,7 +2466,7 @@ async def test_library_clips_survive_a_search_outage(  # final review, Important
     card_b.queries = ["Mutant podcast Densu terbaru"]
     result = await _builder(
         store,
-        search=Search(fail={"tiktok", "youtube", "x"}),
+        search=Search(fail=set(SEARCH_PLATFORMS)),
         card=Cards(card_b),
         library_media=Media(tmp_path),
         context_enabled=True,
@@ -1941,6 +2521,21 @@ async def test_a_library_clip_from_another_story_of_the_same_person_is_not_reuse
         _inputs_b(tmp_path)
     )
     assert media.calls == []
+    assert not [c for c in store.candidates("wf_b") if c.source == "library"]
+
+
+async def test_a_named_suspects_story_takes_no_clip_from_the_library(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_70ee8eb1: a stored clip bears its old card's names, not those of whom it shows, and
+    the arrest of someone else came back as this suspect's."""
+    _in_workspace(store, "ws1", "wf_a", "wf_b")
+    await _run_a(store, tmp_path)
+    accused = _card()
+    accused.people[0].role = "terduga pelaku pengancaman"
+    await _builder(
+        store, card=Cards(accused), library_media=Media(tmp_path), context_enabled=True
+    ).build(_inputs_b(tmp_path))
     assert not [c for c in store.candidates("wf_b") if c.source == "library"]
 
 
@@ -2276,6 +2871,72 @@ class CountingFrames(RecFrames):
         await asyncio.sleep(0.05)
         self.now -= 1
         return await super().frames(video, fps=fps, seconds=seconds)
+
+
+class PictureFrames(RecFrames):
+    """Every frame of a listed video is one and the same picture."""
+
+    def __init__(self, still: str) -> None:
+        super().__init__({})
+        self.still = still
+
+    async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> list[Frame]:
+        content = video.read_bytes()
+        if not content.startswith(self.still.encode()):
+            return await super().frames(video, fps=fps, seconds=seconds)
+        return [Frame(second=i / fps, jpeg=_jpeg_of(content)) for i in range(10)]
+
+
+async def test_a_clip_of_still_pictures_is_refused_before_the_paid_check(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350 kept a video made of two drawn pictures; vision had called it footage."""
+    judge = Judge()
+    search = Search(_hits(_video(1), _video(2)))
+    await _builder(
+        store,
+        search=search,
+        judge=judge,
+        recording_frames=PictureFrames(_url(1)),
+        matcher=Matcher(),
+    ).build(_inputs(tmp_path))
+    rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows[_url(1)] == ("rejected", "commentary")
+    assert rows[_url(2)] == ("admitted", None)
+    assert len(judge.calls) == 1
+
+
+class Pages(Text):
+    """Six lines of a story over every frame of the first video, other words each time."""
+
+    async def read(self, frame: Frame) -> list[Any]:
+        from adrie_control_plane.attribution.matching import TextBox
+
+        if frame.jpeg != _jpeg_of(_url(1).encode() * 50):
+            return []
+        word = hashlib.sha256(str(frame.second).encode()).hexdigest()
+        return [TextBox(word[i : i + 20], i * 0.05, i * 0.05 + 0.03, 0.1, 0.8) for i in range(6)]
+
+
+class NoSpeechCaptions:
+    async def speech_captions(self, frames: Sequence[Frame]) -> bool | None:
+        return False
+
+
+async def test_a_clip_under_paragraphs_of_text_is_refused_though_it_is_no_subtitle(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_46377350 kept a news clip whose story stood over the whole picture: the caption check
+    only asks for speech captions."""
+    judge = Judge()
+    search = Search(_hits(_video(1), _video(2)))
+    await _builder(
+        store, search=search, judge=judge, text=Pages(), captions=NoSpeechCaptions()
+    ).build(_inputs(tmp_path))
+    rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows[_url(1)] == ("rejected", "subtitle")
+    assert rows[_url(2)] == ("admitted", None)
+    assert len(judge.calls) == 1
 
 
 async def test_copy_evidence_is_read_outside_the_lock(  # final review, Important 3
@@ -2974,12 +3635,23 @@ def test_sections_of_two_long_videos_take_turns_in_their_queue() -> None:
     }
 
 
+async def test_a_post_without_a_video_is_no_commentary(store: FootageStore, tmp_path: Path) -> None:
+    """wf_800b34e3: a written opinion on a fraud case was read as commentary, which let suspects
+    of other cases into its story."""
+    await _builder(store, search=_ffi_search(), card=Cards(_ffi()), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["main_kind"] == "incident"
+
+
 async def test_round_two_keeps_the_commentary_kind(store: FootageStore, tmp_path: Path) -> None:
     card = _ffi()
     refined = card.model_copy(update={"main_kind": "incident", "queries": []})  # omitted
     await _builder(
         store, search=_ffi_search(), card=Cards(card, refined), context_enabled=True
-    ).build(_inputs(tmp_path))
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
     run = store.run("wf_a")
     assert run is not None and run.context is not None
     assert run.context["main_kind"] == "commentary"
@@ -3031,7 +3703,10 @@ async def test_a_commentary_run_reuses_library_clips_without_the_commentators_fa
     )
     assert _relations(store) == {_url(1): "related"}
     inputs = replace(
-        _inputs_b(tmp_path), subject=np.vstack([_saiful_vector()] * 4), face_check=True
+        _inputs_b(tmp_path),
+        report=_video_main(tmp_path),
+        subject=np.vstack([_saiful_vector()] * 4),
+        face_check=True,
     )
     await _builder(
         store,
@@ -3065,7 +3740,7 @@ async def test_a_commentary_long_video_is_cut_where_the_event_is_discussed(
             card=Cards(_ffi(queries=[query], **update)),
             captions_text=Captions(talk),
             context_enabled=True,
-        ).build(replace_workflow(_inputs(tmp_path), workflow))
+        ).build(replace_workflow(_inputs(tmp_path, _video_main(tmp_path)), workflow))
         return len([c for c in store.candidates(workflow) if c.source == "section"])
 
     # Distinct queries: a query searched once is cached for 24 h.
@@ -3079,8 +3754,8 @@ def replace_workflow(inputs: FootageInputs, workflow: str) -> FootageInputs:
     return replace(inputs, workflow_id=workflow)
 
 
-# Footage sourcing v2 (spec 2026-11-27, 4.2): YouTube credits are traced past a full queue, and
-# a channel whose listing misses is found by one cached YouTube search.
+# Caption credits wait for screening even when the queue is full.
+# A channel missing from its listing gets one cached YouTube search.
 
 CURHAT = "Master Saiful Ngamuk di depan Denny Sumargo | Sumber: YouTube Curhat Bang"
 
@@ -3139,7 +3814,7 @@ REPOST_URL = "https://www.tiktok.com/@tribunbanten/video/7500000000000000001"
 TT_URL = "https://www.tiktok.com/@other/video/7500000000000000002"
 
 
-async def test_a_youtube_credit_is_traced_past_a_full_queue(store: FootageStore) -> None:
+async def test_a_full_queue_defers_youtube_credits_too(store: FootageStore) -> None:
     _seed(
         store,
         (REPOST_URL, "tribunbanten", REPOST),
@@ -3148,10 +3823,10 @@ async def test_a_youtube_credit_is_traced_past_a_full_queue(store: FootageStore)
     )
     creator = TraceCreator([_podcast()])
     await _trace(_builder(store, creator=creator), _saiful())
-    assert creator.calls == [("youtube", "curhatbang")]
+    assert not creator.calls
     rows = {c.url: c for c in store.candidates("wf_a")}
-    assert (rows[REPOST_URL].status, rows[REPOST_URL].reason) == ("rejected", "repost")
-    assert rows[PODCAST].source == "trace" and rows[PODCAST].status == "pending"
+    assert rows[REPOST_URL].status == "pending"
+    assert PODCAST not in rows
     assert rows[TT_URL].status == "pending"
 
 
@@ -3175,29 +3850,34 @@ async def test_a_missed_channel_listing_falls_back_to_one_cached_youtube_search(
         (second, "tribunjabar", "Saiful ngamuk part 2 | Sumber: YouTube Curhat Bang"),
     )
     creator = TraceCreator([])  # the channel name is no handle: the listing finds nothing
-    search = ChannelSearch([_podcast()])
-    await _trace(
-        _builder(store, creator=creator, search=search, captions_text=Captions(CAPTIONS)),
-        _saiful(),
-    )
+    search = ChannelSearch([_podcast().model_copy(update={"published_at": EARLY})])
+    state = _ocr_state(_saiful(), ("relay", "Curhat Bang"), ("other", "Curhat Bang"))
+    await _trace_ocr(_builder(store, creator=creator, search=search, matcher=Matcher()), state)
     query = trace_query("Curhat Bang", _saiful())
     assert search.calls == [("youtube", query)]  # the second repost reuses the first answer
     cached = store.cached_search("youtube", query)
     assert cached is not None and [str(v.canonical_url) for v in cached] == [PODCAST]
     rows = {c.url: c for c in store.candidates("wf_a")}
-    assert rows[PODCAST].source == "trace" and rows[PODCAST].story_score == 1.0
-    assert rows[REPOST_URL].reason == "repost"
+    assert rows[PODCAST].source == "trace" and rows[PODCAST].story_score == 0.5
+    assert len(state.matches) == 2 and set(state.matches.values()) == {PODCAST}
 
 
 async def test_a_cached_trace_search_is_not_repeated(store: FootageStore) -> None:
     from adrie_control_plane.footage.service import trace_query
 
     _seed(store, (REPOST_URL, "tribunbanten", CURHAT))
-    store.save_search("youtube", trace_query("Curhat Bang", _saiful()), [_podcast()])
+    store.save_search(
+        "youtube",
+        trace_query("Curhat Bang", _saiful()),
+        [_podcast().model_copy(update={"published_at": EARLY})],
+    )
     search = ChannelSearch([])
-    await _trace(_builder(store, creator=TraceCreator([]), search=search), _saiful())
+    await _trace_ocr(
+        _builder(store, creator=TraceCreator([]), search=search, matcher=Matcher()),
+        _ocr_state(_saiful(), ("relay", "Curhat Bang")),
+    )
     assert search.calls == []
-    assert {c.url: c for c in store.candidates("wf_a")}[REPOST_URL].reason == "repost"
+    assert PODCAST in {c.url for c in store.candidates("wf_a")}
 
 
 async def test_a_failed_trace_search_degrades(
@@ -3206,7 +3886,10 @@ async def test_a_failed_trace_search_degrades(
     _seed(store, (REPOST_URL, "tribunbanten", CURHAT))
     search = ChannelSearch([], error=RuntimeError("boom"))
     with caplog.at_level(logging.WARNING):
-        await _trace(_builder(store, creator=TraceCreator([]), search=search), _saiful())
+        await _trace_ocr(
+            _builder(store, creator=TraceCreator([]), search=search, matcher=Matcher()),
+            _ocr_state(_saiful(), ("relay", "Curhat Bang")),
+        )
     assert {c.url: c for c in store.candidates("wf_a")}[REPOST_URL].status == "pending"
     assert "footage trace search failed" in caplog.text
 
@@ -3216,11 +3899,11 @@ async def test_a_traced_long_original_is_cut_into_sections(store: FootageStore) 
     builder = _builder(
         store,
         creator=TraceCreator([]),
-        search=ChannelSearch([_podcast()]),
+        search=ChannelSearch([_podcast().model_copy(update={"published_at": EARLY})]),
+        matcher=Matcher(),
         captions_text=Captions(CAPTIONS),
     )
-    await _trace(builder, _saiful())
-    await builder._sections("wf_a", _saiful())
+    await _trace_ocr(builder, _ocr_state(_saiful(), ("relay", "Curhat Bang")))
     rows = store.candidates("wf_a")
     assert any(c.source == "section" and c.url.startswith(f"{PODCAST}#t=") for c in rows)
     assert {c.url: c for c in rows}[PODCAST].reason == "duration"
@@ -3292,7 +3975,7 @@ async def test_a_transcript_cut_keeps_the_person_visual(store: FootageStore) -> 
     assert cuts and all(c.visual == PERSON_VISUAL and c.said for c in cuts)
 
 
-# OCR video credits (spec 2026-11-27 ocr video credit, 3.3 and 3.5): a subtitled news repost's
+# OCR video credits (spec 2026-11-27 ocr video credit, 3.3 and 3.5): a subtitled repost's
 # burned-in credit leads to the clean original in the same run.
 
 OCR_FRAMES = [["Breaking News"], ["Sumber:", "YouTube Festival Film Indonesia"]]
@@ -3362,7 +4045,7 @@ def _ffi_reposts(card: Any, *originals: DiscoveredVideo) -> Search:
     return Search(
         {
             ("tiktok", "FFI 2026 3 jari"): [
-                _video(1, caption=STAGE, owner="suaradotcom"),
+                _origin_video(1, "relay", LATE),
                 _video(2, caption=f"{STAGE} lagi", owner="whatpop"),
                 _video(3, caption=f"{STAGE} juga", owner="besokaja"),
             ],
@@ -3402,21 +4085,26 @@ async def test_a_subtitled_repost_credit_brings_its_clean_original_in_the_same_r
     from adrie_control_plane.footage.service import OCR_TRACED
 
     card = _ffi()
-    _ocr_credits(monkeypatch, {"@suaradotcom": OCR_FRAMES})
+    _ocr_credits(monkeypatch, {"@relay": OCR_FRAMES})
     steps = _steps(monkeypatch)
     creator = TraceCreator([])
     captions = HintsCaptions(_chapter_hints())
     await _builder(
         store,
-        search=_ffi_reposts(card, _ceremony_video()),
+        search=_ffi_reposts(card, _ceremony_video().model_copy(update={"published_at": EARLY})),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames(
+            {_url(1, "relay"): "stage", CEREMONY_URL: "stage"}, frozenset({_url(1, "relay")})
+        ),
         card=Cards(card),
         creator=creator,
         photos=Photos(),
         captions_text=captions,
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
     rows = {c.url: c for c in store.candidates("wf_a")}
-    assert (rows[_url(1, "suaradotcom")].status, rows[_url(1, "suaradotcom")].reason) == (
+    assert (rows[_url(1, "relay")].status, rows[_url(1, "relay")].reason) == (
         "rejected",
         "subtitle",
     )
@@ -3437,7 +4125,7 @@ async def test_a_bare_uploader_watermark_traces_nothing(
     store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     card = _ffi()
-    _ocr_credits(monkeypatch, {"@suaradotcom": [["@jawaposofficial", "Pidato FFI 2026"]]})
+    _ocr_credits(monkeypatch, {"@relay": [["@jawaposofficial", "Pidato FFI 2026"]]})
     creator = TraceCreator([])
     search = _ffi_reposts(card, _ceremony_video())
     await _builder(
@@ -3459,9 +4147,13 @@ def _ocr_state(card: Any, *credits: tuple[str, str]) -> Any:
     from adrie_control_plane.footage.service import _Build
 
     state = _Build(card=card)
+    features = list(range(10))
+    state.probes = {PODCAST: features, CEREMONY_URL: features}
     for n, (owner, channel) in enumerate(credits, start=1):
-        repost = _view(url=_url(n, owner), owner_handle=owner, query="FFI 2026 3 jari")
-        state.ocr_credits.append((repost, CreditRef(channel, channel, "youtube")))
+        repost = _view(
+            url=_url(n, owner), owner_handle=owner, published_at=LATE, query="FFI 2026 3 jari"
+        )
+        state.ocr_credits.append((repost, CreditRef(channel, channel, "youtube"), features))
     return state
 
 
@@ -3489,22 +4181,14 @@ async def test_ocr_tracing_lists_at_most_three_accounts_per_run(store: FootageSt
 async def test_an_account_traced_from_a_caption_is_not_traced_again_from_ocr(
     store: FootageStore,
 ) -> None:
-    from adrie_control_plane.footage.gates import MainIdentity
-    from adrie_control_plane.footage.service import _Build
-
-    _seed(store, (REPOST_URL, "tribunbanten", CURHAT))
+    store.start_run("wf_a", [])
     creator = TraceCreator([])
     builder = _builder(store, creator=creator, search=ChannelSearch([]))
-    state = _Build(card=_saiful())
-    main = _report()
-    url = str(main.source.canonical_url)
-    identity = MainIdentity.of(url, [url], main.post.text)
-    await builder._trace("wf_a", main, identity, _saiful(), state)
-    assert ("youtube", "curhatbang") in state.traced_keys
-    calls = len(creator.calls)
-    state.ocr_credits.append(_ocr_state(_saiful(), ("news1", "curhatbang")).ocr_credits[0])
+    state = _ocr_state(_saiful(), ("relay", "curhatbang"))
     await _trace_ocr(builder, state)
-    assert len(creator.calls) == calls
+    state.ocr_credits.extend(_ocr_state(_saiful(), ("another", "Curhat.Bang")).ocr_credits)
+    await _trace_ocr(builder, state)
+    assert creator.calls == [("youtube", "curhatbang")]
 
 
 # Medium YouTube videos (3 to 15 minutes) are cut too (spec 2026-11-27 ocr video credit, 3.5).
@@ -3584,9 +4268,13 @@ async def test_the_mid_run_cut_reads_only_the_frame_traced_originals(  # final m
     card = _ffi()
     captions = HintsCaptions(_chapter_hints())
     query = trace_query("Festival Film Indonesia", card)
-    search = Search({("youtube", query): [_ceremony_video()]})
-    builder = _builder(store, creator=TraceCreator([]), search=search, captions_text=captions)
-    state = _ocr_state(card, ("suaradotcom", "Festival Film Indonesia"))
+    search = Search(
+        {("youtube", query): [_ceremony_video().model_copy(update={"published_at": EARLY})]}
+    )
+    builder = _builder(
+        store, creator=TraceCreator([]), search=search, captions_text=captions, matcher=Matcher()
+    )
+    state = _ocr_state(card, ("relay", "Festival Film Indonesia"))
     await _trace_ocr(builder, state)
     assert captions.calls == [CEREMONY_URL]
     assert {c.url: c for c in store.candidates("wf_a")}[MEDIUM].status == "pending"
@@ -4089,7 +4777,7 @@ async def test_uncertain_and_already_listed_accounts_are_not_opened(
     assert creator.calls.count((platform, "orangnya")) == 1
 
 
-async def test_caption_credits_and_known_accounts_share_the_listing_limit(
+async def test_clean_caption_credits_leave_known_accounts_their_listing(
     store: FootageStore, tmp_path: Path
 ) -> None:
     reposts = [
@@ -4098,12 +4786,12 @@ async def test_caption_credits_and_known_accounts_share_the_listing_limit(
     ]
     creator, _ = await _subject_listing(store, tmp_path, ["@orangnya"], *reposts)
     traced = [handle for _, handle in creator.calls]
-    assert sum(handle.startswith("sumber") for handle in traced) == 3
-    assert "orangnya" not in traced
+    assert not any(handle.startswith("sumber") for handle in traced)
+    assert "orangnya" in traced
 
 
 async def test_a_credit_that_is_no_handle_takes_no_listing(
-    store: FootageStore, tmp_path: Path
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     reposts = [
         _video(
@@ -4114,11 +4802,767 @@ async def test_a_credit_that_is_no_handle_takes_no_listing(
             for n in range(2, 5)
         ),
     ]
-    creator, _ = await _subject_listing(store, tmp_path, [], *reposts)
+    creator = AnyCreator([])
+    frames = {v.owner_handle: [] for v in reposts}
+    await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        frames,
+        creator,
+        credits={v.owner_handle: v.caption for v in reposts},
+    )
     traced = [handle for _, handle in creator.calls]
-    assert [handle for handle in traced if handle.startswith("sumber")] == [
+    assert sorted(handle for handle in traced if handle.startswith("sumber")) == [
         "sumber2",
         "sumber3",
         "sumber4",
     ]
     assert all(handle.isascii() for handle in traced)
+
+
+async def test_caption_listing_cannot_preempt_ocr(store: FootageStore) -> None:
+    _seed(store, (REPOST_URL, "relay", REPOST))
+    creator = TraceCreator([_podcast()])
+    await _trace(_builder(store, creator=creator), _saiful())
+    assert [(c.url, c.status) for c in store.candidates("wf_a")] == [(REPOST_URL, "pending")]
+    assert ("youtube", "curhatbang") not in creator.calls
+
+
+EARLY = "2026-10-08T07:59:59Z"
+LATE = "2026-10-08T15:00:00+07:00"
+
+
+def _origin_video(
+    n: int, owner: str, date: str | None = EARLY, credit: str = ""
+) -> DiscoveredVideo:
+    return _video(n, caption=f"{STAGE} {credit}", owner=owner).model_copy(
+        update={"published_at": date}
+    )
+
+
+async def _origin_build(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    frames: dict[str, list[list[str]]],
+    creator: Any,
+    **ports: Any,
+) -> dict[str, Any]:
+    _ocr_credits(
+        monkeypatch,
+        {f"@{owner}/": lines for owner, lines in (frames | ports.pop("extra_frames", {})).items()},
+    )
+    credits = ports.pop("credits", {})
+    hits = [
+        _origin_video(i, o, ports.get("date", LATE), credits.get(o, "@tagged"))
+        for i, o in enumerate(frames, 1)
+    ]
+    ports.pop("date", None)
+    tags = {str(v.canonical_url): "scene" for v in hits}
+    defaults = dict(
+        recording_frames=RecFrames(tags | ports.pop("tags", {}), frozenset(tags)),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+    )
+    card = _ffi()
+    card.people[0].accounts = []
+    await _builder(
+        store,
+        search=Search(_hits(*hits, query="FFI 2026 3 jari")),
+        card=Cards(card),
+        creator=creator,
+        photos=Photos(),
+        context_enabled=True,
+        **(defaults | ports),
+    ).build(_inputs(tmp_path))
+    return {c.url: c for c in store.candidates("wf_a")}
+
+
+async def test_repeated_foreign_watermark_excludes_self_tags_and_newsrooms(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frames = {
+        "relay": [["@re.lay", "@camera"], ["@Camera"]],
+        "single": [["@once", "@once"]],
+        "many": [["@left", "@right"]] * 2,
+        "detikcom": [["credit: @outlet"]] * 2,
+        "named": [["credit: @named"], ["credit: @lens"], ["@other"]] * 2,
+        "priority": [["credit: @lower"]],
+    }
+    creator = AnyCreator([])
+    await _origin_build(
+        store, tmp_path, monkeypatch, frames, creator, credits={"priority": "cr: @first"}
+    )
+    assert {h.lower() for _, h in creator.calls if h != "akun"} == {"camera", "lens", "first"}
+
+
+async def test_only_earlier_aligned_pair_gets_original_priority(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    downloader = Downloader()
+    videos = [
+        _origin_video(2, "other"),
+        *[
+            _origin_video(n, "camera", date)
+            for n, date in enumerate(
+                [
+                    "2026-10-08T08:00:00Z",
+                    "2026-10-08T08:00:01Z",
+                    None,
+                    "2026-10-07",
+                    "2026-10-07T05:00:00",
+                    EARLY,
+                    EARLY,
+                    EARLY,
+                ],
+                3,
+            )
+        ],
+    ]
+    good = _url(9, "camera")
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": []},
+        AnyCreator(videos),
+        credits={"relay": "cr: @camera"},
+        downloader=downloader,
+        tags={good: "scene"},
+    )
+    assert rows[_url(1, "relay")].reason == "subtitle"
+    assert [url for url, _ in downloader.calls] == [_url(1, "relay"), _url(8, "camera"), good]
+    assert rows[good].status == "admitted" and rows[good].story_score == 1
+
+
+@pytest.mark.parametrize("missing", ["lead", "date", "day", "matcher", "mask", "unaligned"])
+async def test_unknown_origin_on_missing_lead_date_or_matcher(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": []},
+        AnyCreator([_origin_video(2, "camera")]),
+        credits={"relay": "@camera" if missing == "lead" else "cr: @camera"},
+        date={"date": None, "day": "2026-10-08"}.get(missing, LATE),
+        matcher={"matcher": None, "mask": Matcher()}.get(missing, MaskedFootageMatcher()),
+    )
+    assert rows.pop(_url(1, "relay")).reason == "subtitle"
+    assert [c.story_score for c in rows.values()] == ([0.5] if missing == "unaligned" else [])
+    assert not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_shared_listing_caps_timeout_cleanup_and_ocr_denominator(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    frames = {
+        "relay": [["credit: @camera"]],
+        "another": [["@camera"]] * 2,
+        "empty": [],
+        "selfonly": [["@selfonly"]],
+        "mixed": [["@left", "@right"]] * 2,
+    }
+    creator = AnyCreator([_origin_video(i, "camera") for i in range(7, 11)])
+    downloader = Downloader({_url(7, "camera")})
+    with caplog.at_level(logging.INFO):
+        await _origin_build(store, tmp_path, monkeypatch, frames, creator, downloader=downloader)
+    assert creator.calls.count(("tiktok", "camera")) == 1
+    assert len(downloader.probes) == 2
+    log = next(m for m in caplog.messages if m.startswith("footage origin "))
+    for item in (
+        "eligible=5",
+        "observed=5",
+        "named=1",
+        "watermark=1",
+        "self_only=1",
+        "ambiguous=1",
+        "none=1",
+        "attempts=2",
+        "named_rate=0.200",
+        "coverage=1.000",
+    ):
+        assert item in log
+    assert "camera" not in log and not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_origin_timeout_charges_failed_downloads(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from types import SimpleNamespace
+
+    from adrie_control_plane.footage import service
+
+    now = 0.0
+    monkeypatch.setattr(service, "time", SimpleNamespace(monotonic=lambda: now))
+
+    class Slow(Downloader):
+        async def download(self, url: str, window: Any, target: Path) -> Path:
+            nonlocal now
+            if target.name.endswith(".origin.mp4"):
+                now += 16
+            return await super().download(url, window, target)
+
+    downloader = Slow({_url(7, "camera")})
+    good = _url(8, "camera")
+    with caplog.at_level(logging.INFO):
+        rows = await _origin_build(
+            store,
+            tmp_path,
+            monkeypatch,
+            {"relay": [["credit: @camera"]]},
+            AnyCreator([_origin_video(i, "camera") for i in (7, 8)]),
+            downloader=downloader,
+            tags={good: "scene"},
+        )
+    assert now == 32 and rows[good].story_score == 0.5
+    assert "budget_skips=1" in caplog.text
+    assert not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_origin_reuses_known_admitted_recording(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = _origin_video(2, "camera")
+    source = _url(2, "camera")
+    relay = _url(1, "relay")
+    downloader = Downloader()
+    card = _ffi()
+    card.people[0].accounts = []
+    _ocr_credits(monkeypatch, {"@relay/": [["@camera"]] * 2})
+    await _builder(
+        store,
+        search=Search(_hits(_origin_video(1, "relay", LATE), original, query="FFI 2026 3 jari")),
+        creator=AnyCreator([original]),
+        card=Cards(card),
+        context_enabled=True,
+        photos=Photos(),
+        downloader=downloader,
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames({relay: "scene", source: "scene"}, frozenset({relay})),
+    ).build(_inputs(tmp_path))
+    assert [url for url, _ in downloader.calls].count(source) == 1
+    assert [(c.url, c.story_score) for c in store.admitted("wf_a")] == [(source, 1.0)]
+
+
+async def test_matched_origin_must_pass_screening_and_never_recurses(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    creator = AnyCreator([_origin_video(2, "camera")])
+    good = _url(2, "camera")
+    with caplog.at_level(logging.INFO):
+        rows = await _origin_build(
+            store,
+            tmp_path,
+            monkeypatch,
+            {"relay": [["credit: @camera"]]},
+            creator,
+            tags={good: "scene"},
+            extra_frames={"camera": [["credit: @nextsource"]]},
+        )
+    assert rows[good].reason == "subtitle" and rows[good].story_score != 1
+    assert ("tiktok", "nextsource") not in creator.calls
+    assert "eligible=1" in caplog.text and "confirmations=0" in caplog.text
+    assert not list(tmp_path.rglob("*.mp4"))
+
+
+async def test_origin_caps_all_three_accounts_at_six_downloads(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    creator = AnyCreator([_origin_video(n, f"camera{i}") for i in range(4) for n in range(7, 10)])
+    downloader = Downloader()
+    frames = {f"relay{i}": [[f"credit: @camera{i}"]] for i in range(4)}
+    await _origin_build(store, tmp_path, monkeypatch, frames, creator, downloader=downloader)
+    assert len([h for _, h in creator.calls if h.startswith("camera")]) == 3
+    assert len(downloader.probes) == 6
+    assert not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_origin_stops_at_first_passing_pair(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _url(7, "camera")
+    second = _url(8, "camera")
+    downloader = Downloader()
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([_origin_video(i, "camera") for i in (7, 8)]),
+        downloader=downloader,
+        tags={first: "scene", second: "scene"},
+    )
+    assert rows[first].story_score == 1.0
+    assert second not in rows and second not in {url for url, _ in downloader.calls}
+
+
+async def test_unmatched_uploads_of_a_credited_account_are_screened_without_priority(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cut from later in a long original matches nothing: its account's clips still count, and
+    one downloaded for the comparison is not downloaded again."""
+    downloader = Downloader()
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([_origin_video(2, "camera"), _origin_video(3, "camera", None)]),
+        downloader=downloader,
+    )
+    assert rows[_url(1, "relay")].reason == "subtitle"
+    for url in (_url(2, "camera"), _url(3, "camera")):
+        assert (rows[url].status, rows[url].story_score) == ("admitted", 0.5)
+        assert [u for u, _ in downloader.calls].count(url) == 1
+
+
+async def test_a_long_matched_original_keeps_the_usual_clip_window(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    downloader = Downloader()
+    good = _url(2, "camera")
+    video = _origin_video(2, "camera").model_copy(update={"duration_seconds": 100.0})
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([video]),
+        downloader=downloader,
+        tags={good: "scene"},
+    )
+    assert rows[good].story_score == 1.0
+    assert [w for u, w in downloader.calls if u == good] == [(0.0, 60.0), (10.0, 30.0)]
+
+
+async def test_a_matched_original_leaves_a_full_query(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relay, original = _origin_video(3, "relay", LATE), _origin_video(4, "camera")
+    good = _url(4, "camera")
+    _ocr_credits(monkeypatch, {"@relay/": [["credit: @camera"]]})
+    card = _ffi()
+    card.people[0].accounts = []
+    full = [_origin_video(1, "aa1"), _origin_video(2, "aa2"), original]
+    await _builder(
+        store,
+        search=Search({("tiktok", card.queries[0]): full, ("tiktok", card.queries[1]): [relay]}),
+        creator=AnyCreator([original]),
+        card=Cards(card),
+        context_enabled=True,
+        photos=Photos(),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames(
+            {_url(3, "relay"): "scene", good: "scene"}, frozenset({_url(3, "relay")})
+        ),
+    ).build(_inputs(tmp_path))
+    row = {c.url: c for c in store.candidates("wf_a")}[good]
+    assert (row.status, row.story_score) == ("admitted", 1.0)
+
+
+@pytest.mark.parametrize("cut", [True, False])
+async def test_a_long_original_already_cut_is_known_by_its_sections(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cut: bool
+) -> None:
+    """Its admitted cut becomes the original; one that gave no cut leaves the turn to the next."""
+    short = "https://www.youtube.com/watch?v=shortgood01"
+    videos = [
+        v.model_copy(update={"published_at": EARLY})
+        for v in (_ceremony_video(), _ceremony_video(url=short, duration=25.0))
+    ]
+    relay = _url(1, "relay")
+    _ocr_credits(monkeypatch, {"@relay/": OCR_FRAMES})
+    card = _ffi()
+    card.people[0].accounts = []
+    query = "FFI 2026 3 jari"
+    await _builder(
+        store,
+        search=Search(
+            {
+                ("tiktok", query): [_origin_video(1, "relay", LATE)],
+                ("youtube", query): videos[:1],
+            }
+        ),
+        creator=AnyCreator(videos),
+        card=Cards(card),
+        context_enabled=True,
+        photos=Photos(),
+        captions_text=HintsCaptions(_chapter_hints()) if cut else Captions(None),
+        matcher=MaskedFootageMatcher(),
+        text=Clutter(),
+        recording_frames=RecFrames(
+            {relay: "stage", CEREMONY_URL: "stage", short: "stage"}, frozenset({relay})
+        ),
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    rows = {c.url: c for c in store.candidates("wf_a")}
+    if cut:
+        cuts = [c for u, c in rows.items() if u.startswith(f"{CEREMONY_URL}#t=")]
+        assert [(c.status, c.story_score) for c in cuts] == [("admitted", 1.0)]
+    else:
+        assert (rows[short].status, rows[short].story_score) == ("admitted", 1.0)
+
+
+async def test_origin_work_that_ignores_its_cancellation_is_left_behind(
+    store: FootageStore,
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    state = _Build(origin_seconds=0.02, deadline=time.monotonic() + 5)
+    release = asyncio.Event()
+
+    async def stubborn() -> list[Any]:
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            await release.wait()
+            raise
+        return []
+
+    builder = _builder(store, grace_seconds=0.05)
+    assert await asyncio.wait_for(builder._origin_work(state, stubborn), 2) is None
+    assert state.origin_counts["budget_skips"] == 1 and not state.origin_lock.locked()
+    release.set()
+
+
+async def test_a_slow_mask_never_hides_the_text_rejection(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Slow(RecFrames):
+        async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> Any:
+            await asyncio.sleep(5)
+
+    rows = await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @camera"]]},
+        AnyCreator([]),
+        recording_frames=Slow({}, frozenset()),
+        per_candidate_seconds=0.4,
+    )
+    assert rows[_url(1, "relay")].reason == "subtitle"
+
+
+@pytest.mark.parametrize("case", ["date", "newsroom"])
+async def test_a_lead_that_cannot_be_traced_costs_no_masking(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    masked: list[Path] = []
+
+    class Counted(RecFrames):
+        async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> Any:
+            masked.append(video)
+            return await super().frames(video, fps=fps, seconds=seconds)
+
+    await _origin_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        {"relay": [["credit: @detikcom" if case == "newsroom" else "credit: @camera"]]},
+        AnyCreator([]),
+        date=None if case == "date" else LATE,
+        recording_frames=Counted({}, frozenset()),
+    )
+    assert masked == []
+
+
+async def test_a_failed_download_is_no_picture_failure(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        await _origin_build(
+            store,
+            tmp_path,
+            monkeypatch,
+            {"relay": [["credit: @camera"]]},
+            AnyCreator([_origin_video(2, "camera")]),
+            downloader=Downloader({_url(2, "camera")}),
+        )
+    assert "attempts=1" in caplog.text and "picture_failures=0" in caplog.text
+
+
+async def test_a_run_without_a_card_counts_no_origin(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    _ocr_credits(monkeypatch, {"@relay/": [["credit: @camera"]]})
+    video = _origin_video(1, "relay", LATE)
+    builder = _builder(store, search=Search({}))
+    store.start_run("wf_a", [])
+    _seed(store, (_url(1, "relay"), "relay", video.caption))
+    state = _Build(root=tmp_path)
+    candidate = store.candidates("wf_a")[0]
+    await builder._timed("wf_a", tmp_path, candidate, None, [], [], state, False)
+    assert store.candidates("wf_a")[0].reason == "subtitle"
+    assert not state.origin_counts["eligible"]
+
+
+async def test_origin_does_not_promote_reposter_in_main_run(store: FootageStore) -> None:
+    store.start_run("wf_a", [])
+    state = _ocr_state(_saiful(), ("relay", "curhatbang"))
+    state.repost_main = True
+    state.reposter = "curhatbang"
+    creator = TraceCreator([_podcast().model_copy(update={"published_at": EARLY})])
+    await _trace_ocr(_builder(store, creator=creator, matcher=Matcher()), state)
+    assert not state.matches and not store.candidates("wf_a")
+
+
+def test_pending_origin_does_not_inherit_trace_or_own_priority(store: FootageStore) -> None:
+    from adrie_control_plane.footage.service import OCR_TRACED, PASS_SCORE, _Build
+
+    card = _ffi()
+    card.people[0].accounts = ["@camera"]
+    state = _Build(card=card)
+    candidate = _view(
+        source="trace", query=OCR_TRACED, owner_handle="camera", story_score=PASS_SCORE
+    )
+    assert not _builder(store)._original(candidate, state)
+
+
+def test_origin_lead_rejects_unknown_uploaders_and_conflicting_credits() -> None:
+    from adrie_control_plane.footage.reposts import origin_lead
+
+    for owner in ("", "unknown", "@user.name"):
+        assert origin_lead("credit: @camera", [], owner, "tiktok")[1] is None
+    assert (
+        origin_lead("credit: @left | credit: @right", [["@camera"]] * 2, "relay", "tiktok")[1]
+        is None
+    )
+    assert origin_lead("", None, "relay", "tiktok") == ("unavailable", None)
+
+
+# The recording a commentary holds up (operator, 2026-12-28; wf_1927361bad088456f7a979cd).
+
+
+class StillFrames(RecFrames):
+    """The commentator's own video shows one still of the recording from start to end."""
+
+    async def frames(self, video: Path, *, fps: float, seconds: float | None = None) -> list[Frame]:
+        if video.exists() and video.read_bytes().startswith(b"MAINREC"):
+            return [Frame(second=float(i), jpeg=b"car:4:clean") for i in range(12)]
+        return await super().frames(video, fps=fps, seconds=seconds)
+
+
+def _upload(n: int, owner: str, date: str | None, caption: str = "gila ini cowok") -> Any:
+    return _video(n, caption=caption, owner=owner).model_copy(update={"published_at": date})
+
+
+async def _shown_build(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *videos: DiscoveredVideo,
+    recordings: Sequence[DiscoveredVideo],
+    kind: str = "commentary",
+    main_frames: type[RecFrames] = StillFrames,
+    clean: Sequence[DiscoveredVideo] = (),
+    **ports: Any,
+) -> dict[str, Any]:
+    # `recordings` carry the recording's own subtitles, `clean` copies of it do not.
+    _ocr_credits(monkeypatch, {str(v.canonical_url): [["kata mereka"]] for v in recordings})
+    tags = {str(v.canonical_url): "car" for v in (*recordings, *clean)} | {"MAINREC": "car"}
+    values = {"recording_frames": main_frames(tags), "matcher": Matcher(), "text": Clutter()}
+    await _builder(
+        store,
+        search=Search(_hits(*videos, query="FFI 2026 3 jari")),
+        card=Cards(_ffi(main_kind=kind)),
+        context_enabled=True,
+        **(values | ports),
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    return {c.owner_handle: c for c in store.candidates("wf_a")}
+
+
+async def test_the_earliest_upload_of_the_recording_a_commentary_shows_is_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    copy = _upload(2, "penyalin", "2026-10-08T08:00:00Z")
+    on_story = _upload(3, "berita", "2026-10-08T09:00:00Z", caption=STAGE)
+    other = _upload(4, "lain", "2026-10-06T08:00:00Z")
+    rows = await _shown_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        *(copy, other, on_story, first),
+        recordings=[first, copy],
+        clean=[on_story],
+    )
+    assert rows["perekam"].status == "admitted" and rows["perekam"].relation == "related"
+    assert rows["perekam"].ocr["subtitle_blur"] == []  # its own subtitles stay as they are
+    assert (rows["penyalin"].status, rows["penyalin"].reason) == ("rejected", "story")
+    assert (rows["berita"].status, rows["berita"].reason) == ("rejected", "duplicate")
+    assert (rows["lain"].status, rows["lain"].reason) == ("rejected", "story")
+
+
+async def test_the_shown_recording_playing_in_the_main_is_no_copy_of_the_main(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, first, recordings=[first], main_frames=RecFrames
+    )
+    assert rows["perekam"].status == "admitted"
+
+
+@pytest.mark.parametrize(
+    ("owner", "date", "kind"),
+    [
+        ("perekam", "2026-10-12T08:00:00Z", "commentary"),  # after the post: not what it shows
+        ("perekam", None, "commentary"),
+        ("akun", "2026-10-07T08:00:00Z", "commentary"),  # the commentator's own upload
+        ("perekam", "2026-10-07T08:00:00Z", "incident"),
+    ],
+)
+async def test_only_an_earlier_upload_of_someone_else_is_the_shown_recording(
+    store: FootageStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    owner: str,
+    date: str | None,
+    kind: str,
+) -> None:
+    clip = _upload(1, owner, date)
+    downloader = Downloader()
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, clip, recordings=[clip], kind=kind, downloader=downloader
+    )
+    assert rows[owner].status == "rejected" and downloader.probes == []
+
+
+async def test_a_reaction_to_the_same_recording_is_not_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clip = _upload(1, "komentator2", "2026-10-07T08:00:00Z")
+    judge = _CommentaryJudge({str(clip.canonical_url)})
+    rows = await _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip], judge=judge)
+    assert rows["komentator2"].reason == "commentary"
+
+
+async def test_the_recording_is_looked_for_in_a_few_clips_and_a_broken_one_is_passed_over(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clips = [_upload(n, f"akun{n}", f"2026-10-0{n}T08:00:00Z") for n in range(1, 10)]
+    downloader = Downloader({str(clips[0].canonical_url)})
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, *clips, recordings=clips[:2], downloader=downloader
+    )
+    assert len(downloader.probes) == 8
+    windows = [w for url, w in downloader.calls[:8]]
+    assert windows == [None] * 8  # 20 s clips come whole
+    assert rows["akun1"].reason == "story" and rows["akun2"].status == "admitted"
+    assert not list(tmp_path.rglob("*.origin.mp4"))
+
+
+async def test_a_long_or_unknown_length_clip_is_compared_on_its_first_seconds(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # 60 s of eight clips took the whole minute on the server; 20 s knew all ten copies
+    long = _upload(1, "panjang", "2026-10-07T08:00:00Z")
+    long = long.model_copy(update={"duration_seconds": 50.0})
+    unknown = _upload(2, "tanpadurasi", "2026-10-07T09:00:00Z")
+    unknown = unknown.model_copy(update={"duration_seconds": None})
+    downloader = Downloader()
+    await _shown_build(
+        store, tmp_path, monkeypatch, long, unknown, recordings=[], downloader=downloader
+    )
+    assert [w for _, w in downloader.calls[:2]] == [(0.0, 20.0)] * 2
+
+
+async def test_a_shown_recording_whose_caption_lists_accused_people_stays_out(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listing = "DAFTAR NAMA PENIPU TIKET GRUP: 1. PW 2. Budi"
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z", caption=listing)
+    rows = await _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip])
+    assert (rows["perekam"].status, rows["perekam"].reason) == ("rejected", "story")
+
+
+async def test_a_clip_compared_on_its_first_seconds_is_downloaded_whole_to_be_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    clip = clip.model_copy(update={"duration_seconds": 25.0})
+    downloader = Downloader()
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, clip, recordings=[clip], downloader=downloader
+    )
+    assert rows["perekam"].status == "admitted"
+    assert [w for _, w in downloader.calls] == [(0.0, 20.0), None]
+
+
+async def test_a_refused_first_upload_does_not_take_its_copy_along(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reaction = _upload(1, "komentator2", "2026-10-07T08:00:00Z")
+    real = _upload(2, "berita", "2026-10-07T09:00:00Z", caption=STAGE)
+    judge = _CommentaryJudge({str(reaction.canonical_url)})
+    rows = await _shown_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        reaction,
+        real,
+        recordings=[reaction],
+        clean=[real],
+        judge=judge,
+    )
+    assert rows["komentator2"].reason == "commentary"
+    assert rows["berita"].status == "admitted"
+
+
+async def test_a_retry_keeps_the_upload_it_already_admitted(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    copy = _upload(2, "penyalin", "2026-10-08T08:00:00Z")
+    rows = await _shown_build(store, tmp_path, monkeypatch, first, copy, recordings=[first, copy])
+    assert rows["perekam"].status == "admitted" and rows["penyalin"].reason == "story"
+    tags = {str(v.canonical_url): "car" for v in (first, copy)} | {"MAINREC": "car"}
+    builder = _builder(store, recording_frames=StillFrames(tags), matcher=Matcher())
+    state = _Build(root=tmp_path, deadline=float("inf"))
+    card = _ffi(main_kind="commentary")
+    await builder._shown_recording("wf_a", _video_main(tmp_path), card, state)
+    assert state.shown == str(first.canonical_url)
+    again = {c.owner_handle: c.status for c in store.candidates("wf_a")}
+    assert again == {"perekam": "admitted", "penyalin": "rejected"}
+
+
+async def test_a_stuck_comparison_does_not_hold_the_run(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage import service
+
+    class Stuck(Downloader):
+        async def download(self, url: str, window: Any, target: Path) -> Path:
+            if target.name.endswith(".origin.mp4"):
+                await asyncio.sleep(30)
+            return await super().download(url, window, target)
+
+    monkeypatch.setattr(service, "SHOWN_SECONDS", 0.05)
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    rows = await asyncio.wait_for(
+        _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip], downloader=Stuck()), 10
+    )
+    assert rows["perekam"].reason == "story"

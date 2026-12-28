@@ -13,8 +13,8 @@ import base64
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol
 
@@ -22,6 +22,7 @@ from pydantic import Field
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
 from adrie_control_plane.acquisition.models import SourceReport
 from adrie_control_plane.activities.content_assembly import (
     REPORT_FILE,
@@ -46,9 +47,6 @@ from adrie_control_plane.infrastructure.media_store import (
 from adrie_control_plane.infrastructure.report_store import Reports, connect_reports, read_report
 
 if TYPE_CHECKING:
-    from adrie_control_plane.acquisition.accounts.policy import Outcome
-    from adrie_control_plane.attribution.adapters.discovery import StoreLeases
-    from adrie_control_plane.footage.adapters.downloader import FallbackSession
     from adrie_control_plane.footage.faces import Face
 
 logger = logging.getLogger(__name__)
@@ -150,7 +148,9 @@ async def _run(
         # attempt stored.
         stored_clips = await asyncio.to_thread(store.list, clips)
         cards = await asyncio.to_thread(store.list, page.rsplit("/", 1)[0] + "/")
-        stored_page = [location for location in cards if location == page]
+        # The page card, and the post cards whose text the context card reads.
+        printed = {str(r.post_card.location) for r in (report, original) if r and r.post_card}
+        stored_page = [location for location in cards if location in {page, *printed}]
         await scratch.pull(
             [*media_locations(report), *media_locations(original), *stored_clips, *stored_page]
         )
@@ -308,42 +308,27 @@ async def _tiktok_direct_url(url: str) -> str:
         return (await resolver.resolve(url)).media.ephemeral_url.get_secret_value()
 
 
-#: A failed leased download, by cause, as the account store counts it (spec 2026-11-27, 3.2);
-#: a timeout or a missing file says nothing about the account.
-_LEASE_OUTCOMES: dict[str, Outcome] = {
-    "http_429": "rate_limited",
-    "bot_check": "blocked",
-    "http_403": "blocked",
-}
+async def _threads_direct_url(url: str) -> str:
+    """The post's first video, read from its page signed out: no account is spent on it."""
+    from adrie_control_plane.acquisition.adapters.threads import (
+        canonicalize_threads_post_url,
+        json_roots,
+        parse_documents,
+    )
+    from adrie_control_plane.acquisition.threads_service import ThreadsRequestFetcher
+
+    identity = canonicalize_threads_post_url(url)
+    texts = await ThreadsRequestFetcher().fetch(str(identity.canonical_url))
+    parsed = parse_documents(json_roots(texts), identity)
+    videos = [media for media in parsed.media if media.kind == "video"] if parsed else []
+    if not videos:
+        raise LookupError("no video")
+    return videos[0].ephemeral_url.get_secret_value()
 
 
-def _download_fallback_session(leases: StoreLeases) -> FallbackSession:
-    """One leased footage retry: honors the platform's access policy, needs no browser profile
-    (yt-dlp takes only the cookies and the proxy), and reports the attempt's outcome."""
-    from adrie_control_plane.footage.adapters.downloader import ClipError
-
-    @asynccontextmanager
-    async def session(platform: str, scratch: Path) -> AsyncIterator[dict[str, Any] | None]:
-        lease = None
-        if await leases.mode(platform) != "anonymous":  # type: ignore[arg-type]
-            lease = await leases.lease(platform)  # type: ignore[arg-type]
-        if lease is None:
-            yield None
-            return
-        outcome: Outcome | None = None
-        try:
-            yield lease.access.yt_dlp_options(scratch)
-            outcome = "success"
-        except ClipError as error:
-            outcome = _LEASE_OUTCOMES.get(str(error))
-            raise
-        finally:
-            await leases.release(lease, outcome)
-
-    return session
-
-
-def context_ports(settings: Settings, key: str, media: MediaStore) -> dict[str, object]:
+def context_ports(
+    settings: Settings, key: str, media: MediaStore, route: SignedOutRoute | None = None
+) -> dict[str, object]:
     """The footage library's ports (spec 2026-11-15): the card model with the query model as its
     fallback, long videos' captions, and a copy of a library clip's stored media."""
     from adrie_control_plane.acquisition.youtube_service import YtDlpClient
@@ -358,7 +343,7 @@ def context_ports(settings: Settings, key: str, media: MediaStore) -> dict[str, 
         "card": OpenRouterCardModel(
             key, [settings.ADRIE_FOOTAGE_CARD_MODEL, settings.ADRIE_FOOTAGE_QUERY_MODEL]
         ),
-        "captions_text": YtDlpCaptionFetcher(YtDlpClient()),
+        "captions_text": YtDlpCaptionFetcher(YtDlpClient(route=route)),
         "library_media": library_media,
     }
 
@@ -374,9 +359,11 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         DEFAULT_FACTORIES,
         ProfileDiscoverer,
         StoreLeases,
+        _youtube,
     )
     from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FfprobeDuration
     from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
+    from adrie_control_plane.attribution.adapters.speech import shared_transcriber
     from adrie_control_plane.attribution.adapters.visual import OrbMatcher
     from adrie_control_plane.footage.adapters.creator import CreatorListings
     from adrie_control_plane.footage.adapters.downloader import YtDlpClipDownloader
@@ -396,20 +383,22 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         raise RuntimeError("footage needs the OpenRouter key and the editor database")
     accounts = _account_store(settings)
     leases = StoreLeases(accounts, _account_profiles(settings)) if accounts is not None else None
+    # YouTube refuses the server's own address: its account's proxy, without the account.
+    route = (
+        SignedOutRoute(partial(asyncio.to_thread, accounts.platform_proxy, "youtube"))
+        if accounts is not None
+        else None
+    )
     return FootageBuilder(
         FootagePorts(
             queries=AgnoQueryModel(key, settings.ADRIE_FOOTAGE_QUERY_MODEL),
-            search=build_platform_search(leases),
+            search=build_platform_search(leases, route),
             embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
             downloader=YtDlpClipDownloader(
                 settings.ADRIE_FFMPEG,
                 resolve_tiktok=_tiktok_direct_url,
-                # Profile-free leases: a footage retry never unseals a browser profile.
-                fallback_session=(
-                    _download_fallback_session(StoreLeases(accounts))
-                    if accounts is not None
-                    else None
-                ),
+                resolve_threads=_threads_direct_url,
+                route=route,
             ),
             frames=FfmpegFrameSource(settings.ADRIE_FFMPEG),
             probe=FfprobeDuration(settings.ADRIE_FFPROBE),
@@ -420,14 +409,20 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             captions=AgnoCaptionJudge(key, settings.ADRIE_SOURCE_VISION_MODEL),
             # Spec 5c-2: the creator's own videos, photos and page card, under the same
             # account access policy as every other listing.
-            creator=CreatorListings(ProfileDiscoverer(DEFAULT_FACTORIES, leases=leases)),
+            creator=CreatorListings(
+                ProfileDiscoverer(
+                    {**DEFAULT_FACTORIES, "youtube": partial(_youtube, route=route)},
+                    leases=leases,
+                )
+            ),
             photos=HttpPhotoFetcher(),
             # One copy of a recording (spec 2026-11-15, 9.9): 1 fps at 480 px, ORB in time.
             recording_frames=FfmpegFrameSource(settings.ADRIE_FFMPEG, width=RECORDING_WIDTH),
             matcher=OrbMatcher(step=1),
             # The story's subject by face (spec 2026-11-15, 10.12).
             faces=shared_reader(settings.ADRIE_FACE_MODELS_DIR),
-            **context_ports(settings, key, build_media_store(settings)),  # type: ignore[arg-type]
+            transcriber=shared_transcriber(settings.ADRIE_WHISPER_MODEL_DIR),
+            **context_ports(settings, key, build_media_store(settings), route),  # type: ignore[arg-type]
         ),
         # The curated JSON list is not a filter (operator, 2026-10-31).
         aggregators=frozenset(),

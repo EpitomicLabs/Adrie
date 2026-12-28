@@ -199,6 +199,15 @@ def _require_media(settings: Settings) -> None:
         raise SettingsValidationError("opencv_missing")
 
 
+def _require_speech(settings: Settings) -> None:
+    from adrie_control_plane.attribution.adapters.speech import WHISPER_FILES, missing
+
+    if find_spec("faster_whisper") is None:
+        raise SettingsValidationError("whisper_missing")
+    if missing(settings.ADRIE_WHISPER_MODEL_DIR, WHISPER_FILES):
+        raise SettingsValidationError("whisper_model_missing")
+
+
 def check_media_tools(settings: Settings) -> None:
     """Refuse to start without a tool, key, or model a stage on this worker needs.
 
@@ -207,7 +216,6 @@ def check_media_tools(settings: Settings) -> None:
     """
     from adrie_control_plane.attribution.adapters.speech import (
         DIARIZATION_FILES,
-        WHISPER_FILES,
         missing,
     )
 
@@ -218,10 +226,7 @@ def check_media_tools(settings: Settings) -> None:
         if settings.openrouter_api_key is None:
             raise SettingsValidationError("openrouter_key_missing")
         _require_media(settings)
-        if find_spec("faster_whisper") is None:
-            raise SettingsValidationError("whisper_missing")
-        if missing(settings.ADRIE_WHISPER_MODEL_DIR, WHISPER_FILES):
-            raise SettingsValidationError("whisper_model_missing")
+        _require_speech(settings)
         if find_spec("PIL") is None:
             raise SettingsValidationError("pillow_missing")
         if find_spec("sherpa_onnx") is None:
@@ -239,6 +244,7 @@ def check_media_tools(settings: Settings) -> None:
         if settings.openrouter_api_key is None:
             raise SettingsValidationError("openrouter_key_missing")
         _require_media(settings)
+        _require_speech(settings)  # the context card hears the post's own videos
         if missing(settings.ADRIE_EMBEDDING_MODEL_DIR, EMBEDDING_FILES):
             raise SettingsValidationError("embedding_model_missing")
         if find_spec("onnxruntime") is None or find_spec("tokenizers") is None:
@@ -394,8 +400,7 @@ async def run_worker(settings: Settings | None = None) -> None:
                         task_queue=named(STYLE_HARNESS_TASK_QUEUE),
                     )
                 )
-            # Only now: the watchdog reads other threads' stacks without the GIL, and a dump
-            # during start-up's heavy imports likely crashed the worker (2026-12-23).
+            # Only now: start-up's heavy imports block the loop, and nothing waits on it yet.
             watch = asyncio.create_task(watch_event_loop())
             try:
                 await asyncio.Future()

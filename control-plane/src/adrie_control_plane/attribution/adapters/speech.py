@@ -72,6 +72,12 @@ def _decode(path: str, modified_ns: int, seconds: float) -> Any:
     return audio
 
 
+@functools.lru_cache(maxsize=1)
+def shared_transcriber(model_dir: Path) -> WhisperTranscriber:
+    """One loaded model for a run's attribution and footage stages."""
+    return WhisperTranscriber(model_dir)
+
+
 class WhisperTranscriber:
     def __init__(self, model_dir: Path) -> None:
         self._dir = model_dir

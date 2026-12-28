@@ -11,6 +11,7 @@ import psycopg
 import pytest
 
 from adrie_control_plane.footage.models import FootageObject, LibraryClip, NewCandidate
+from adrie_control_plane.footage.service import SEARCH_PLATFORMS
 from adrie_control_plane.infrastructure.footage_store import FootageStore
 from adrie_control_plane.operations.editor_migrations import apply_editor_migrations
 
@@ -59,6 +60,33 @@ def test_the_new_sources_and_the_repost_reason_are_stored(store: FootageStore) -
     assert rows["https://www.youtube.com/watch?v=hDLHWIonVJc"].reason == "repost"
     run = store.run("wf_a")
     assert run is not None and run.context == {"people": [{"name": "Mutant"}], "refined": True}
+
+
+def test_a_threads_posts_own_video_is_stored(store: FootageStore) -> None:
+    # wf_9c80e5634d597494d36c85b8: the platform CHECK refused Threads (migration 0042).
+    url = "https://www.threads.com/@a/post/MAIN1#slide2"
+    store.start_run("wf_a", [])
+    store.add_candidates(
+        "wf_a",
+        [
+            NewCandidate(
+                url=url,
+                platform="threads",
+                source="carousel",
+                query="carousel",
+                visual="",
+                owner_handle="a",
+            )
+        ],
+    )
+    assert [(c.url, c.platform) for c in store.candidates("wf_a")] == [(url, "threads")]
+
+
+@pytest.mark.parametrize("platform", SEARCH_PLATFORMS)
+def test_every_searched_platform_keeps_its_results(store: FootageStore, platform: str) -> None:
+    # wf_25aeecbfeedf7386891a48cb: the platform CHECK refused the Threads search (migration 0043).
+    store.save_search(platform, "Banjir Kemang", [])
+    assert store.cached_search(platform, "banjir kemang") == []
 
 
 def test_the_library_round_trips_on_postgres(store: FootageStore) -> None:

@@ -478,6 +478,42 @@ def test_footage_said_becomes_footage_talk_in_the_facts() -> None:
     assert "CURHAT" not in facts.model_dump_json()
 
 
+def test_a_background_clip_is_told_to_the_writer_as_reports_in_general() -> None:
+    from adrie_control_plane.application.narration_script import facts_from_materials
+    from adrie_control_plane.domain.prompts import BACKGROUND_NOTE
+    from adrie_control_plane.domain.studio_imports import (
+        SpokenLine,
+        StudioMaterial,
+        StudioMaterials,
+    )
+
+    def request(description: str) -> str:
+        item = StudioMaterial(
+            item_id="footage_000",
+            role="footage",
+            label="Footage",
+            media_kind="video",
+            disposition="attached",
+            platform="tiktok",
+            description=description,
+            said=[SpokenLine(text="kami melapor", start_seconds=0.0, end_seconds=1.0)],
+        )
+        materials = StudioMaterials(document_id="edoc_1", provenance_available=True, items=[item])
+        return build_script_request(
+            prompt="Tulis naskah.",
+            beats=BEATS,  # type: ignore[arg-type]
+            facts=facts_from_materials(materials, None),
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=[],
+        )[1]
+
+    background = request(f"{BACKGROUND_NOTE} People queue at a police station.")
+    assert "victims' reports in general" in background
+    assert "- from TikTok video 1 (background): kami melapor" in background
+    assert "victims' reports" not in request("People queue at a police station.")
+
+
 # Stressed delivery (spec 2026-11-24): Eleven v4 audio tags inside the beat text.
 def test_build_script_request_includes_delivery_rules_for_v4_and_omits_for_v2() -> None:
     from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
@@ -575,6 +611,25 @@ def test_parse_script_sanitizes_caps_and_drops_tags_where_they_cannot_go() -> No
         allowed_tags=allowed,
     )
     assert len(fits.beats) == 3
+
+
+def test_the_initials_of_a_name_in_the_facts_are_supported() -> None:
+    """A script calls someone who is only accused by initials (operator, 2026-12-27)."""
+    facts = ScriptFacts(description="Penipu tiket Budi Contoh ngaku di kantor polisi")
+
+    def missing(text: str) -> dict[str, list[str]]:
+        beats = [{"beat": "main", "text": text}]
+        return unsupported_tokens(NarrationScript.model_validate({"beats": beats}), facts, [])
+
+    assert missing("Kata terduga pelaku B, uangnya habis.") == {}
+    assert missing("Kata terduga pelaku B.C., uangnya habis.") == {}
+    assert missing("Kata terduga pelaku BC. Uangnya habis.") == {}
+    assert missing("Kata terduga pelaku R, uangnya habis.") == {"main": ["R"]}
+    assert missing("Kata terduga pelaku CB, uangnya habis.") == {"main": ["CB"]}
+    script = NarrationScript.model_validate(
+        {"beats": [{"beat": "main", "text": "Uang habis."}], "headline": "Pengakuan terduga B"}
+    )
+    assert supported_headline(script, facts, []).headline == "Pengakuan terduga B"
 
 
 def test_unsupported_tokens_ignores_tags_and_preserves_sentence_start() -> None:
