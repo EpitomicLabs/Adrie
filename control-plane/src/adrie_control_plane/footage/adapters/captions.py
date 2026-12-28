@@ -4,9 +4,10 @@ info dict carries the chapters and the Most Replayed heatmap (spec 2026-11-27, 5
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -19,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 20.0
 RATE_LIMITED = 429
-# After a refusal on every way the run goes on without captions (wf_89ab57be lost 84 s asking).
+# After a refusal the run goes on without captions (wf_89ab57be lost 84 s asking).
 QUIET_SECONDS = 600.0
 
 
@@ -63,7 +64,7 @@ class YtDlpCaptionFetcher:
         self._client = client
         self._route = route
         self._connect = connect
-        self._quiet_until = 0.0
+        self._quiet = ("", 0.0)  # the refused way, and until when it is left alone
 
     async def captions(self, url: str, language: str) -> bytes | None:
         return (await self.hints(url, language)).captions
@@ -83,29 +84,22 @@ class YtDlpCaptionFetcher:
             return LongVideoHints(None, chapters, heatmap)
         return LongVideoHints(await self._fetch(track), chapters, heatmap)
 
-    async def _ways(self) -> AsyncIterator[str]:
-        """YouTube refuses the server's own address, for captions as for pages."""
-        if self._route is None:
-            yield ""
-            return
-        async for way in self._route.ways():
-            yield way
-
     async def _fetch(self, track: str) -> bytes | None:
-        if time.monotonic() < self._quiet_until:
+        """One request, the way that read the page. The route is only read: a refused caption
+        says nothing about pages, and `ways()` would drop the way that works for them."""
+        way = self._route.good if self._route is not None else ""
+        refused, until = self._quiet
+        if way == refused and time.monotonic() < until:
             return None
-        refused = False
-        async for way in self._ways():
-            try:
-                async with self._connect(way) as http:
-                    response = await http.get(track)
-            except httpx.HTTPError:
-                logger.warning("footage captions unavailable step=fetch")
-                continue
-            if response.status_code == 200:
-                return response.content
-            logger.warning("footage captions refused status=%d", response.status_code)
-            refused = refused or response.status_code == RATE_LIMITED
-        if refused:
-            self._quiet_until = time.monotonic() + QUIET_SECONDS
+        try:
+            async with asyncio.timeout(TIMEOUT_SECONDS), self._connect(way) as http:
+                response = await http.get(track)
+        except (httpx.HTTPError, TimeoutError, ImportError):  # ImportError: a socks5 proxy
+            logger.warning("footage captions unavailable step=fetch")
+            return None
+        if response.status_code == 200:
+            return response.content
+        logger.warning("footage captions refused status=%d", response.status_code)
+        if response.status_code == RATE_LIMITED:
+            self._quiet = (way, time.monotonic() + QUIET_SECONDS)
         return None
