@@ -512,6 +512,28 @@ def test_the_card_prompts_name_no_real_person_or_event() -> None:
         assert name not in REFINE_PROMPT, name
 
 
+def test_a_rejected_event_takes_its_searches_with_it() -> None:
+    """wf_1927361bad088456f7a979cd: the other campus survived in searches."""
+    from adrie_control_plane.footage.context import grounded_card, keep_story
+
+    first = ContextCard(event="Rekaman Candapura", place="Candapura")
+    for event in ("Grup Rektor UI", "Rekaman Candapura dan Grup Rektor UI"):
+        refined = ContextCard(
+            event=event,
+            place="UI",
+            queries=["mahasiswa ui", "rekaman Candapura"],
+            related=[
+                {"event": "klarifikasi", "query": "Rektor bicara"},
+                {"event": "Grup UI", "query": "isi percakapan"},
+                {"event": "rekaman", "query": "asal rekaman"},
+            ],
+        )
+        kept = grounded_card(keep_story(refined, first), first, [])
+        assert (kept.event, kept.place) == (first.event, first.place)
+        assert kept.queries == ["rekaman Candapura"]
+        assert [r.query for r in kept.related] == ["asal rekaman"]
+
+
 def test_a_refined_card_keeps_only_people_its_material_names() -> None:
     from adrie_control_plane.footage.context import grounded_card
 

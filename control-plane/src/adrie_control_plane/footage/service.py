@@ -74,6 +74,7 @@ from adrie_control_plane.footage.context import (
     discussed_names,
     event_terms,
     event_words,
+    follows_post,
     grounded_card,
     has_context_word,
     has_event_term,
@@ -1126,14 +1127,12 @@ class FootageBuilder:
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         # An incident is told only by titles of its own days: an older case once rewrote the
         # story (wf_9c80e5634d597494d36c85b8). A commentary discusses older events by name.
+        strict = follows_post(card)
         told = [
             c
             for c in candidates
             if c.source == "search"
-            and (
-                card.main_kind == "commentary"
-                or in_window(c.published_at, main.post.published_at, self._clock())
-            )
+            and (not strict or in_window(c.published_at, main.post.published_at, self._clock()))
         ][:REFINE_TITLES]
         titles = [
             {"title": c.caption[:200], "channel": c.owner_handle, "platform": c.platform}
@@ -1149,7 +1148,7 @@ class FootageBuilder:
             named_by = [
                 f"{c.caption} {c.owner_handle}"
                 for c in told
-                if card.main_kind == "commentary"
+                if not strict
                 or not self._off_story(
                     c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
                 )

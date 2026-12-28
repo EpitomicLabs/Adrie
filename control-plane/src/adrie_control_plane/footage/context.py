@@ -212,6 +212,37 @@ DESCRIBED = frozenset(
 )
 
 
+def follows_post(card: ContextCard) -> bool:
+    """wf_1927361bad088456f7a979cd: an accused subject ties even a commentary to one case."""
+    return card.main_kind != "commentary" or bool(
+        card.people and ACCUSED.search(card.people[0].role)
+    )
+
+
+def _restore_event(card: ContextCard, first: ContextCard, source: str = "") -> ContextCard:
+    """wf_1927361bad088456f7a979cd: drop searches for the other case, even initials like UI."""
+    own = set((source or norm(json.dumps(first.model_dump(), ensure_ascii=False))).split())
+
+    def terms(text: str) -> set[str]:
+        return _terms(text) | {
+            w.lower() for w in TOKEN.findall(text) if len(w) == 2 and w.isupper()
+        }
+
+    rejected = terms(f"{card.event} {card.place}") - own
+
+    def keep(text: str) -> bool:
+        return rejected.isdisjoint(norm(text).split()) and terms(text) <= own
+
+    return card.model_copy(
+        update={
+            "event": first.event,
+            "place": first.place,
+            "queries": [q for q in card.queries if keep(q)],
+            "related": [r for r in card.related if keep(f"{r.event} {r.query}")],
+        }
+    )
+
+
 def _own_names(card: ContextCard) -> list[str]:
     """The card's names without its one-word descriptions: "korban" or "penumpang", written in
     lower case, stands in the titles of any such case."""
@@ -230,14 +261,14 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
     so does whoever is accused of something (wf_800b34e3); its other figures need any title.
     An incident's event and place follow its names: one distinctive word that neither
     the first card nor a linked title says, and both stay the first card's (wf_70ee8eb1)."""
-    incident = card.main_kind != "commentary"
+    strict_story = follows_post(first)
     known = [*_own_names(first), *_subject_account_forms(first)]
     linked = [t for t in titles if any(mentions(norm(t), name) for name in known)]
     own = json.dumps(first.model_dump(), ensure_ascii=False)
     said, said_linked = norm("\n".join([own, *titles])), norm("\n".join([own, *linked]))
     people: list[CardPerson] = []
     for index, person in enumerate(card.people):
-        strict = incident or ACCUSED.search(person.role) is not None
+        strict = strict_story or ACCUSED.search(person.role) is not None
         source = said_linked if strict else said
         kept = [form for form in (person.name, *person.aliases) if mentions(source, norm(form))]
         if kept and strict:
@@ -254,8 +285,10 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
         return not any(mentions(norm(text), form) for form in outside)
 
     own_event = clean(f"{card.event} {card.place}") and (
-        not incident or all(_says(said_linked, term) for term in event_terms(card))
+        not strict_story or all(_says(said_linked, term) for term in event_terms(card))
     )
+    if strict_story and not own_event:
+        card = _restore_event(card, first, said_linked)
     return card.model_copy(
         update={
             "people": people,
@@ -274,10 +307,10 @@ def keep_story(refined: ContextCard, card: ContextCard) -> ContextCard:
     the post's: titles of other cases added their claims (wf_46377350). Whoever the model put in
     the subject's place stays as an added person, for `grounded_card` to judge."""
     told = _terms(card.event) - _named_words(card)
-    if card.main_kind != "commentary":
+    if follows_post(card):
         refined = refined.model_copy(update={"notes": card.notes})
         if not told <= set(event_terms(refined)):
-            refined = refined.model_copy(update={"event": card.event, "place": card.place})
+            refined = _restore_event(refined, card)
     if not card.people:
         return refined
     own = set(_names(card.people[0]))

@@ -1592,6 +1592,85 @@ async def test_unreadable_speech_leaves_the_card_without_it(
         await _builder(store, transcriber=broken)._speech(report, tmp_path)
 
 
+async def test_a_commentary_on_an_accused_student_stays_with_the_recording(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_1927361bad088456f7a979cd: an older campus case replaced a two-day-old recording."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    subject = CardPerson(
+        name="laki-laki anonim", role="terduga", aliases=["mahasiswa hukum", "terduga pelaku ks"]
+    )
+    card = ContextCard(
+        main_kind="commentary",
+        people=[subject],
+        event="Rekaman mahasiswa hukum bercanda seksual tentang anak",
+        notes="Dua hari lalu",
+        queries=["mahasiswa hukum bercanda"],
+    )
+    refined = ContextCard(
+        people=[subject],
+        event="16 mahasiswa di Grup UI",
+        place="UI",
+        notes="Grup percakapan",
+        queries=["mahasiswa hukum UI", "rekaman mahasiswa hukum"],
+        related=[{"event": "klarifikasi", "query": "Rektor UI bicara"}],
+    )
+    old = _video(1, caption="Rektor UI bahas grup 16 mahasiswa").model_copy(
+        update={"published_at": "2026-02-14T00:00:00Z"}
+    )
+    recent = _video(2, caption=card.event).model_copy(
+        update={"published_at": "2026-10-12T12:00:00Z"}
+    )
+    search = Search(_hits(old, recent, query=card.queries[0]))
+    cards = Cards(card, refined)
+    report = _video_main(tmp_path)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    assert [r["title"] for r in json.loads(cards.materials[1])["results"]] == [card.event]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["event"] == card.event
+    assert run.context["place"] == card.place
+    assert run.context["notes"] == card.notes
+    assert "rekaman mahasiswa hukum" in _searched(search)
+    assert not {"mahasiswa hukum UI", "Rektor UI bicara"} & _searched(search)
+
+
+async def test_a_commentary_still_learns_a_public_figure_from_an_old_title(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    """wf_1927361bad088456f7a979cd: a commentator can discuss an older speech."""
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    card = ContextCard(
+        main_kind="commentary",
+        people=[CardPerson(name="Nara Contoh")],
+        queries=["pidato wali kota"],
+    )
+    mayor = CardPerson(name="Tara Rekaan", role="wali kota")
+    refined = card.model_copy(
+        update={"people": [*card.people, mayor], "event": "Pidato Tara Rekaan"}
+    )
+    old = _video(1, caption=refined.event).model_copy(
+        update={"published_at": "2026-02-14T00:00:00Z"}
+    )
+    cards = Cards(card, refined)
+    report = _video_main(tmp_path)
+    report.post.published_at = "2026-10-14T12:00:00Z"
+    search = Search(_hits(old, query=card.queries[0]))
+    await _builder(store, search=search, card=cards, context_enabled=True).build(
+        _inputs(tmp_path, report)
+    )
+    assert [r["title"] for r in json.loads(cards.materials[1])["results"]] == [old.caption]
+    run = store.run("wf_a")
+    assert run is not None and run.context is not None
+    assert run.context["people"][1]["name"] == mayor.name
+    assert run.context["event"] == refined.event
+
+
 async def test_an_older_case_never_rewrites_the_story(store: FootageStore, tmp_path: Path) -> None:
     """wf_9c80e5634d597494d36c85b8: titles of a three-year-old case replaced the post's subject
     with a person from that case."""
