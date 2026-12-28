@@ -11,13 +11,16 @@ All notable changes to this project will be documented in this changelog.
 - **After an independent review** (Antigravity): captions are asked for once, only on the way that read the page. The first version went over the other ways too, and so made pages forget the proxy that worked. A proxy that captions cannot use (`socks5`) or that answers too slowly now costs the captions, not the stage. Two tests failed first.
 - **Copy check on a long post:** the second run (`wf_7beee9acdde88b64f735ad4e`) judged clips and still kept none. Six had passed the text, face and picture checks and then ran out of their 90 s in the copy check. Measured on the VPS against the 18 minute post: 16 to 25 s for the first look and 415 to 500 s for the full comparison of one clip, which a chance likeness (27, with the bar at 25) started for a clip of another video too. Above 3,000 frame pairs each frame of the clip is now looked up in one search over the post, and only its best places are compared; the rule that decides is the old one. Three frames go first, so most clips stop there. Short posts are compared as before.
 - **Measured after, on stored videos:** 3 of 3 zoomed and titled reposts of the post found (about 11 s), 5 of 5 other clips (1 to 2 s) and 5 of 5 other moments of a studio podcast (3 to 8 s) passed. One of two zoomed podcast reposts was missed, and the old rule misses it as well. A first version called two podcast moments copies, and a second one, reviewed by Codex, judged by nine frames and so turned the verdict on clips cut together, and failed on posts over 2 h 16 min. Tests cover all three.
+- **Third run** (`wf_eb3a615eb1a6b5c0c8aa22a1`, on `d0df6836`): 4 clips kept, where the two runs before kept none, and no clip lost to the 90 s limit. Seen in pictures: three fit the story (the meeting, the restaurant visit, the departure); the fourth is a fan edit with a colour filter and shots of other people, and is weak. 30 of 157 listed clips were judged in the time left; burnt-in subtitles refused 17, the story rule 22 of 187 candidates, copies 5.
 - **Limit:** 900 s instead of 720 s. With its overrun it stays below the activity's 20 minutes.
 - **Log:** the stage writes how long it listened to the post's own video. The 180 s of speech took 152 s in a test beside a Studio job; the rest of the 254 s is not explained yet.
 - **Checks:** five tests failed first. Python 6,292 passed and 270 skipped, ruff clean.
 
 **Next steps**
 
-- Deployed to the VPS on 2026-12-29 (`b1b7a40a`, api and worker, no migration). Next: one run with the same link. Merge when the operator agrees.
+- On the VPS since 2026-12-29 as part of `d0df6836` (api and worker, no migration). Merge when the operator agrees.
+- Fan edits: decide whether a clip that calls itself an edit may be kept.
+- Judging is the slow part now: about 11 minutes for 30 clips. Measure its steps before changing them.
 - Ask for one caption track again after a quiet night, to tell a limit on the address from a refusal for good.
 - Several people as the subject of a run: branch `feat/several-subjects`.
 
