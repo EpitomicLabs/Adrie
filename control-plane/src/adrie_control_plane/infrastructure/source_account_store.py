@@ -24,6 +24,7 @@ from adrie_control_plane.acquisition.accounts import fingerprints
 from adrie_control_plane.acquisition.accounts.access import SessionAccess
 from adrie_control_plane.acquisition.accounts.cookies import PLATFORMS, CookieSet, Platform
 from adrie_control_plane.acquisition.accounts.policy import (
+    ACCOUNTLESS_PLATFORMS,
     CAMOUFOX_PLATFORMS,
     DEFAULT_DAILY_BUDGETS,
     DEFAULT_MODE,
@@ -86,6 +87,7 @@ class PolicyView:
     daily_budget: int = 0  # effective: the platform default when the row leaves it unset
     engine: str = "patchright"
     operator_reserve_percent: int = DEFAULT_OPERATOR_RESERVE_PERCENT
+    proxy_id: str | None = None  # of a platform read without an account
 
 
 ProxyFailure = Literal["auth_failed", "unreachable", "timeout"]
@@ -217,13 +219,18 @@ class SourceAccountStore:
         daily_budget: Any = UNSET,
         engine: Any = UNSET,
         operator_reserve_percent: Any = UNSET,
+        proxy_id: Any = UNSET,
     ) -> PolicyView:
-        """Omit `daily_budget` or `engine` to keep it; `daily_budget=None` is the default."""
+        """Omit `daily_budget`, `engine` or `proxy_id` to keep it; `daily_budget=None` is the
+        default and `proxy_id=None` removes the proxy."""
         with self._sessions.begin() as session:
             row = session.get(SourceAccountPolicyRow, platform)
             if row is None:
                 row = SourceAccountPolicyRow(platform=platform, engine="patchright")
                 session.add(row)
+            # First: looking up the proxy below writes a new row, which needs these.
+            row.mode, row.min_spacing_seconds = mode, min_spacing_seconds
+            row.updated_at = self._clock()
             if engine is not UNSET:
                 if engine not in ENGINES:
                     raise ValueError(f"unknown engine {engine!r}")
@@ -239,25 +246,30 @@ class SourceAccountStore:
                 ):
                     raise ValueError("operator_reserve_percent must be 0-100")
                 row.operator_reserve_percent = operator_reserve_percent
-            row.mode, row.min_spacing_seconds = mode, min_spacing_seconds
-            row.updated_at = self._clock()
+            if proxy_id is not UNSET:
+                if proxy_id is not None and platform not in ACCOUNTLESS_PLATFORMS:
+                    raise SourceAccountError("proxy_unsupported")
+                row.proxy_id = None if proxy_id is None else self._known_proxy(session, proxy_id)
         return self._policy_view(platform, row)
 
     @staticmethod
     def _policy_view(platform: Platform, row: SourceAccountPolicyRow | None) -> PolicyView:
         budget = DEFAULT_DAILY_BUDGETS.get(platform, 0)
+        # Every borrower asks the mode first, so this alone keeps an old account unused.
+        free: Mode | None = "anonymous" if platform in ACCOUNTLESS_PLATFORMS else None
         if row is None:
             spacing = DEFAULT_SPACING_SECONDS_BY_PLATFORM.get(platform, DEFAULT_SPACING_SECONDS)
-            return PolicyView(platform, DEFAULT_MODE, spacing, budget)
+            return PolicyView(platform, free or DEFAULT_MODE, spacing, budget)
         return PolicyView(
             platform,
-            row.mode,  # type: ignore[arg-type]
+            free or row.mode,  # type: ignore[arg-type]
             row.min_spacing_seconds,
             budget if row.daily_budget is None else row.daily_budget,
             row.engine or "patchright",
             DEFAULT_OPERATOR_RESERVE_PERCENT
             if row.operator_reserve_percent is None
             else row.operator_reserve_percent,
+            None if row.proxy_id is None else str(row.proxy_id),
         )
 
     # Accounts
@@ -382,6 +394,8 @@ class SourceAccountStore:
         for _ in range(MAX_LEASE_ATTEMPTS):
             now = self._clock()
             policy = self.policy(platform)
+            if platform in ACCOUNTLESS_PLATFORMS:
+                return None
             spacing = timedelta(seconds=policy.min_spacing_seconds)
             today = now.date()
             # Spec 2026-10-13, 3.3: an account that used its daily budget waits for tomorrow.
@@ -627,17 +641,16 @@ class SourceAccountStore:
             return self._vault.open(self._proxy_row(session, proxy_id).proxy_ciphertext)
 
     def platform_proxy(self, platform: Platform) -> str | None:
-        """The proxy URL of one of the platform's accounts, for signed-out requests: no lease and
-        no cookies. None without one, or when its last test failed. Never logged."""
+        """The proxy URL chosen for a platform read without an account. None without one, or when
+        its last test failed. Never logged."""
         with self._sessions() as session:
-            rows = session.scalars(
+            row = session.scalars(
                 select(SourceProxyRow)
-                .join(SourceAccountRow, SourceAccountRow.proxy_id == SourceProxyRow.id)
-                .where(SourceAccountRow.platform == platform)
-                .order_by(SourceAccountRow.label)
-            )
-            row = next((row for row in rows if not _failing(row)), None)
-            return self._vault.open(row.proxy_ciphertext) if row is not None else None
+                .join(SourceAccountPolicyRow, SourceAccountPolicyRow.proxy_id == SourceProxyRow.id)
+                .where(SourceAccountPolicyRow.platform == platform)
+            ).first()
+            usable = row is not None and not _failing(row)
+            return self._vault.open(row.proxy_ciphertext) if usable else None
 
     def record_proxy_check(
         self, proxy_id: str, result: str, source: Literal["test", "acquisition"]
@@ -682,7 +695,10 @@ class SourceAccountStore:
             row = session.get(SourceProxyRow, _uuid(proxy_id))
             if row is None:
                 raise SourceAccountError("not_found")
-            if self._holder(session, row.id) is not None:
+            platform = session.scalars(
+                select(SourceAccountPolicyRow).where(SourceAccountPolicyRow.proxy_id == row.id)
+            ).first()
+            if platform is not None or self._holder(session, row.id) is not None:
                 raise SourceAccountError("proxy_in_use")
             session.delete(row)
 
@@ -727,21 +743,28 @@ class SourceAccountStore:
         if taken is not None:
             raise SourceAccountError("label_taken")
 
+    @staticmethod
+    def _known_proxy(session: Session, proxy_id: str) -> uuid.UUID:
+        key = _uuid(proxy_id)
+        if session.get(SourceProxyRow, key) is None:
+            raise SourceAccountError("proxy_not_found")
+        return key
+
     def _free_proxy(
         self, session: Session, proxy_id: str | None, platform: str, owner: uuid.UUID | None
     ) -> uuid.UUID | None:
         """The proxy's key, unless another account of `platform` is behind it."""
         if proxy_id is None:
             return None
-        key = _uuid(proxy_id)
-        if session.get(SourceProxyRow, key) is None:
-            raise SourceAccountError("proxy_not_found")
+        key = self._known_proxy(session, proxy_id)
         holder = self._holder(session, key, platform)
         if holder is not None and holder.id != owner:
             raise SourceAccountError("proxy_in_use")
         return key
 
     def _set_cookies(self, row: SourceAccountRow, cookies: CookieSet) -> None:
+        if row.platform in ACCOUNTLESS_PLATFORMS:
+            raise SourceAccountError("accounts_unsupported")
         row.cookies_ciphertext = self._vault.seal(cookies.to_json())
         row.cookie_names = cookies.names()
         row.cookies_earliest_expiry = cookies.earliest_expiry()

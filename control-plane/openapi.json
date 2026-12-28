@@ -3,7 +3,7 @@
     "schemas": {
       "AccessPolicyUpdate": {
         "additionalProperties": false,
-        "description": "`daily_budget: null` means the platform default; the response shows the effective one.",
+        "description": "`daily_budget: null` means the platform default; the response shows the effective one.\nOmit `proxy_id` to keep it, null removes it; only a platform without accounts takes one.",
         "properties": {
           "daily_budget": {
             "anyOf": [
@@ -54,6 +54,18 @@
               }
             ],
             "title": "Operator Reserve Percent"
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f-]{36}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id"
           }
         },
         "required": [
@@ -4961,6 +4973,22 @@
             ],
             "title": "Platform",
             "type": "string"
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id"
+          },
+          "uses_accounts": {
+            "default": true,
+            "title": "Uses Accounts",
+            "type": "boolean"
           }
         },
         "required": [

@@ -80,6 +80,9 @@ class PlatformAccounts(StrictModel):
     operator_reserve_percent: int = 50
     counts: StatusCounts
     accounts: list[SourceAccount]
+    #: False: Adrie reads the platform signed out only, through `proxy_id` when one is chosen.
+    uses_accounts: bool = True
+    proxy_id: str | None = None
 
 
 class SourceAccountsOverview(StrictModel):
@@ -88,7 +91,8 @@ class SourceAccountsOverview(StrictModel):
 
 
 class AccessPolicyUpdate(StrictModel):
-    """`daily_budget: null` means the platform default; the response shows the effective one."""
+    """`daily_budget: null` means the platform default; the response shows the effective one.
+    Omit `proxy_id` to keep it, null removes it; only a platform without accounts takes one."""
 
     mode: AccessMode
     min_spacing_seconds: Annotated[int, Field(ge=0, le=MAX_SPACING_SECONDS)]
@@ -96,6 +100,7 @@ class AccessPolicyUpdate(StrictModel):
     engine: BrowserEngine = "patchright"
     #: Share of the daily capacity kept for the operator; null means the default (50).
     operator_reserve_percent: Annotated[int, Field(ge=0, le=100)] | None = None
+    proxy_id: OpaqueUuid | None = None
 
 
 class CookieValidationRequest(StrictModel):

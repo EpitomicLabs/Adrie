@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog, EmptyState } from "@/components/Feedback";
 import { FormDialog } from "@/components/FormDialog";
-import { errorKey, platformLabel, type ProxyImportSummary, type SourceAccountsClient, type SourceProxy } from "@/api/source-accounts";
+import { errorKey, platformLabel, type PlatformAccounts, type ProxyImportSummary, type SourceAccountsClient, type SourceProxy } from "@/api/source-accounts";
 import type { MessageKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
@@ -132,8 +132,9 @@ function ReplaceProxyDialog({ proxy, name, onOpenChange, client, onSaved }: {
 const CHECKS = new Set(["ok", "auth_failed", "unreachable", "timeout"]);
 
 /** The proxy pool on the Accounts page: who uses each proxy, its last test, and its actions. */
-export function ProxySection({ client, proxies, onChanged, importing, onImportingChange }: {
+export function ProxySection({ platforms = [], client, proxies, onChanged, importing, onImportingChange }: {
   client: SourceAccountsClient;
+  platforms?: PlatformAccounts[];
   proxies: SourceProxy[];
   onChanged: () => void;
   importing: boolean;
@@ -185,7 +186,11 @@ export function ProxySection({ client, proxies, onChanged, importing, onImportin
     {proxies.length ? <Table className={STACKED.table} aria-label={t("px.pool")}>
       <TableHeader className={STACKED.head}><TableRow>{columns.map((name) => <TableHead key={name}>{t(name)}</TableHead>)}</TableRow></TableHeader>
       <TableBody className={STACKED.body}>{proxies.map((proxy) => {
-        const holders = (proxy.accounts ?? []).map((account) => `${platformLabel(account.platform)} · ${account.label}`).join(", ");
+        const assigned = platforms.filter((group) => group.uses_accounts === false && group.proxy_id === proxy.id);
+        const holders = [
+          ...(proxy.accounts ?? []).map((account) => `${platformLabel(account.platform)} · ${account.label}`),
+          ...assigned.map((group) => platformLabel(group.platform)),
+        ].join(", ");
         const held = holders !== "";
         const name = nameOf(proxy);
         return <TableRow key={proxy.id} className={STACKED.row}>
@@ -196,7 +201,7 @@ export function ProxySection({ client, proxies, onChanged, importing, onImportin
             <Button variant="outline" size="sm" disabled={testing !== null} aria-label={t("px.testLabel", { name })}
               onClick={() => void run(proxy.id, () => client.testProxy(proxy.id))}>{testing === proxy.id ? t("sa.testing") : t("px.test")}</Button>
             <Button variant="outline" size="sm" aria-label={t("px.replaceLabel", { name })} onClick={() => setReplacing(proxy)}>{t("px.replace")}</Button>
-            <Button variant="ghost" size="sm" disabled={held} title={held ? t("px.held") : undefined}
+            <Button variant="ghost" size="sm" disabled={held} title={held ? t(assigned.length ? "sa.proxyInUse" : "px.held") : undefined}
               aria-label={t("px.deleteLabel", { name })} onClick={() => setConfirming(proxy)}>{t("px.delete")}</Button>
           </div></TableCell>
         </TableRow>;

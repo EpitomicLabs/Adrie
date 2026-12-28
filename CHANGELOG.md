@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Limit clips by their short side, not their height
+
+- Branch `feat/youtube-recent-search`, pushed on 2026-12-28. The operator asked to make sure of a note that pasted Shorts would come out blurred.
+- **Why:** the footage downloader allowed a height of at most 720 pixels, which shrinks upright video. Pasted YouTube links had just started to use it. Footage from X and Instagram was already affected: of the 12 newest stored X clips, 9 were 320 or 384 pixels wide and 2 were 480. Of the four posts that could still be read, three offer 720x1280 and one has nothing larger.
+- **Change:** yt-dlp now sorts by `res`, the short side, with 720 as the target. Wide video keeps 1280x720. When only a larger and a smaller size exist, the smaller one is taken.
+- **Pasted YouTube links** aim for a short side of 1080 again, as before the proxy. A file estimated above 100 MB is asked for in 720 or 480 instead, since a proxy address gives about 1 MB/s and the download has 150 seconds.
+- **Measured:** four Shorts went from 360x640 to 720x1280 in yt-dlp's own choice (listing only). On the VPS, downloaded with the old and the new code without proxy or account: two X clips from 320x568 to 720x1280, one Instagram clip from 360x640 to 720x1280.
+- **Cost:** files are about 2.5 to 4 times larger for upright clips, which counts against the proxy allowance wherever a proxy is used.
+- **Not covered:** clips stored earlier stay small. A pasted Short from start to finish still waits for the proxy.
+- **Checks:** 11 new tests failed first; yt-dlp itself picks the size in them. Python suite in eight parallel parts: 6,284 passed and 270 skipped; `make lint` clean.
+
+## 2026-12-28 - Read YouTube without an account, through a proxy of its own
+
+- Branch `feat/youtube-recent-search`. Approved by the operator up to a local commit.
+- **Why:** the YouTube account never helped (0 successes, 5 blocks), yet signed-out search and downloads borrowed its proxy, so deleting it would have cut them off. A pasted YouTube link did not use that proxy at all: on the VPS both links tried were refused in 2 seconds.
+- **Accounts page:** the YouTube card has one proxy choice and no cookie import, access mode or budget. An account stored earlier shows as no longer used and can only be deleted. A proxy YouTube uses cannot be deleted.
+- **Server:** `source_account_policies.proxy_id` (migration 0044) starts with the proxy the YouTube account had. The platform's mode always reads `anonymous`, nothing leases a YouTube account, and new or renewed YouTube cookies are refused (`accounts_unsupported`).
+- **Pasted links:** the page is asked for through up to six addresses, since about half of them answer. The file is read by the footage clip downloader, because the address that gave the page may refuse the file (HTTP 403). Its size is described in the entry above.
+- **Measured on the VPS**, signed out: for each of four videos at least one of three addresses served the file, at 0.8 to 1.2 MB/s. Whole files were 26 to 67 MB, and all of it is paid proxy traffic.
+- **Not proved:** a pasted link from start to finish with the new code. The proxy answered `407 TRAFFIC_EXHAUSTED` before that test: its data allowance was used up, partly by these measurements. The card has not been looked at in a browser either.
+- **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,272 passed and 270 skipped; the Postgres suite passed after three counts of migrations were raised by one and their file rerun (26 passed); `make lint` clean. Dashboard 2,288 passed, `tsc -b` and build clean.
+- **Rollback:** older images ignore the new column and use the YouTube account's proxy again, as long as that account still exists. Delete it only once this version stays.
+- **Also today:** `6bf3f118` (PR #214, valid certificates) went to the VPS at 08:38 UTC, api and worker only. Rollback: `/root/adrie-6bf3f118/rollback.sh` to `e3149e33`.
+
+**Next steps**
+
+- Push, pull request and merge of this branch: 2026-12-28 (PR #217); the deploy is its own gate. PR #214 merged earlier the same day as `47ffe0aa`.
+- The operator tries the platforms without the DataImpulse proxy first (2026-12-28); the top-up and the pasted-link proof wait on that result.
+- Sign-in inside Adrie: the trial per platform with a spare account.
+- The Accounts page calls a used-up allowance `auth_failed`, which points at the password. Showing the real cause is a small follow-up.
+
+## 2026-12-28 - Look for this month's YouTube videos first
+
+- Branch `feat/youtube-recent-search`, on top of `fix/verified-certificates` (PR #214). Approved by the operator up to a local commit.
+- **Why:** YouTube search answered in all five runs since its fix, but 43 of the 73 videos it found were older than 30 days, against 9 to 21% on the other platforms. A clip that does not name the subject may be 30 days old at most.
+- **Change:** a second flat search uses YouTube's own filter "Upload date: this month". Of the five videos read per query, three come from it and the rest from the search of any age, because a clip that names the subject may be two years old and 12 older YouTube clips were used in stored runs. When one of the two searches fails, the other still counts.
+- **Google's YouTube Data API was looked at and left out:** search already works, the filter needs no key, and the API gives no video files. Its [policies](https://developers.google.com/youtube/terms/developer-policies) also forbid an API client to download videos.
+- **Measured on the VPS**, signed out, three queries of real runs: 9 of 13 videos were at most 30 days old, 3 of 12 with the search as it was. Each search still reads fewer than five videos when it takes over 60 seconds.
+- **Checks:** the ranking test failed first. Python suite in eight parallel parts, 6,263 passed and 269 skipped; `make lint` clean.
+- **Not covered:** the filter is an undocumented code in YouTube's address. If YouTube changes it, a refused search falls back to any age, but one that answers without filtering would go unnoticed.
+
 ## 2026-12-28 - Refuse false certificates in browser sessions
 
 - Branch `fix/verified-certificates`, from master `c573142f`. Approved by the operator up to a local commit; push and deploy are separate.
