@@ -219,27 +219,28 @@ def follows_post(card: ContextCard) -> bool:
     )
 
 
+def _proper(text: str) -> set[str]:
+    """The distinctive words with two-letter initials: "UI" alone can name another case."""
+    return _terms(text) | {w.lower() for w in TOKEN.findall(text) if len(w) == 2 and w.isupper()}
+
+
 def _restore_event(card: ContextCard, first: ContextCard, source: str) -> ContextCard:
     """The first card's event and place. A search goes with the other case when it carries a
     proper noun, even initials like UI, that `source` never says (wf_1927361bad088456f7a979cd)."""
     own = set(source.split())
-
-    def terms(text: str) -> set[str]:
-        return _terms(text) | {
-            w.lower() for w in TOKEN.findall(text) if len(w) == 2 and w.isupper()
-        }
-
-    rejected = terms(f"{card.event} {card.place}") - own
+    rejected = _proper(f"{card.event} {card.place}") - own
 
     def keep(text: str) -> bool:
-        return rejected.isdisjoint(norm(text).split()) and terms(text) <= own
+        # The capital that opens a sentence says nothing ("Klarifikasi ...").
+        opening = {w.lower() for w in TOKEN.findall(text)[:1] if not w.isupper()}
+        return rejected.isdisjoint(norm(text).split()) and _proper(text) - opening <= own
 
     return card.model_copy(
         update={
             "event": first.event,
             "place": first.place,
             "queries": [q for q in card.queries if keep(q)],
-            "related": [r for r in card.related if keep(f"{r.event} {r.query}")],
+            "related": [r for r in card.related if keep(r.event) and keep(r.query)],
         }
     )
 
@@ -286,7 +287,8 @@ def grounded_card(card: ContextCard, first: ContextCard, titles: Sequence[str]) 
         return not any(mentions(norm(text), form) for form in outside)
 
     own_event = clean(f"{card.event} {card.place}") and (
-        not strict_story or all(_says(said_linked, term) for term in event_terms(card))
+        not strict_story
+        or all(_says(said_linked, term) for term in _proper(f"{card.event} {card.place}"))
     )
     if strict_story and not own_event:
         card = _restore_event(card, first, said_linked)

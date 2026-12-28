@@ -534,6 +534,36 @@ def test_a_rejected_event_takes_its_searches_with_it() -> None:
         assert [r.query for r in kept.related] == ["asal rekaman"]
 
 
+def test_two_letter_initials_nobody_said_give_the_event_back() -> None:
+    from adrie_control_plane.footage.context import grounded_card, keep_story
+
+    first = ContextCard(event="Rekaman Candapura", place="Candapura")
+    refined = ContextCard(
+        event="Rekaman Candapura di UI", place="UI", queries=["mahasiswa ui", "rekaman Candapura"]
+    )
+    kept = grounded_card(keep_story(refined, first), first, [])
+    assert (kept.event, kept.place) == (first.event, first.place)
+    assert kept.queries == ["rekaman Candapura"]
+
+
+def test_the_capital_that_opens_a_search_is_no_name() -> None:
+    from adrie_control_plane.footage.context import grounded_card, keep_story
+
+    first = ContextCard(
+        people=[CardPerson(name="Budi Contoh")], event="Penipuan tiket GRUP", place="Jakarta"
+    )
+    refined = ContextCard(
+        people=first.people,
+        event=first.event,
+        place="Istora",
+        queries=["Klarifikasi Budi Contoh", "Penipuan di Istora"],
+        related=[{"event": "Pengakuan Budi Contoh", "query": "Budi Contoh minta maaf"}],
+    )
+    kept = grounded_card(keep_story(refined, first), first, [])
+    assert kept.place == "Jakarta" and kept.queries == ["Klarifikasi Budi Contoh"]
+    assert [r.query for r in kept.related] == ["Budi Contoh minta maaf"]
+
+
 def test_a_reworded_event_keeps_the_searches_its_own_titles_support() -> None:
     from adrie_control_plane.footage.context import grounded_card, keep_story
 

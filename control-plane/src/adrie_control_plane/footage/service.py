@@ -296,6 +296,7 @@ class _Build:
     confirmed: set[str] = field(default_factory=set)
     probes: dict[str, list[Any]] = field(default_factory=dict)
     downloads: dict[str, Path] = field(default_factory=dict)
+    whole: set[str] = field(default_factory=set)  # downloads that ended and hold the whole clip
     origin_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     origin_seconds: float = 30.0
     deadline: float = float("inf")
@@ -1607,6 +1608,8 @@ class FootageBuilder:
             window = (0.0, float(seconds))
         await self._ports.downloader.download(row.url, window, path)
         _, features = await self._recording(path)
+        if window is None:
+            state.whole.add(row.url)
         return features
 
     async def _shown_recording(
@@ -1632,7 +1635,8 @@ class FootageBuilder:
             for c in await asyncio.to_thread(self._store.candidates, workflow)
             if c.source == "search"
             and c.media_kind == "video"
-            and (c.status == "pending" or (c.status == "rejected" and c.reason == "story"))
+            # On a retry the upload kept before still comes first.
+            and (c.status != "rejected" or (c.reason == "story" and not lists_accused(c.caption)))
             and normalize(c.owner_handle) != own
             and (c.source_duration or 0.0) <= LONG_SECTION_SECONDS
             and (published := _instant(c.published_at)) is not None
@@ -1676,14 +1680,12 @@ class FootageBuilder:
         logger.info("footage shown recording compared=%d same=%d", len(dated), len(same))
         if not same:
             return
-        first, *copies = same
+        first = same[0]  # a pending copy falls as a duplicate once this one is kept
+        state.shown = first.url
         if first.status == "rejected":
             await asyncio.to_thread(self._store.reopen, workflow, first.url)
-        await asyncio.to_thread(self._store.score, workflow, first.url, OWN_SCORE)
-        state.shown = first.url
-        for c in copies:
-            if c.status == "pending":
-                await asyncio.to_thread(self._store.reject, workflow, c.url, "duplicate")
+        if first.status != "admitted":
+            await asyncio.to_thread(self._store.score, workflow, first.url, OWN_SCORE)
 
     async def _trace_ocr_credits(
         self,
@@ -2297,7 +2299,7 @@ class FootageBuilder:
         window = clip_window(candidate.source_duration) if owned else None
         if owned and moment:  # a long video's caption moment (spec 2026-11-15, 4.4)
             window = section(float(moment))
-        probe = state.downloads.get(candidate.url)
+        probe = state.downloads.get(candidate.url) if candidate.url in state.whole else None
         if window is None and probe is not None and probe.is_file():
             probe.replace(path)  # a short clip, whole: the comparison downloaded the same file
         elif owned:

@@ -5376,11 +5376,12 @@ async def _shown_build(
     recordings: Sequence[DiscoveredVideo],
     kind: str = "commentary",
     main_frames: type[RecFrames] = StillFrames,
+    clean: Sequence[DiscoveredVideo] = (),
     **ports: Any,
 ) -> dict[str, Any]:
-    # Every copy of the recording carries its own subtitles.
+    # `recordings` carry the recording's own subtitles, `clean` copies of it do not.
     _ocr_credits(monkeypatch, {str(v.canonical_url): [["kata mereka"]] for v in recordings})
-    tags = {str(v.canonical_url): "car" for v in recordings} | {"MAINREC": "car"}
+    tags = {str(v.canonical_url): "car" for v in (*recordings, *clean)} | {"MAINREC": "car"}
     values = {"recording_frames": main_frames(tags), "matcher": Matcher(), "text": Clutter()}
     await _builder(
         store,
@@ -5404,7 +5405,8 @@ async def test_the_earliest_upload_of_the_recording_a_commentary_shows_is_kept(
         tmp_path,
         monkeypatch,
         *(copy, other, on_story, first),
-        recordings=[first, copy, on_story],
+        recordings=[first, copy],
+        clean=[on_story],
     )
     assert rows["perekam"].status == "admitted" and rows["perekam"].relation == "related"
     assert rows["perekam"].ocr["subtitle_blur"] == []  # its own subtitles stay as they are
@@ -5484,6 +5486,67 @@ async def test_a_long_or_unknown_length_clip_is_compared_on_its_first_seconds(
         store, tmp_path, monkeypatch, long, unknown, recordings=[], downloader=downloader
     )
     assert [w for _, w in downloader.calls[:2]] == [(0.0, 20.0)] * 2
+
+
+async def test_a_shown_recording_whose_caption_lists_accused_people_stays_out(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listing = "DAFTAR NAMA PENIPU TIKET GRUP: 1. PW 2. Budi"
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z", caption=listing)
+    rows = await _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip])
+    assert (rows["perekam"].status, rows["perekam"].reason) == ("rejected", "story")
+
+
+async def test_a_clip_compared_on_its_first_seconds_is_downloaded_whole_to_be_kept(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clip = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    clip = clip.model_copy(update={"duration_seconds": 25.0})
+    downloader = Downloader()
+    rows = await _shown_build(
+        store, tmp_path, monkeypatch, clip, recordings=[clip], downloader=downloader
+    )
+    assert rows["perekam"].status == "admitted"
+    assert [w for _, w in downloader.calls] == [(0.0, 20.0), None]
+
+
+async def test_a_refused_first_upload_does_not_take_its_copy_along(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reaction = _upload(1, "komentator2", "2026-10-07T08:00:00Z")
+    real = _upload(2, "berita", "2026-10-07T09:00:00Z", caption=STAGE)
+    judge = _CommentaryJudge({str(reaction.canonical_url)})
+    rows = await _shown_build(
+        store,
+        tmp_path,
+        monkeypatch,
+        reaction,
+        real,
+        recordings=[reaction],
+        clean=[real],
+        judge=judge,
+    )
+    assert rows["komentator2"].reason == "commentary"
+    assert rows["berita"].status == "admitted"
+
+
+async def test_a_retry_keeps_the_upload_it_already_admitted(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    first = _upload(1, "perekam", "2026-10-07T08:00:00Z")
+    copy = _upload(2, "penyalin", "2026-10-08T08:00:00Z")
+    rows = await _shown_build(store, tmp_path, monkeypatch, first, copy, recordings=[first, copy])
+    assert rows["perekam"].status == "admitted" and rows["penyalin"].reason == "story"
+    tags = {str(v.canonical_url): "car" for v in (first, copy)} | {"MAINREC": "car"}
+    builder = _builder(store, recording_frames=StillFrames(tags), matcher=Matcher())
+    state = _Build(root=tmp_path, deadline=float("inf"))
+    card = _ffi(main_kind="commentary")
+    await builder._shown_recording("wf_a", _video_main(tmp_path), card, state)
+    assert state.shown == str(first.canonical_url)
+    again = {c.owner_handle: c.status for c in store.candidates("wf_a")}
+    assert again == {"perekam": "admitted", "penyalin": "rejected"}
 
 
 async def test_a_stuck_comparison_does_not_hold_the_run(
