@@ -1,13 +1,13 @@
 name: yt-dlp update
 
-# yt-dlp releases often and YouTube changes often. Daily: when PyPI has a newer yt-dlp, bump
+# yt-dlp releases often and YouTube changes often. Hourly: when PyPI has a newer yt-dlp, bump
 # the pin and the lock, run the offline suite here, merge the pull request, and dispatch the
 # image build. A pull request opened with the default token starts no other workflow, so the
 # tests run in this job and the build is dispatched explicitly.
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -117,7 +117,7 @@ jobs:
           done
           gh pr view "$branch" > /dev/null 2>&1 || gh pr create --base master --head "$branch" \
             --title "chore(deps): bump yt-dlp to ${LATEST}" \
-            --body "Automated daily bump. The offline suite passed in the yt-dlp update job."
+            --body "Automated hourly bump. The offline suite passed in the yt-dlp update job."
           gh pr merge "$branch" --squash --delete-branch
 
       - name: Build the image from master
