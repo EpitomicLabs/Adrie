@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-28 - Refuse false certificates in browser sessions
+
+- Branch `fix/verified-certificates`, from master `c573142f`. Approved by the operator up to a local commit; push and deploy are separate.
+- **Why:** Scrapling accepts any certificate by default. A leased browser session sends the account's cookies through a third party's proxy, so whoever sits on that way could have read them with a certificate of their own. There is no sign that this happened.
+- **Change:** the one function that makes our browser sessions now asks for a valid certificate, for signed-in and signed-out pages alike.
+- **Proved on the VPS** against a fake HTTPS server inside the worker, with a made-up cookie: before, the page opened and the cookie arrived; after, the browser refused it and nothing arrived. Camoufox (Instagram), plain requests and yt-dlp refused it already.
+- **Checks:** the new tests failed first. Python suite in eight parallel parts, 6,261 passed and 269 skipped; `make lint` clean. TikTok and Threads opened through the proxy with the check on. X's sign-in page took too long both with and without it.
+
+**Next steps**
+
+- Operator gates: push, pull request, deploy and merge of this branch.
+- Sign-in inside Adrie: a trial per platform with a spare account before anything is built.
+- YouTube search through Google's official API with a key kept in the settings: design to approve.
+
 ## 2026-12-28 - Hold one address per account, and search Threads for clips
 
 - On the local branch `feat/held-address-threads-search`, on top of `fix/footage-sources` (PR #212). The work is approved by the operator in chat; push and deploy are approved too, merge is not.

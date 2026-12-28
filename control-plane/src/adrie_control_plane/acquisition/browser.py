@@ -296,7 +296,10 @@ def _stealthy_session(**kwargs: Any) -> Any:
     from scrapling.fetchers import AsyncStealthySession
 
     _raise_recording_limits()
-    return _recording_session(AsyncStealthySession, **kwargs)
+    # Scrapling accepts any certificate unless told otherwise. A leased session sends the
+    # account's cookies through a proxy, so a false certificate must stop the page.
+    strict = {"ignore_https_errors": False}
+    return _recording_session(AsyncStealthySession, additional_args=strict, **kwargs)
 
 
 def _default_session_factory(**kwargs: Any) -> Any:
