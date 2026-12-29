@@ -714,9 +714,10 @@ async def test_a_hanging_answer_does_not_cost_the_plan(monkeypatch: pytest.Monke
 
     class Hanging(Holder):
         async def ask(self, parts: Any) -> list[list[bool]]:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()
             return []
 
     monkeypatch.setattr(planner_service, "HOLD_TIMEOUT_SECONDS", 0.05)
-    plan = await _held(Store(), Model(PICKED), Hanging())
+    async with asyncio.timeout(20):
+        plan = await _held(Store(), Model(PICKED), Hanging())
     assert not plan.beats[0].holds and plan.beats[0].phrases[0].base == ["S1"]

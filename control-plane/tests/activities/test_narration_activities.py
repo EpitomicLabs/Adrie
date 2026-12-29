@@ -746,17 +746,18 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
     class Recording(SlowPlanner):
         async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
             seen.append(more)
-            return DraftPlan()
+            return plans.pop(0)
 
         async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
             seen.append(plan)
             return plan
 
+    plans: list[DraftPlan | None] = [DraftPlan(), DraftPlan(), None]  # a style without holds first
     a = style_templates.BUILT_IN_STYLES["style_a"]
     holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
     original = dict(style_templates.BUILT_IN_STYLES)
     try:
-        for style in (a, holding):
+        for style in (a, holding, holding):
             style_templates.BUILT_IN_STYLES["style_a"] = style
             built, stored = styled_ports("style_a")
             built.planner = Recording()
@@ -764,7 +765,7 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
     finally:
         style_templates.BUILT_IN_STYLES.clear()
         style_templates.BUILT_IN_STYLES.update(original)
-    assert seen == [{}, {}, DraftPlan()]
+    assert seen == [{}, {}, DraftPlan(), {}]  # no plan, nothing to ask
 
 
 def test_an_unplanned_style_never_asks_the_planner() -> None:

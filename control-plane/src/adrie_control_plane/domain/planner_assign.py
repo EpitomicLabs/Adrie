@@ -152,8 +152,7 @@ def hold_bases(
         picks += pick_bases([phrase], shots, [(end - start) / fps], used, cap_seconds)
         if hold_seconds is not None and phrase.hold and index and picks[-2:] == [None, None]:
             seconds = (end - windows[leads[-1]][0]) / fps
-            card = phrases[leads[-1]].overlay in cards
-            if not card and seconds <= min(hold_seconds, main_seconds):
+            if seconds <= min(hold_seconds, main_seconds):
                 leads.append(leads[-1])
                 continue
         leads.append(index)
@@ -202,7 +201,7 @@ def assign_beat(
         hold_seconds,
         said,
         cards.keys(),
-        frames_of(main_asset) / fps if background and main_asset is not None else 0.0,
+        frames_of(main_asset) / fps if main_asset is not None else 0.0,
     )
     # From here on a picture and the phrases it is held over are one window.
     ends = {lead: end for lead, (_, end) in zip(leads, windows, strict=True)}

@@ -120,6 +120,13 @@ def test_the_running_main_video_is_one_picture_while_it_lasts() -> None:
     # A main video of 3 s would stand still in a window of 4 s; without one there is nothing.
     for more in ({"main_frames": 90}, {"background": False}):
         assert cut([ph(), ph(hold=True)], **more) == cut([ph(), ph()], **more)
+    # The style's limit counts for it too.
+    long = cut([ph(), *[ph(hold=True)] * 3])
+    assert layer(long, "main") == [("main", 0, 180), ("main", 180, 60)]
+    # A card whose own picture is gone enters over it for its own phrase.
+    carded = cut([ph("gone", overlay="C1"), ph(hold=True)])
+    assert layer(carded, "main") == [("main", 0, 120)]
+    assert [(c.from_frame, c.duration, c.full) for c in carded.cards] == [(0, 60, False)]
 
 
 def test_the_first_phrase_and_a_soundbite_are_never_held() -> None:
