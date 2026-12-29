@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Look beside the event for footage of people
+
+- Branch `feat/wider-footage`. Design and work up to a local commit approved by the operator on 2026-12-29 ([design](docs/superpowers/specs/2026-12-29-wider-footage-design.md)). Split between Claude (card rules), Codex (queues and library) and Antigravity (script).
+- **Fault:** 23 stored runs with an incident card kept 46 clips, 2 of them from a search outside the event. In the last run 5 of 7 searches named the meeting itself, and wider clips it found were never judged.
+- **Now**, on a story where nobody is accused, the card plans 4 to 6 angles (another moment, another person, the place, what followed), each with a sentence that links it to the story. Clips of the event hold 2 of the 8 places, and more only when no angle has a clip left.
+- Another person of the story is searched only when the operator chose two faces or more, and a clip of theirs must say more than a first name.
+- A clip that is not the event is marked for the planner and the script, which may not tell it as part of the event. Nothing is written on the screen (operator, 2026-12-29).
+- The library stores such a clip under the names its caption says, not under everyone on the card, and gives a wide story 2 clips at most.
+- A person the post accuses stays accused when round two's titles leave the accusation out. Accused and commentary stories keep the searches and rules they had.
+- **Replay on stored clips:** the test for "this is the event" agreed with a check by hand on 119 of 121 clips, all of one story. The rules would apply to 20 of the 44 stored runs.
+- **Checks:** the tests failed first. Python 6,346 passed and 270 skipped, ruff clean. **Not checked:** what a real model writes as angles and links, and whether viewers find the edit better.
+- **Next steps** — Push, deploy and one new run on the operator's link, each with their yes; then compare the clips with the last run. Merge after #224 and #225.
+
 ## 2026-12-29 - Judge the next clip as soon as a slot is free
 
 - Branch `feat/wider-footage`. Work up to a local commit approved by the operator on 2026-12-29; written by Codex, reviewed and trimmed by Claude.
@@ -10,7 +23,7 @@ All notable changes to this project will be documented in this changelog.
 - **Not done, with the evidence:** stopping the text read at the first subtitle. The unread frames can still clear it: on 5,111 generated clips whose first frames read "subtitle", 821 full reads disagreed, and the caption check cleared 2 of 4 recorded cases. A credit may also stand on an unread frame.
 - **Also not done:** taking all frames in one pass saved 2 to 3 s on each of three stored clips, but the text read differed on 17 of 24 frames (verdicts the same on 2 of 2 clips). Too little gain for that.
 - **Checks:** three of the four new tests failed on the old loop; the fourth pins the parent's cancellation, which already held. Python 6,316 passed and 270 skipped, ruff clean. The gain on a real run is not measured yet.
-- **Next steps** — Approval of the wider footage design (`docs/superpowers/specs/2026-12-29-wider-footage-design.md`), then build it; push, deploy and a new run each need the operator's yes.
+- **Next steps** — Measure the judging time again on the next run.
 
 ## 2026-12-29 - Leave fan edits out of the footage
 
