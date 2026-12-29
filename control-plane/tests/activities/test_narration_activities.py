@@ -1210,6 +1210,7 @@ def _again_ports(monkeypatch: pytest.MonkeyPatch, **answers: Any):  # type: igno
         "again": {"opening": AGAIN, "accent": "lagi"},
         "check": {"opening": AGAIN},
         "opening": "Sopir taksi diduga pukul warga",
+        "nickname": "taksi hijau",
     } | answers
     built, seen = styled_ports()
     seen["asked"] = []
@@ -1220,13 +1221,20 @@ def _again_ports(monkeypatch: pytest.MonkeyPatch, **answers: Any):  # type: igno
             return _long_answer(150) | {"opening": said["opening"]}
         if "Write one other opening" in user:
             raise RuntimeError
+        if "Captions:" in user:
+            seen["asked"].append("nickname")
+            if isinstance(said["nickname"], Exception):
+                raise said["nickname"]
+            return {"nickname": said["nickname"]}
+        if "People call this side" in user:
+            seen["nickname"] = True
         kind = (
             "side"
             if "Earlier caption:" in user
             else "again"
             if "Write the opening that says it happened again" in user
             else "check"
-            if user.startswith(f"Sentence: {AGAIN}")
+            if user.startswith((f"Sentence: {AGAIN}", f"Sentence: {PLAIN_AGAIN}"))
             else "plain"
         )
         seen["asked"].append(kind)
@@ -1241,6 +1249,7 @@ def _again_ports(monkeypatch: pytest.MonkeyPatch, **answers: Any):  # type: igno
 
 
 AGAIN = "Taksi hijau diduga berulah lagi, kali ini di Margonda"
+PLAIN_AGAIN = "Taksi diduga berulah lagi, kali ini di Margonda"
 
 
 def test_an_earlier_incident_of_the_same_side_offers_the_again_opening_last(
@@ -1342,3 +1351,80 @@ def test_a_dropped_opening_that_is_the_whole_beat_gives_way_to_the_other_one(
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
     script = seen["store"].script
     assert (script.opening, script.beats[0].text) == (other, f"{other}.")
+
+
+@pytest.mark.parametrize(
+    ("nickname", "failing", "used"),
+    [("taksi hijau", False, True), (RuntimeError(), False, False), ("taksi hijau", True, False)],
+)
+def test_the_again_opening_names_the_side_as_the_runs_captions_do(
+    monkeypatch: pytest.MonkeyPatch, nickname: Any, failing: bool, used: bool
+) -> None:
+    built, seen = _again_ports(monkeypatch, title="Sopir Biru pukul warga", nickname=nickname)
+
+    async def captions(project_id: str, document_id: str) -> list[tuple[str, str]]:
+        if failing:
+            raise RuntimeError
+        return [("a", "Taksi hijau Biru di pasar"), ("b", "Taksi hijau ngebut")]
+
+    built.captions = captions
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen.get("nickname", False) is used
+    # A nickname that cannot be found costs the name only, never the opening.
+    assert [c.text for c in seen["store"].script.opening_choices][-1] == AGAIN
+
+
+def test_the_runs_captions_come_from_the_drafts_own_source_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from adrie_control_plane.activities.narration import _run_captions
+    from adrie_control_plane.infrastructure import footage_store, studio_import_repository
+
+    source = ["wf_1", None]
+    rows = [
+        SimpleNamespace(owner_handle="Ani", caption="Halo"),
+        SimpleNamespace(owner_handle="b", caption=""),
+    ]
+
+    class Imports:
+        def __init__(self, database: str) -> None: ...
+
+        async def get_inventory(self, *, project_id: str, document_id: str) -> Any:
+            return SimpleNamespace(source_workflow_id=source.pop(0))
+
+    monkeypatch.setattr(studio_import_repository, "PostgresStudioImportRepository", Imports)
+    monkeypatch.setattr(
+        footage_store.FootageStore,
+        "connect",
+        lambda url: SimpleNamespace(candidates=lambda workflow: rows if workflow == "wf_1" else 1),
+    )
+    captions = _run_captions("postgresql://x")
+    assert run(captions("p", "d")) == [("ani", "Halo")]
+    assert run(captions("p", "d")) == []  # a draft made in Studio has no run
+
+
+def test_the_fact_check_cannot_cut_a_nickname_the_captions_prove(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Paid test, 2026-12-29: asked about "taksi hijau", the check cut it from 9 of 12."""
+    built, seen = _again_ports(
+        monkeypatch, title="Sopir Biru pukul warga", check={"opening": PLAIN_AGAIN}
+    )
+    respond, checks = built.provider.complete_json, []
+
+    async def spoken(**kwargs: Any) -> dict[str, Any]:
+        if kwargs["user"].startswith("Sentence: Taksi"):
+            checks.append(kwargs["user"])
+        return await respond(**kwargs)
+
+    async def captions(project_id: str, document_id: str) -> list[tuple[str, str]]:
+        return [("a", "Taksi hijau Biru di pasar"), ("b", "Taksi hijau ngebut")]
+
+    built.provider.complete_json, built.captions = spoken, captions
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert len(checks) == 1 and checks[0].startswith(f"Sentence: {PLAIN_AGAIN}\n")
+    assert "People call this side" not in checks[0]
+    offered = seen["store"].script.opening_choices[-1]
+    assert offered.text == AGAIN
+    # The person who approves sees that the name is not the post's own.
+    assert offered.basis[1] == 'Sebutan "taksi hijau": dari keterangan postingan lain'

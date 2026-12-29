@@ -149,3 +149,8 @@ the middle way: it may be said, on conditions. Everything else stays as designed
 - No new stored field. The first source of the offered sentence opens with "Kejadian sebelumnya", and
   that is how the approval finds the clip it rests on.
 - A separate incident whose clip is not in the cut is no longer told in the script either.
+
+**The side's name** (operator, 2026-12-29): the opening calls the side what people call it ("taksi hijau"), never the company. The
+name is copied by a model from the run's own search captions and proven by code: two accounts use it, one caption ties it to the
+company this story names, and it holds no company name, number or accusation. The fact check reads the line with the plain word
+("taksi"), since the post itself never says the name, and code puts the name back. Without a proven name the plain word stays.

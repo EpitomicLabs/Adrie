@@ -1255,3 +1255,96 @@ def test_the_again_request_holds_the_earlier_incident_and_its_limits() -> None:
     )
     assert HARBOR in user and "diduga" in user and "Do not claim it happened before" not in user
     assert '"opening"' in system
+
+
+NICKNAMED = [
+    ("a", "Drama taksi biru Laju Cab di pasar"),
+    ("b", "Taksi biru ngebut di tol"),
+    ("c", "Sopir Laju Cab minta maaf"),
+    ("d", "Bus kota mogok"),
+]
+STORY = ScriptFacts(title="Sopir pukul warga", description="Kok gitu ya @id.lajucab")
+
+
+def test_the_nickname_question_holds_only_captions_that_name_the_storys_company() -> None:
+    from adrie_control_plane.application.narration_script import nickname_request
+
+    asked = nickname_request(NICKNAMED, ["Laju Cab", "Bus"], STORY)
+    assert asked is not None and NICKNAMED[0][1] in asked[1] and NICKNAMED[2][1] in asked[1]
+    # "Bus" is a name the story never uses, so its captions link nothing to this story.
+    assert NICKNAMED[1][1] not in asked[1] and NICKNAMED[3][1] not in asked[1]
+    assert nickname_request(NICKNAMED[1:2], ["Laju Cab"], STORY) is None
+    assert nickname_request(NICKNAMED, ["Laju Cab"], ScriptFacts(title="Sopir pukul")) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "captions", "kept"),
+    [
+        ("Taksi Biru", NICKNAMED, "taksi biru"),
+        ("taksi biru", NICKNAMED[:1], ""),  # one account's own words are no nickname
+        ("taksi biru", [("a", NICKNAMED[0][1]), ("a", NICKNAMED[1][1])], ""),
+        # Two accounts say it, and nobody ties it to this company.
+        ("taksi biru", [*NICKNAMED[1:], ("e", "Taksi biru parkir")], ""),
+        ("taksi ungu", NICKNAMED, ""),
+        ("taksi", NICKNAMED, ""),
+        ("Laju Cab", [*NICKNAMED, ("e", "Laju Cab lagi")], ""),
+        ("taksi laju", [("a", "Taksi Laju Cab"), ("b", "Taksi laju cab")], ""),  # half its name
+        ("taksi maut", [("a", "Taksi maut Laju Cab"), ("b", "Taksi maut")], ""),
+        (
+            "taksi penyebab macet",
+            [("a", "Taksi penyebab macet Laju Cab"), ("b", "taksi penyebab macet")],
+            "",
+        ),
+        ("taksi 123", [("a", "Taksi 123 Laju Cab"), ("b", "Taksi 123")], ""),
+        (None, NICKNAMED, ""),
+    ],
+)
+def test_a_nickname_must_be_common_neutral_and_tied_to_the_storys_company(
+    said: object, captions: list[tuple[str, str]], kept: str
+) -> None:
+    from adrie_control_plane.application.narration_script import parse_nickname
+
+    assert parse_nickname({"nickname": said}, captions, ["Laju Cab"], STORY) == kept
+    assert parse_nickname("x", captions, ["Laju Cab"], STORY) == ""
+
+
+def test_the_again_opening_gets_its_name_for_the_side_from_the_captions_alone() -> None:
+    from adrie_control_plane.application.narration_script import EarlierIncident, again_request
+
+    incident = EarlierIncident(place="Harbor", caption=HARBOR)
+    named = STORY.model_copy(update={"nickname": "taksi biru"})
+    assert 'People call this side "taksi biru"' in again_request(named, incident, [], "id")[1]
+    # Without one, no example in the prompt may lend it a colour (paid test, 2026-12-29).
+    plain = " ".join(again_request(STORY, incident, [], "id")).casefold()
+    assert "people call this side" not in plain
+    assert "green" not in plain and "hijau" not in plain
+
+
+@pytest.mark.parametrize(
+    ("line", "checked", "shown"),
+    [
+        ("Taksi biru diduga berulah lagi", None, "Taksi biru diduga berulah lagi"),
+        ("Taksi biru berulah", "Sopir taksi diduga berulah", "Sopir taksi biru diduga berulah"),
+        ("Sopir pukul warga", "Taksi berulah", "Taksi berulah"),  # the writer did not use it
+        ("Taksi biru berulah", "Sopir berulah", "Sopir berulah"),
+        ("Taksi biru berulah", "Taksi biru berulah", "Taksi biru berulah"),
+        ("Taksi biru berulah", f"Taksi {'x' * 63}", f"Taksi {'x' * 63}"),  # 74 cannot be stored
+    ],
+)
+def test_the_fact_check_reads_the_plain_word_and_the_nickname_comes_back(
+    line: str, checked: str | None, shown: str
+) -> None:
+    from adrie_control_plane.application.narration_script import with_nickname, without_nickname
+
+    plain = without_nickname(line, "taksi biru", "id")
+    assert "biru" not in plain
+    assert with_nickname(checked or plain, line, "taksi biru", "id") == shown
+
+
+def test_an_english_nickname_keeps_its_last_word() -> None:
+    from adrie_control_plane.application.narration_script import with_nickname, without_nickname
+
+    line = "Blue taxi allegedly at it again"
+    assert without_nickname(line, "blue taxi", "en") == "Taxi allegedly at it again"
+    assert with_nickname("Taxi allegedly at it again", line, "blue taxi", "en") == line
+    assert without_nickname(line, "", "en") == with_nickname(line, line, "", "en") == line
