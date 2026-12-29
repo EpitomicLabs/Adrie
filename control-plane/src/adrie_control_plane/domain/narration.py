@@ -14,7 +14,11 @@ from pydantic import Field, model_validator
 
 from adrie_control_plane.domain.edit_document_v2 import AssetRef
 from adrie_control_plane.domain.models import StrictModel
-from adrie_control_plane.voice.audio_tags import strip_audio_tags, supports_audio_tags
+from adrie_control_plane.voice.audio_tags import (
+    AUDIO_TAG_RE,
+    strip_audio_tags,
+    supports_audio_tags,
+)
 from adrie_control_plane.voice.ports import WordTiming
 
 BeatId: TypeAlias = Literal["hook", "main", "evidence", "reactions", "footage", "outro"]
@@ -121,16 +125,44 @@ def folded(text: str) -> str:
     return " ".join(re.findall(r"\w+", strip_audio_tags(text).casefold()))
 
 
+#: A dot after one of these ends no sentence.
+_SHORT_FORM = re.compile(
+    r"\b(?:dr|drs|dra|ir|prof|hj?|rp|pt|cv|no|jl|st|tn|ny|mr|mrs|ms)\.$", re.IGNORECASE
+)
+_CLOSING = "\"'\u201d\u2019)"
+_SENTENCE_END = re.compile(rf"[.!?\u2026]+[{_CLOSING}]*(?=\s)")
+
+
 def first_sentence(text: str) -> str | None:
     """The spoken first sentence of a beat, when it is short enough to be the title."""
-    spoken = strip_audio_tags(text).strip()
-    sentence = re.split(r"(?<=[.!?\u2026])\s", spoken, maxsplit=1)[0]
+    sentence = spoken = strip_audio_tags(text).strip()
+    for end in _SENTENCE_END.finditer(spoken):
+        goes_on = spoken[end.end() :].lstrip()[:1].islower() and end.group().strip("!?")
+        if not goes_on and not _SHORT_FORM.search(spoken[: end.end()]):
+            sentence = spoken[: end.end()]
+            break
     sentence = re.sub(r"(?<!\.)\.$", "", sentence).strip()
     return sentence if folded(sentence) and len(sentence) <= OPENING_MAX else None
 
 
+def after_sentence(text: str, sentence: str) -> str:
+    """`text` without this sentence at its start, compared word by word; else `text` itself."""
+    words = folded(sentence).split()
+    if not words:
+        return text
+    between = rf"(?:{AUDIO_TAG_RE.pattern}|[^\w\[])*"
+    said = re.match(
+        between + between.join(map(re.escape, words)) + r"(\s*[^\w\s\[]*)(?=\s|\[|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if said is None or not (said.end() == len(text) or re.search(r"[.!?\u2026]", said.group(1))):
+        return text
+    return text[said.end() :].strip()
+
+
 def _said(opening: str) -> str:
-    return opening if opening.endswith((".", "?", "!", "\u2026")) else f"{opening}."
+    return opening if re.search(rf"[.!?\u2026][{_CLOSING}]*$", opening) else f"{opening}."
 
 
 def with_opening(
@@ -140,14 +172,9 @@ def with_opening(
     first beat had, and a beat that already starts with it does not say it twice."""
     opening = re.sub(r"(?<!\.)\.$", "", " ".join(opening.split()))
     first = script.beats[0]
-    had = _said(script.opening) if script.opening else ""
-    rest = first.text.removeprefix(had).strip() if had else first.text.strip()
+    rest = after_sentence(first.text.strip(), script.opening or "")
+    rest = after_sentence(rest, opening)
     before = len(strip_audio_tags(first.text).split()) - len(strip_audio_tags(rest).split())
-    if (repeated := first_sentence(rest)) and folded(repeated) == folded(opening):
-        said = len(repeated.split())
-        at = re.search(r"(?<=[.!?\u2026])\s", rest)
-        rest = rest[at.end() :].strip() if at else ""
-        before += said
     shift = len(opening.split()) - before
     text = f"{_said(opening)} {rest}".strip()
     words = {folded(word) for word in opening.split()}

@@ -15,6 +15,7 @@ from adrie_control_plane.domain.narration import (
     VoiceEstimate,
     estimate_voice,
     first_sentence,
+    folded,
     with_opening,
 )
 
@@ -134,7 +135,7 @@ def test_a_beat_that_repeats_the_opening_says_it_once() -> None:
             "Dapat 1,7 juta pengikut dalam 3.5 minggu? Wah.",
             "Dapat 1,7 juta pengikut dalam 3.5 minggu?",
         ),
-        ("Tunggu... ternyata benar.", "Tunggu..."),
+        ("Tunggu... ternyata benar.", "Tunggu... ternyata benar"),
         ("a" * 73 + ". Lalu?", None),
         ("[curious]", None),
     ],
@@ -153,3 +154,41 @@ def test_a_plain_decision_holds_no_opening_an_older_worker_would_refuse() -> Non
         "decision": "approve",
         "note": None,
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "sentence"),
+    [
+        ("Dr. Budi mundur hari ini. Warga kaget.", "Dr. Budi mundur hari ini"),
+        ("Rp. 10 juta hilang. Polisi turun tangan.", "Rp. 10 juta hilang"),
+        (
+            "Katanya gratis... tapi disuruh bayar. Warga protes.",
+            "Katanya gratis... tapi disuruh bayar",
+        ),
+        ('Dia teriak "Dilarang!" Banyak yang protes.', 'Dia teriak "Dilarang!"'),
+        ('"KRL penuh?" tanya warga. Petugas diam.', '"KRL penuh?" tanya warga'),
+        ("KRL penuh? iya, penuh.", "KRL penuh?"),
+    ],
+)
+def test_a_first_sentence_ends_where_the_sentence_does(text: str, sentence: str) -> None:
+    assert first_sentence(text) == sentence
+    script = NarrationScript(beats=[ScriptBeat(beat="main", text=text)], sfx_cues=[])
+    # The beat already says it: nothing is said twice and nothing else is lost.
+    assert folded(with_opening(script, sentence).beats[0].text) == folded(text)
+
+
+def test_an_opening_leaves_the_words_and_the_tag_after_it() -> None:
+    script = NarrationScript(
+        beats=[ScriptBeat(beat="main", text="KRL penuh.[amused] Banyak yang protes. Warga kesal.")],
+        sfx_cues=[SfxCue(sfx_id="whoosh", beat="main", moment="x", word_index=2)],
+    )
+    opened = with_opening(script, "KRL penuh")
+    assert opened.beats[0].text == "KRL penuh. [amused] Banyak yang protes. Warga kesal."
+    assert opened.sfx_cues[0].word_index == 2
+
+
+def test_a_sentence_too_long_for_a_title_is_still_not_said_twice() -> None:
+    long = "Kucing oren " + "yang terkenal " * 5 + "mencuri ikan"
+    script = NarrationScript(beats=[ScriptBeat(beat="main", text=f"{long}. Heboh.")], sfx_cues=[])
+    assert with_opening(script, long).beats[0].text == f"{long}. Heboh."
+    assert with_opening(script, "Kucing oren").beats[0].text == f"Kucing oren. {long}. Heboh."

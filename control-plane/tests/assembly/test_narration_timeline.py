@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
     VolumeKeyframe,
 )
 from adrie_control_plane.domain.narration import NarrationPreset, SfxCue
+from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
 from adrie_control_plane.voice.ports import WordTiming
 
 FPS = 30
@@ -1178,3 +1180,79 @@ def test_spoken_title_falls_back_to_the_original_cut(case: str) -> None:
         == normal
     )
     assert clip(normal, "clip_001").hidden == (case == "hidden")
+
+
+def _titled() -> EditDocumentV2:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(source_role="main")
+    return narrate_document(
+        draft(data), VOICES, [], PRESET, ROLES, headline="News", opening="satu dua"
+    )
+
+
+def _voice_reactions_again(document: EditDocumentV2) -> EditDocumentV2:
+    voices = [*VOICES[:2], voiced("reactions", 4.5)]
+    return narrate_document(
+        document, voices, [], PRESET, ROLES, headline="News", opening="satu dua"
+    )
+
+
+def test_a_removed_spoken_title_stays_removed_and_moves_nothing() -> None:
+    titled = _titled()
+    edited = titled.model_copy(
+        update={"clips": [c for c in titled.clips if c.clip_id != "clip_title_narration_hook"]}
+    )
+    again = _voice_reactions_again(edited)
+    assert all(c.clip_id != "clip_title_narration_hook" for c in again.clips)
+    for name in ("clip_hook", "clip_001", "clip_narration_hook", "clip_caption_narration_hook"):
+        assert clip(again, name) == clip(edited, name)
+    # A new voice for that beat brings no title back either, and leaves no gap at the start.
+    asset = VOICES[0].asset.model_copy(update={"asset_id": "asset_new"})
+    voices = [replace(VOICES[0], asset=asset), *VOICES[1:]]
+    back = narrate_document(edited, voices, [], PRESET, ROLES, headline="News", opening="satu dua")
+    assert all(c.clip_id != "clip_title_narration_hook" for c in back.clips)
+    assert clip(back, "clip_hook").from_frame == 0
+
+
+def test_a_new_voice_elsewhere_keeps_what_a_person_did_to_the_title() -> None:
+    titled = _titled()
+    title = clip(titled, "clip_title_narration_hook")
+    title.from_frame += 5
+    title.locked = True
+    title.hidden = True
+    clip(titled, "clip_001").hidden = False  # back to the still title
+    clip(titled, "clip_caption_narration_hook").cues[0].text = "Corrected"
+    again = _voice_reactions_again(titled)
+    assert clip(again, "clip_title_narration_hook") == title
+    assert not clip(again, "clip_001").hidden
+    assert clip(again, "clip_caption_narration_hook").cues[0].text == "Corrected"
+
+
+def test_a_locked_main_title_is_not_replaced() -> None:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(
+        source_role="main", locked=True
+    )
+    result = narrate_document(draft(data), VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert not clip(result, "clip_001").hidden
+    assert all(not c.clip_id.startswith("clip_title_narration_") for c in result.clips)
+
+
+def test_a_locked_card_stays_where_it_is() -> None:
+    style = BUILT_IN_STYLES["style_b"]
+    lines = {"hook": "Apa?"}
+    first = narrate_document(
+        draft(), VOICES, [], PRESET, ROLES, style=style, card_lines=lines, opening="satu dua"
+    )
+    card = next(c for c in first.clips if c.clip_id.startswith("clip_style_hook_card"))
+    card.locked = True
+    card.from_frame = 10
+    again = narrate_document(first, VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert clip(again, card.clip_id).from_frame == 10
+
+
+def test_a_voice_moved_by_hand_is_no_sign_of_a_removed_title() -> None:
+    moved = narrate_document(draft(), VOICES, [], PRESET, ROLES)
+    clip(moved, "clip_narration_hook").from_frame = 20
+    again = narrate_document(moved, VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert clip(again, "clip_title_narration_hook").from_frame == 6

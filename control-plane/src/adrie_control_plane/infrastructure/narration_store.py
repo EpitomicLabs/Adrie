@@ -29,6 +29,7 @@ from adrie_control_plane.domain.narration import (
     TranscriptSegment,
     VoiceEstimate,
     VoiceRef,
+    after_sentence,
     first_sentence,
     folded,
     with_opening,
@@ -310,8 +311,9 @@ class NarrationStore:
                 for item in script.beats
             ]
             updated = script.model_copy(update={"beats": beats})
-            if script.opening and beat == beats[0].beat:
-                opening = first_sentence(text)
+            if (script.opening or script.opening_choices) and beat == beats[0].beat:
+                kept = script.opening and after_sentence(text, script.opening) != text
+                opening = script.opening if kept else first_sentence(text)
                 accent = script.accent
                 if accent and folded(accent) not in {folded(w) for w in (opening or "").split()}:
                     accent = None

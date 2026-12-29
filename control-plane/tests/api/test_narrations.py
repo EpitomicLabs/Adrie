@@ -548,3 +548,24 @@ async def test_first_beat_edit_tracks_or_retires_the_opening(
     assert saved.opening == "New story" and saved.accent is None
     saved = await store.set_beat_text("doc", "main", "x" * 73)
     assert saved.opening is None and saved.headline == "New story"
+
+
+@pytest.mark.asyncio
+async def test_an_opening_comes_back_after_an_edit_too_long_for_a_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from adrie_control_plane.domain.narration import OpeningChoice
+
+    script = NarrationScript(
+        beats=[ScriptBeat(beat="main", text="Awas! KRL penuh. Hello")],
+        opening="Awas! KRL penuh",
+        headline="Awas! KRL penuh",
+        opening_choices=[OpeningChoice(text="Awas! KRL penuh")],
+    )
+    store, _ = _stored_script(monkeypatch, script)
+    # Words after the opening changed: the title is still the whole opening.
+    saved = await store.set_beat_text("doc", "main", "Awas! KRL penuh. Halo")
+    assert saved.opening == "Awas! KRL penuh"
+    assert (await store.set_beat_text("doc", "main", "x" * 73)).opening is None
+    saved = await store.set_beat_text("doc", "main", "Judul baru. Halo")
+    assert saved.opening == saved.headline == "Judul baru"

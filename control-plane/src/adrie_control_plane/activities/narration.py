@@ -229,7 +229,9 @@ async def _spoken_title(
 ) -> NarrationScript:
     written = clean_opening(answer.get("opening"))
     sentence = written or first_sentence(script.beats[0].text)
-    draft = opening_draft({"opening": sentence, "accent": answer.get("accent")})
+    draft = opening_draft({"opening": sentence, "accent": answer.get("accent")}) or opening_draft(
+        {"opening": first_sentence(script.beats[0].text)}
+    )
 
     async def check(other: bool) -> OpeningChoice | None:
         try:
@@ -259,7 +261,7 @@ async def _spoken_title(
     checked, other = [
         task.result() if task in done and not task.cancelled() else None for task in tasks
     ]
-    choice = checked or draft
+    choice = checked or draft or other
     if choice:
         # A corrected sentence must replace the original claim where the beat already says it.
         base = with_opening(script, sentence) if sentence and checked else script

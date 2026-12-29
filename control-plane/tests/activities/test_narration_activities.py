@@ -1009,3 +1009,32 @@ def test_a_corrected_opening_is_not_followed_by_the_claim_it_replaced() -> None:
     built, seen = styled_ports(answers=[answer, {"opening": "Ikan diduga hilang"}, RuntimeError()])
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
     assert seen["store"].script.beats[0].text == "Ikan diduga hilang. Ada kabar baru."
+
+
+def test_a_checked_alternative_stands_in_for_an_opening_nobody_can_use() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    answer["beats"][0]["text"] = "y" * 80 + ". Ada kabar baru."
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        if "Beats to write" in kwargs["user"]:
+            return answer
+        if kwargs["user"].startswith("Sentence: xxx"):
+            raise RuntimeError
+        return {"opening": "Ikan hilang di pasar", "accent": "hilang"}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Ikan hilang di pasar"
+    assert [c.checked for c in script.opening_choices] == [True]
+
+
+def test_the_beats_own_first_sentence_replaces_an_opening_too_long_to_show() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    answer["beats"][0]["text"] = "Ikan hilang di pasar. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, RuntimeError(), RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Ikan hilang di pasar" and not script.opening_choices[0].checked
+    assert script.beats[0].text == "Ikan hilang di pasar. Ada kabar baru."

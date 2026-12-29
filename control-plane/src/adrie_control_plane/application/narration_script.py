@@ -253,6 +253,7 @@ def clean_opening(raw: object) -> str:
     if not isinstance(raw, str):
         return ""
     text = strip_audio_tags(raw.replace("@", "")).strip()
+    text = re.sub(r"\s+(?=[.,!?\u2026])", "", text)
     return re.sub(r"(?<!\.)\.$", "", text) if folded(text) else ""
 
 

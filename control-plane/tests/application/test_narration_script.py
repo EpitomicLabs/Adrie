@@ -9,6 +9,7 @@ from adrie_control_plane.application.narration_script import (
     ScriptFacts,
     ScriptInvalid,
     build_script_request,
+    clean_opening,
     parse_script,
     supported_headline,
     unsupported_tokens,
@@ -830,3 +831,8 @@ def test_basis_matches_the_continuous_transcript_and_caps_quotes() -> None:
         {"opening": "Ada ikan", "claims": [{"basis": q} for q in quotes]}, facts, transcript
     )
     assert choice and choice.basis == [q[:200] for q in quotes[:6]]
+
+
+def test_an_opening_holds_no_space_before_its_punctuation() -> None:
+    assert clean_opening("KRL penuh ?") == "KRL penuh?"
+    assert clean_opening("KRL penuh .") == "KRL penuh"

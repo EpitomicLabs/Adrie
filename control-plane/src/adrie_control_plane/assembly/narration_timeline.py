@@ -125,12 +125,21 @@ def narrate_document(
     lead = math.ceil(preset.lead_in_seconds * fps)
     short_lead = math.ceil(min(preset.lead_in_seconds, 0.2) * fps)
     had_title = any(c.clip_id.startswith(TITLE_PREFIX) for c in document.clips)
+    first_voiced = min(
+        (c for c in document.clips if c.clip_id.startswith(NARRATION_PREFIX)),
+        key=lambda c: c.from_frame,
+        default=None,
+    )
+    # A draft whose spoken title a person removed keeps its short lead.
+    old_lead = (
+        short_lead
+        if had_title or (first_voiced is not None and first_voiced.from_frame == short_lead)
+        else lead
+    )
     voices = {voice.beat: voice for voice in voiced}
     main_tracks = {track.track_id for track in document.tracks if track.kind == "main_video"}
 
-    old_windows = _old_windows(
-        document, short_lead if had_title else lead, main_tracks, roles_by_item
-    )
+    old_windows = _old_windows(document, old_lead, main_tracks, roles_by_item)
     beats = clip_beats(document, roles_by_item)
     narrated = any(clip.clip_id.startswith(NARRATION_PREFIX) for clip in document.clips)
     previous = {
@@ -160,13 +169,24 @@ def narrate_document(
     title = None
     # Without an old spoken title, a hidden heading was hidden by the operator.
     protected = main_title is not None and (
-        main_title.ownership == "user_edited" or (main_title.hidden and not had_title)
+        main_title.locked
+        or main_title.ownership in ("user_edited", "locked")
+        or (main_title.hidden and not had_title)
     )
-    if opening and first_voice and not protected:
+    before = previous.get(f"{NARRATION_PREFIX}{first_voice}")
+    removed = (
+        not had_title
+        and old_lead < lead
+        and isinstance(before, TimelineAudioClip)
+        and before.asset_id == voices[first_voice].asset.asset_id
+    )
+    if removed:
+        lead = old_lead
+    elif opening and first_voice and not protected:
         title = _title_cue(voices[first_voice], opening, accent, fps)
     if title:
         lead = short_lead
-    elif opening:
+    elif opening and not removed:
         logger.warning(
             "spoken title unavailable or main title edited document=%s", document.document_id
         )
@@ -231,7 +251,7 @@ def narrate_document(
         if main_title and clip.clip_id == main_title.clip_id:
             if headline and clip.ownership != "user_edited":
                 clip = clip.model_copy(update={"heading": headline})
-            if title or had_title:
+            if bool(title) != had_title:
                 clip = clip.model_copy(update={"hidden": bool(title)})
         clips.append(
             _retime(clip, window, assets, voiced_frames, keep_scene.clip_ids, first=not narrated)
@@ -267,7 +287,7 @@ def narrate_document(
         # A re-voice can keep a previous card without running the style again.
         for c in clips:
             match = STYLE_CARD.fullmatch(c.clip_id)
-            if match and match.group(1) == first_voice and c.from_frame < end:
+            if match and match.group(1) == first_voice and c.from_frame < end and not c.locked:
                 remaining = new_windows[first_voice][1] - end
                 if remaining > 0:
                     c.from_frame = end
@@ -329,32 +349,31 @@ def narrate_document(
         words = voice.words
         if opening_cue:
             words = words[len(opening_cue.words) :]
-            if (
-                unchanged
-                and isinstance(old_title, TimelineCaptionClip)
-                and old_title.duration_in_frames == opening_cue.duration_in_frames
-            ):
-                title_cues = old_title.cues
-            else:
-                title_cues = [opening_cue]
-            clips.append(
-                TimelineCaptionClip(
-                    kind="caption",
-                    clip_id=f"{TITLE_PREFIX}{beat}",
-                    track_id=caption_track,
-                    from_frame=start,
-                    duration_in_frames=opening_cue.duration_in_frames,
-                    ownership="ai_managed",
-                    source_role=role,  # type: ignore[arg-type]
-                    style_slot="title_build",
-                    cues=title_cues,
+            if unchanged and old_title:
+                # The same voice says the same title: what a person did to it stays.
+                clips.append(
+                    old_title.model_copy(
+                        update={"from_frame": old_title.from_frame + start - before.from_frame}
+                    )
                 )
-            )
+            else:
+                clips.append(
+                    TimelineCaptionClip(
+                        kind="caption",
+                        clip_id=f"{TITLE_PREFIX}{beat}",
+                        track_id=caption_track,
+                        from_frame=start,
+                        duration_in_frames=opening_cue.duration_in_frames,
+                        ownership="ai_managed",
+                        source_role=role,  # type: ignore[arg-type]
+                        style_slot="title_build",
+                        cues=[opening_cue],
+                    )
+                )
         caption_before = previous.get(f"{CAPTION_PREFIX}{beat}")
         same_voice = (
             unchanged
-            and (old_title.duration_in_frames if old_title else 0)
-            == (opening_cue.duration_in_frames if opening_cue else 0)
+            and bool(old_title) == bool(opening_cue)
             and isinstance(caption_before, TimelineCaptionClip)
             and caption_before.duration_in_frames == length
         )
