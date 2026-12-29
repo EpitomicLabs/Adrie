@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from adrie_control_plane.acquisition.models import DiscoveredVideo
 from adrie_control_plane.footage.gates import (
     MainIdentity,
@@ -83,3 +85,37 @@ def test_long_ok_skips_the_duration_cap() -> None:
     assert text_gate(url, long, main, frozenset(), long_ok=True) is None
     short = _video("banjir kemang", duration=2.0)
     assert text_gate(url, short, main, frozenset(), long_ok=True) == "duration"
+
+
+# Captions of stored clips (4,163 read on 2026-12-29).
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "met my heart . [ scp: wonylvers ] UNEXPECTED COLLAB #hearts2hearts #aestheticedit",
+        "ishowspeed & hearts2hearts aesthetic edit 4k high quality fake all!",
+        "ishowspeed irl in korea edits #ishowspeed",
+        "CARMEN AND STELLA EDIT || #ishowspeed",
+        "aku buat edit ini 1 hari btw",
+        "#CARMEN #SPEED | #kpop #edit #viral",
+        "ishowspeed and hearts2hearts edit, speed Stella and Carmen",
+    ],
+)
+def test_a_fan_edit_is_other_footage_cut_together(caption: str) -> None:
+    assert looks_reaction(caption)
+
+
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "Diduga 80 korban lebih, edit tiket pakai AI",
+        "Modusnya edit tiket orang pakai AI",
+        "Editor: Rina, Kapolresta Yogyakarta menjaga massa aksi",
+        "Foto ini diedit, citra satelit menunjukkan kebenaran",
+        "Rocky mundur Watimpres #CapCut #fyp",
+        "Ternyata seumuran! Momen saat menebak usia Carmen #ishowspeededit",
+        "not a edit just a remember girls",
+        "Video: Credit to the original uploader",
+    ],
+)
+def test_words_like_edit_in_a_report_are_no_fan_edit(caption: str) -> None:
+    assert not looks_reaction(caption)

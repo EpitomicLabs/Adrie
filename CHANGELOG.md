@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Leave fan edits out of the footage
+
+- Branch `feat/wider-footage`, on top of `feat/several-subjects`. The operator decided on 2026-12-29 that fan edits are refused.
+- A caption that calls the clip an edit ("#edit", "aesthetic edit", "scp:", "fake all", "... EDIT ||") is refused before the download, under the existing reason `reaction_text`: a new reason needs a migration. "Edit tiket", "Editor:", "#CapCut" and "#<name>edit" stand under plain reports too and refuse nothing.
+- Replayed on 4,163 stored clips: 11 refused, one of them the edit that `wf_eb3a615eb1a6b5c0c8aa22a1` had kept. A fan edit that does not say so still passes the text check.
+- **Next steps** — Agree on the design for wider footage of people, then push and deploy both together.
+
 ## 2026-12-29 - Let a run follow several people
 
 - Branch `feat/several-subjects`, on top of `fix/footage-time`. The operator approved the selection rules on 2026-12-28.

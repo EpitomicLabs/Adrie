@@ -17,6 +17,15 @@ REACTION_RE = re.compile(
     r"\b(reaction|reaksi|bereaksi|ngereact|nge-?react|react(?:ing|s|ed)?|reupload|nonton bareng)\b",
     re.IGNORECASE,
 )
+# A fan edit calls itself one: other people's clips cut to music (operator, 2026-12-29). "edit" as
+# a verb with an object ("edit tiket"), "Editor:", "#CapCut" and "#<name>edit" also stand under
+# plain reports, so they say nothing.
+FAN_EDIT_RE = re.compile(
+    r"(?<!not a )(?<!not an )(?<!bukan )(?<![\w#-])"
+    r"(?:#edits?|#?\w*aesthetic ?edits?|edits|edit(?= ini\b|\s*(?:[,.!|#\n]|$))|scp|fake all)"
+    r"(?![\w-])",
+    re.IGNORECASE,
+)
 SPAM_LEAD = re.compile(r"^https?:\/\/")
 SPAM_DOMAINS = re.compile(
     r"vidku\.|t\.me\/|bit\.ly|tinyurl|cutt\.ly|\.fun\b|\.xyz\b", re.IGNORECASE
@@ -70,7 +79,7 @@ def looks_spam(text: str) -> bool:
 
 
 def looks_reaction(text: str) -> bool:
-    return bool(REACTION_RE.search(text or ""))
+    return bool(REACTION_RE.search(text or "") or FAN_EDIT_RE.search(text or ""))
 
 
 @dataclass(frozen=True)
