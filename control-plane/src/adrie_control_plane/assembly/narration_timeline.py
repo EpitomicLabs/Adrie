@@ -41,6 +41,7 @@ from adrie_control_plane.domain.narration import BEAT_ORDER, BeatId, NarrationPr
 from adrie_control_plane.domain.planner import (
     MAX_PHRASE_SECONDS,
     MIN_PHRASE_SECONDS,
+    BeatPlan,
     DraftPlan,
     content_words,
     split_phrases,
@@ -718,15 +719,27 @@ def _assignments(
     }
     used: set[str] = set()
     out: dict[BeatId, BeatAssignment] = {}
+    ready: list[BeatPlan] = []
     for beat_plan in sorted(plan.beats, key=lambda b: BEAT_ORDER.index(b.beat)):
-        beat = beat_plan.beat
-        voice = voices.get(beat)
-        phrase_windows = windows.get(beat)
-        if voice is None or phrase_windows is None:
-            continue
+        voice = voices.get(beat_plan.beat)
         ranges = [(p.first_word, p.last_word) for p in beat_plan.phrases]
-        if ranges != split_phrases(voice.words, *band) or len(ranges) != len(phrase_windows):
-            continue
+        if (
+            voice is not None
+            and ranges == split_phrases(voice.words, *band)
+            and len(ranges) == len(windows.get(beat_plan.beat, ()))
+        ):
+            ready.append(beat_plan)
+    # A beat with no plan of its own, the hook as a rule, still shows the main video under it.
+    unplanned = [windows[b] for b in windows if b not in {beat_plan.beat for beat_plan in ready}]
+    shown = [
+        (c.asset_id, c.source_from_frame + a - c.from_frame, c.source_from_frame + b - c.from_frame)
+        for spans in unplanned
+        for c in mains
+        if (a := max(c.from_frame, spans[0][0])) < (b := min(c.end_frame, spans[-1][1]))
+    ]
+    for beat_plan in ready:
+        beat = beat_plan.beat
+        phrase_windows = windows[beat]
         at = phrase_windows[0][0]
         under = next((c for c in mains if c.from_frame <= at < c.end_frame), None)
         out[beat] = assign_beat(
@@ -744,6 +757,7 @@ def _assignments(
             context_assets,
             language,
             hold_seconds,
+            shown,
         )
     return out
 

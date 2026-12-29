@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Do not show the same moment twice while unseen ones are left
+
+- Branch `fix/same-moment-twice`, on top of `fix/made-up-speech`.
+- **Why:** the planner's rule says no shot is used twice in a draft, but two parts of the code did not know what had been shown. The main video ran on into moments a planned phrase had shown, or began at its first frame again; and every beat without its own plan began a footage clip at the same frame as the beat before. Nine stored drafts, cut again by the present code, all repeat a moment: 93.6 s together, median 12 percent of the length.
+- **Now** the assigner keeps what was shown of the main video, also under the beats that have no plan, and goes on with an unseen shot no phrase has asked for. A footage clip starts where the next stretch repeats least, never before its own start, because an import may have cut a lead-in away.
+- **Measured** on the same nine drafts with the same plans and voices: 93.6 s to 64.5 s, median 12 to 7 percent; seven drafts better, one the same, one 0.2 s worse. That one (57 percent) has 28 s of video for 62 s of voice, and so has most of what is left. The rest is a soundbite, which plays on its words, or a shot that runs on into the next phrase's.
+- **A first version was dropped:** it remembered only the furthest frame shown and made two drafts worse (12 to 14 and 56 to 70 percent).
+- **Not shown by this:** how often the reference videos repeat a moment. The detector for finished videos finds only 4 in 10 of the known repeats, so its 0 in seven reference videos is weak evidence.
+- **Also** the offline smoke failed once on `web_serves_the_spa_on_deep_paths` with every service healthy, as on PR #125. `grep -q` closes the pipe at its first match and `pipefail` then counts the writer as failed: reproduced in 29 of 40 tries, 0 of 40 with the page kept first. The check that a second workspace sees no foreign project had the same shape, where it could have hidden a leak.
+- **Checks:** full Python suite 6,781 passed, 274 skipped, 0 failed; Ruff clean; 25 deliberate breaks each caught, 8 of them only after tests were added, and one of those tests found the missing count under the opening. Two stories rendered before and after: no black screen, no missing sound.
+- **Rollback:** the image before. No migration, nothing new is stored; stored drafts change only when they are cut again.
+- **Next steps:** the operator looks at the two stories cut before and after.
+
 ## 2026-12-30 - No quotes from speech the recogniser is unsure of
 
 - Branch `fix/made-up-speech`, on top of `fix/shared-company-name`.

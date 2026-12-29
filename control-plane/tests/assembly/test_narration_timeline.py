@@ -1329,6 +1329,50 @@ def test_every_context_window_keeps_a_label_including_cursor_gaps() -> None:
     assert shown and shown == labelled
 
 
+def test_a_later_beat_does_not_run_over_what_an_earlier_beat_showed() -> None:
+    from adrie_control_plane.domain.planner import PlanPhrase, PlanShot, words_key
+
+    voices = [voiced("hook", 2.0), voiced("main", 5.0, PHRASED), voiced("reactions", 5.0, PHRASED)]
+    plan = _cutaway_plan(voices)
+    plan.shots = [
+        PlanShot(
+            shot_id=f"S{i}", asset_id="asset_main", source="main",
+            start_seconds=i * 2.0, end_seconds=i * 2.0 + 2.0,
+        )
+        for i in range(10)
+    ]  # fmt: skip
+    main = plan.beats[0]
+    main.beat, main.words_key = "main", words_key(voices[1].words)
+    main.phrases = [
+        PlanPhrase(phrase_id=f"P{i}", first_word=2 * i, last_word=2 * i + 1, text="", base=base)
+        for i, base in enumerate((["S4"], ["S5"], ["S6"]))
+    ]
+    later = main.model_copy(deep=True, update={"beat": "reactions"})
+    later.words_key = words_key(voices[2].words)
+    for phrase in later.phrases:
+        phrase.base = []
+    plan.beats.append(later)
+    document = narrate_document(
+        draft(), voices, [], PRESET, ROLES, style=BUILT_IN_STYLES["style_b"], plan=plan
+    )
+    mains = {t.track_id for t in document.tracks if t.kind == "main_video"}
+    seen: list[int] = []
+    for shot in document.clips:
+        if isinstance(shot, TimelineVideoClip) and shot.track_id in mains and not shot.hidden:
+            seen += range(shot.source_from_frame, shot.source_from_frame + shot.duration_in_frames)
+    # Three phrases of 50 frames each: they run at most half a second into a seen moment.
+    assert len(seen) - len(set(seen)) <= 3 * 15
+
+    # With nothing picked anywhere the main video simply runs on: its own beats are not "shown".
+    for phrase in main.phrases:
+        phrase.base = []
+    plain = narrate_document(
+        draft(), voices, [], PRESET, ROLES, style=BUILT_IN_STYLES["style_b"], plan=plan
+    )
+    runs = [c for c in plain.clips if isinstance(c, TimelineVideoClip) and c.track_id in mains]
+    assert runs and all(c.source_from_frame == c.from_frame for c in runs if not c.hidden)
+
+
 def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
     """A beat without the main video under it was filled only as far as the old cut's own clips
     reached: three of nine stored drafts ended in or held 1 to 5 s of nothing (2026-12-30)."""

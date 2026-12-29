@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from adrie_control_plane.domain.style_templates import CutRules
@@ -37,6 +37,26 @@ class Shot:
     source_from_frame: int = 0
     #: Past the source's last frame, hold it (one movie that has run out).
     hold: bool = False
+
+
+def least_shown(source: ShotSource, need: int, shown: Sequence[tuple[str, int, int]]) -> ShotSource:
+    """The movie from where its next `need` frames repeat least of what was `shown`: its own start,
+    or the end of a shown part after it, never before (the import may have cut a lead-in away).
+    Frames past its end count as repeats, for it would start again there."""
+    if source.source_frames is None:
+        return source
+    length = source.source_frames
+    seen = [(a, b) for asset_id, a, b in shown if asset_id == source.asset_id]
+
+    def repeats(start: int) -> int:
+        end = min(start + need, length)
+        again = {f for a, b in seen for f in range(max(a, start), min(b, end))}
+        return len(again) + start + need - end
+
+    own = source.source_from_frame
+    start = min([own, *sorted(b for _, b in seen if own < b < length)], key=repeats)
+    again = own if source.restart_from is None else source.restart_from
+    return replace(source, source_from_frame=start, restart_from=again)
 
 
 def _boundaries(
@@ -154,7 +174,11 @@ def plan_shots(
             if chosen is None:
                 # Every movie has run out: start them again, then take what the longest can give.
                 for index, source in enumerate(sources):
-                    cursor[index] = again if len(sources) == 1 else source.source_from_frame
+                    cursor[index] = (
+                        source.source_from_frame
+                        if source.restart_from is None
+                        else source.restart_from
+                    )
                 chosen = max(order, key=left)
             take = int(min(remaining, left(chosen)))
             if take <= 0:

@@ -36,7 +36,7 @@ from adrie_control_plane.domain.narration import BEAT_ORDER, BeatId
 from adrie_control_plane.domain.planner_assign import BeatAssignment, PlannedCard, PlannedShot
 from adrie_control_plane.domain.story_beats import beat_spans, clip_beats
 from adrie_control_plane.domain.studio_layout import full_frame_fill
-from adrie_control_plane.domain.style_cuts import ShotSource, plan_shots
+from adrie_control_plane.domain.style_cuts import ShotSource, least_shown, plan_shots
 from adrie_control_plane.domain.style_templates import BeatLook, StyleTemplate
 from adrie_control_plane.domain.timeline_operations import (
     AddClipFromAsset,
@@ -359,6 +359,24 @@ def style_operations(
         found = PLANNER_CLIP.fullmatch(clip_id)
         return found.group(1) if found else None
 
+    # The footage shown so far, in each clip's own frames: what the planner places, what the beats
+    # not cut now keep, then what the cursor adds. The cursor starts where it repeats least.
+    shown = [
+        (shot.asset_id, shot.source_from_frame, shot.source_from_frame + shot.duration)
+        for plan in (assignments or {}).values()
+        for shot in plan.shots
+        if shot.layer == "broll"
+    ] + [
+        (c.asset_id, c.source_from_frame, c.source_from_frame + c.duration_in_frames)
+        for c in document.clips
+        if isinstance(c, TimelineVideoClip)
+        and c.track_id == b_roll_track
+        and not c.hidden
+        and recut is not None
+        and beats.get(c.clip_id) not in recut
+        and planner_beat(c.clip_id) not in (assignments or {})
+    ]
+
     # A beat planned again first loses what the planner placed there before; the import's
     # per-scene footage credits make way for one credit per footage shot; a locked clip stays.
     gone = {
@@ -601,6 +619,9 @@ def style_operations(
                             restart_from=only.source_from_frame,
                         )
                     ]
+                if track_id == b_roll_track:
+                    need = window_end - window_start
+                    window_sources = [least_shown(s, need, shown) for s in window_sources]
                 shots = plan_shots(
                     window_start,
                     window_end,
@@ -616,6 +637,9 @@ def style_operations(
                         card(span.beat, line or "", shot.from_frame, shot.duration)
                         placed_between = True
                         continue
+                    if track_id == b_roll_track:
+                        begin = shot.source_from_frame
+                        shown.append((shot.source.asset_id, begin, begin + shot.duration))
                     place(
                         span.beat,
                         track_id,
