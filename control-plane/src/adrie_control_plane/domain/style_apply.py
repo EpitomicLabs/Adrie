@@ -369,6 +369,7 @@ def style_operations(
             planner_beat(clip.clip_id) in planned
             or (
                 isinstance(clip, TimelineTextClip)
+                and clip.ownership == "ai_managed"
                 and beats.get(clip.clip_id) in planned
                 and (clip.source_role or roles.get(clip.clip_id.removeprefix("clip_")))
                 in ("footage", "creator_footage")
@@ -687,6 +688,90 @@ def _free_windows(start: int, end: int, kept: list[tuple[int, int]]) -> list[tup
     if cursor < end:
         windows.append((cursor, end))
     return [(a, b) for a, b in windows if b > a]
+
+
+def fit_imported_credits(document: EditDocumentV2, main: tuple[int, int] | None) -> EditDocumentV2:
+    """Give shot labels priority after the final cut, including a stretch-only re-voice."""
+    tracks = {t.track_id: t for t in document.tracks}
+    visible = [c for c in document.clips if not c.hidden and not tracks[c.track_id].hidden]
+    credits = [
+        c
+        for c in visible
+        if isinstance(c, TimelineTextClip)
+        and (
+            c.style_slot == "credit"
+            or (c.style_slot == "source" and not c.body and re.fullmatch(r"@\S+", c.heading))
+        )
+    ]
+    pictures = sorted(
+        (c.from_frame, c.end_frame)
+        for c in visible
+        if isinstance(c, TimelineVideoClip) and tracks[c.track_id].kind == "main_video"
+    )
+    cutaways = [
+        (c.from_frame, c.end_frame)
+        for c in visible
+        if isinstance(c, TimelineVideoClip)
+        and tracks[c.track_id].kind == "b_roll"
+        and PLANNER_CLIP.fullmatch(c.clip_id)
+        and c.position is None
+    ]
+    changed: dict[str, TimelineTextClip] = {}
+    removed: set[str] = set()
+    for index, c in enumerate(credits):
+        if (
+            c.ownership != "ai_managed"
+            or c.locked
+            or tracks[c.track_id].locked
+            or PLANNER_CLIP.fullmatch(c.clip_id)
+            or c.body
+            or not re.fullmatch(r"@\S+", c.heading)
+        ):
+            continue
+        occupied = sorted(
+            cutaways
+            + [
+                (other.from_frame, other.end_frame)
+                for other in credits
+                if other.clip_id != c.clip_id and other.clip_id not in removed
+            ]
+        )
+        if not any(a < c.end_frame and b > c.from_frame for a, b in occupied):
+            continue
+        if c.source_role in ("footage", "creator_footage"):
+            # An import label may only describe its original scene.
+            free = _free_windows(c.from_frame, c.end_frame, occupied)
+        elif c.source_role == "main" or c.clip_id == "clip_credit":
+            # Adjacent cuts of the main video form one readable stretch.
+            gaps = _free_windows(0, document.canvas.duration_in_frames, pictures)
+            blocked = sorted(occupied + gaps)
+            free = _free_windows(*main, blocked) if main else []
+            if not any(b - a >= document.canvas.fps for a, b in free):
+                free = _free_windows(0, document.canvas.duration_in_frames, blocked)
+        else:
+            continue
+        if not free:
+            removed.add(c.clip_id)
+            continue
+        start, end = max(free, key=lambda w: w[1] - w[0])
+        length = min(end - start, max(round(document.canvas.fps), c.duration_in_frames))
+        start = max(start, min(c.from_frame, end - length))
+        credits[index] = changed[c.clip_id] = c.model_copy(
+            update={"from_frame": start, "duration_in_frames": length}
+        )
+    if not changed and not removed:
+        return document
+    return document.model_copy(
+        update={
+            "clips": [
+                changed.get(c.clip_id, c) for c in document.clips if c.clip_id not in removed
+            ],
+            "tracks": [
+                t.model_copy(update={"clip_ids": [i for i in t.clip_ids if i not in removed]})
+                for t in document.tracks
+            ],
+        }
+    )
 
 
 def beat_fingerprints(

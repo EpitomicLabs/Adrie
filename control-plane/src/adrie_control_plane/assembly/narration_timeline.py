@@ -53,6 +53,7 @@ from adrie_control_plane.domain.style_apply import (
     STYLE_CARD,
     b_roll_overlaps,
     beat_fingerprints,
+    fit_imported_credits,
     style_operations,
 )
 from adrie_control_plane.domain.style_templates import StyleTemplate
@@ -556,10 +557,15 @@ def narrate_document(
     )
     narrated_document = EditDocumentV2.model_validate(payload)
     applied = narrated_document.style
-    if style is None:
-        return narrated_document
-    only: set[str] | None = None
     kept: list[str] = []
+
+    def finish(cut: EditDocumentV2) -> EditDocumentV2:
+        fitted = fit_imported_credits(cut, new_windows.get("main"))
+        return _recorded(fitted, roles_by_item, kept) if style is not None else fitted
+
+    if style is None:
+        return finish(narrated_document)
+    only: set[str] | None = None
     if applied is not None and applied.voiced:
         # A re-voice re-cuts a beat whose voice changed only when its shots are as the last
         # write left them; a beat with hand edits only stretches (operator, 2026-11-10).
@@ -575,7 +581,7 @@ def narrate_document(
         only = {b for b in changed if b in applied.cuts and applied.cuts[b] == before.get(b)}
         kept = [b for b in changed if b not in only]
         if not only:
-            return _recorded(narrated_document, roles_by_item, kept)
+            return finish(narrated_document)
     assignments: dict[BeatId, BeatAssignment] | None = None
     if style.cuts.planned:
         # Planner stage 1 (spec 2026-11-13): cut on phrase starts; a plan picks each picture.
@@ -650,7 +656,7 @@ def narrate_document(
         clip.model_dump(mode="python")
         for clip in _video_audio(styled.clips, styled.tracks, assets, curve)
     ]
-    return _recorded(EditDocumentV2.model_validate(restyled), roles_by_item, kept)
+    return finish(EditDocumentV2.model_validate(restyled))
 
 
 def _planner_beat(clip_id: str) -> str | None:

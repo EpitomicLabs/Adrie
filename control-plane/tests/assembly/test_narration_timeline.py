@@ -1407,3 +1407,42 @@ def test_a_second_context_clip_after_a_deleted_one_gets_its_own_label() -> None:
         (c.from_frame, c.end_frame) for c in shown
     ]
     assert len({c.clip_id for c in again.clips}) == len(again.clips)
+
+
+@pytest.mark.parametrize("style_key", [None, "style_b", "replan"])
+@pytest.mark.parametrize("protected", ["", "locked", "user_edited", "footage"])
+def test_imported_credit_on_revoice(style_key, protected) -> None:
+    doc, voices, _, plan = _narrated_cutaway()
+    shot = _cutaway(doc)
+    label = next(c for c in doc.clips if c.clip_id.startswith("clip_style_main_credit_"))
+    heading = "@source"
+    imported = label.model_copy(
+        update={
+            "clip_id": "clip_credit",
+            "ownership": "user_edited" if protected == "user_edited" else "ai_managed",
+            "locked": protected == "locked",
+            "source_role": "creator_footage" if protected == "footage" else "main",
+            "heading": heading,
+        }
+    )
+    doc.clips.append(imported)
+    next(t for t in doc.tracks if t.track_id == label.track_id).clip_ids.append(imported.clip_id)
+    if style_key == "replan":
+        doc = doc.model_copy(update={"style": None})
+        style_key = "style_b"
+    result = narrate_document(
+        doc, voices, [], PRESET, ROLES, style=BUILT_IN_STYLES.get(style_key), plan=plan
+    )
+    if protected == "footage":
+        assert all(c.clip_id != imported.clip_id for c in result.clips)
+        return
+    main = clip(result, imported.clip_id)
+    assert main.heading == heading
+    assert clip(result, label.clip_id) == label
+    if protected:
+        assert (main.from_frame, main.end_frame) == (shot.from_frame, shot.end_frame)
+    else:
+        start, end = _main_window(result)
+        assert start <= main.from_frame < main.end_frame <= end
+        assert main.duration_in_frames >= FPS
+        assert main.end_frame <= shot.from_frame or main.from_frame >= shot.end_frame

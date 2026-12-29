@@ -384,10 +384,16 @@ def test_import_credits_are_replaced_but_locked_ones_stay() -> None:  # Review F
     template = next(c for c in data["clips"] if c["clip_id"] == "clip_002")
     footage = next(c for c in data["clips"] if c["clip_id"] == "clip_footage_000")
     track = next(t for t in data["tracks"] if t["track_id"] == template["track_id"])
-    for clip_id, locked in (("clip_credit_one", False), ("clip_credit_locked", True)):
+    for clip_id, locked in (
+        ("clip_credit_one", False),
+        ("clip_credit_locked", True),
+        ("clip_person", False),
+    ):
         credit = dict(template, clip_id=clip_id, heading="@acc", body="", style_slot="credit")
         credit.update(source_role="footage", from_frame=footage["from_frame"], locked=locked)
         credit.update(duration_in_frames=20, scene_id=None)
+        if clip_id == "clip_person":
+            credit["ownership"] = "user_edited"
         data["clips"].append(credit)
         track["clip_ids"].append(clip_id)
     before = narrated(data)
@@ -396,7 +402,7 @@ def test_import_credits_are_replaced_but_locked_ones_stay() -> None:  # Review F
     after = styled(before, B, assignments={"footage": plan})
     ids = {c.clip_id for c in text_clips(after, "credit")}
     assert "clip_credit_one" not in ids
-    assert {"clip_credit_locked", "clip_style_footage_credit_1"} <= ids
+    assert {"clip_person", "clip_credit_locked", "clip_style_footage_credit_1"} <= ids
 
 
 def test_a_locked_card_does_not_move() -> None:  # Review Focus 4
