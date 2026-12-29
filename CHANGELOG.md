@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this changelog.
 - **The poster's own posts are the story.** Threads profiles are listed too, photos included, when the post is at most 3 days from the main one and says two of the event's own words. The operator had found a post of four photos that Adrie never listed. Three of them can now reach the planner, for any part of the video.
 - **Materials** shows "Satu cerita" or "Konteks" on each clip, and the operator can switch it.
 - **Gate:** on 273 captions of two runs, labelled blind by another agent, no other incident passed as the story and none of the 241 unrelated ones passed at all. 16 of 31 other incidents became context.
+- **On the stored draft that showed the fault:** cut again with its own voice, the other incident's clip went from 5.1 s in the part that tells the event to none, and its label covers all 24.9 s it still plays. The old voice does not speak of a second incident, so this shows place and label only.
 - **Found while joining the parts, each with a test that failed first:**
   - PostgreSQL would have refused the planned `relation` value, which SQLite took. The role now travels in the clip's note.
   - The content set dropped a Threads photo without an error, and the planner was never offered a photo from the poster's other posts.
