@@ -1256,3 +1256,119 @@ def test_a_voice_moved_by_hand_is_no_sign_of_a_removed_title() -> None:
     clip(moved, "clip_narration_hook").from_frame = 20
     again = narrate_document(moved, VOICES, [], PRESET, ROLES, opening="satu dua")
     assert clip(again, "clip_title_narration_hook").from_frame == 6
+
+
+def test_context_switch_removes_old_cutaways_even_without_a_recut() -> None:
+    once, voices, style, plan = _narrated_cutaway()
+    assert _cutaway(once).asset_id == "asset_vid_long"
+    again = narrate_document(
+        once, voices, [], PRESET, ROLES, style=style, plan=plan, context_assets={"asset_vid_long"}
+    )
+    assert not any(
+        c.clip_id.startswith(("clip_style_main_plan_", "clip_style_main_credit_"))
+        and getattr(c, "asset_id", "asset_vid_long") == "asset_vid_long"
+        for c in again.clips
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "handle", "expected"),
+    [("en", None, "Another incident"), ("id", "@" + "a" * 299, "Kejadian lain · @" + "a" * 283)],
+)
+def test_context_credit_on_planned_footage(language, handle, expected) -> None:
+    voices = [*VOICES, voiced("footage", 5.0, PHRASED)]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    plan.shots[0].handle = handle
+    result = narrate_document(
+        draft(),
+        voices,
+        [],
+        NarrationPreset(language=language),
+        ROLES,
+        style=BUILT_IN_STYLES["style_b"],
+        plan=plan,
+        context_assets={"asset_vid_long"},
+    )
+    assert any(
+        c.clip_id.startswith("clip_style_footage_credit_") and c.heading == expected
+        for c in result.clips
+    )
+
+
+def test_every_context_window_keeps_a_label_including_cursor_gaps() -> None:
+    voices = [*VOICES, voiced("footage", 5.0, PHRASED)]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    plan.shots[0].handle = None
+    result = narrate_document(
+        draft(),
+        voices,
+        [],
+        PRESET,
+        ROLES,
+        style=BUILT_IN_STYLES["style_b"],
+        plan=plan,
+        context_assets={"asset_vid_long"},
+    )
+
+    def frames(c):
+        return set(range(c.from_frame, c.end_frame))
+
+    shown = set().union(
+        *(
+            frames(c)
+            for c in result.clips
+            if getattr(c, "asset_id", None) == "asset_vid_long" and not c.hidden
+        )
+    )
+    labelled = set().union(
+        *(frames(c) for c in result.clips if getattr(c, "heading", None) == "Kejadian lain")
+    )
+    assert shown and shown == labelled
+
+
+def test_context_without_a_credit_gets_a_label_even_without_a_planner() -> None:
+    result = narrate_document(
+        draft(),
+        VOICES,
+        [],
+        NarrationPreset(language="en"),
+        ROLES,
+        context_assets={"asset_vid_long"},
+    )
+    footage = clip(result, "clip_footage_000")
+    assert any(
+        getattr(c, "heading", None) == "Another incident"
+        and (c.from_frame, c.end_frame) == (footage.from_frame, footage.end_frame)
+        for c in result.clips
+    )
+
+
+def test_context_label_follows_a_language_change_and_a_return_to_story() -> None:
+    voices = [*VOICES, voiced("footage", 5.0, PHRASED)]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    plan.shots[0].handle = "@example"
+    first = narrate_document(
+        draft(),
+        voices,
+        [],
+        PRESET,
+        ROLES,
+        style=BUILT_IN_STYLES["style_b"],
+        plan=plan,
+        context_assets={"asset_vid_long"},
+    )
+    second = narrate_document(
+        first, voices, [], NarrationPreset(language="en"), ROLES, context_assets={"asset_vid_long"}
+    )
+    third = narrate_document(second, voices, [], PRESET, ROLES)
+    for doc, title in [
+        (first, "Kejadian lain · @example"),
+        (second, "Another incident · @example"),
+        (third, "@example"),
+    ]:
+        assert {
+            c.heading for c in doc.clips if c.clip_id.startswith("clip_style_footage_credit_")
+        } == {title}

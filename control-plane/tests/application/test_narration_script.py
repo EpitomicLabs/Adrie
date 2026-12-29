@@ -999,3 +999,46 @@ def test_beats_written_as_an_object_are_read_like_the_list() -> None:
     ]
     with pytest.raises(ScriptInvalid):
         parse_script({"beats": {}}, beats=["hook"], preset=preset, sfx_ids=set())
+
+
+def test_separate_incident_rules_and_caption_follow_the_choice() -> None:
+    from adrie_control_plane.application.narration_script import facts_from_materials
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+    from adrie_control_plane.domain.studio_imports import (
+        SpokenLine,
+        StudioMaterial,
+        StudioMaterials,
+    )
+
+    item = StudioMaterial(
+        item_id="creator_footage_000",
+        role="creator_footage",
+        label="Clip",
+        media_kind="video",
+        disposition="attached",
+        description=f"{CONTEXT_NOTE} (Harbor): Queue",
+        caption="A   queue" + " outside" * 100,
+        said=[SpokenLine(text="halo", start_seconds=0, end_seconds=1)],
+    )
+    materials = StudioMaterials(document_id="edoc_1", provenance_available=True, items=[item])
+
+    def request() -> str:
+        return build_script_request(
+            prompt="Write.",
+            beats=["main", "footage"],
+            facts=facts_from_materials(materials, None),
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=[],
+        )[1]
+
+    prompt = request()
+    assert "Separate incident (Harbor): A queue" in prompt and " outside" * 60 not in prompt
+    assert "with no new fact" not in prompt
+    assert "(separate incident): halo" in prompt
+    for term in ("kejadian lain", "terduga", "first sentence", "month or year", "habit"):
+        assert term in prompt
+    materials.items[0].footage_role = "story"
+    plain = request()
+    assert "kejadian lain" not in plain and "Harbor" not in plain
+    assert "happened before" in plain

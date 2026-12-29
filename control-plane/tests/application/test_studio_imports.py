@@ -87,6 +87,15 @@ class MemoryStudioImports:
     async def count_drafts(self, project_id: str, source_key: str) -> int:
         return len(await self.list_drafts(project_id=project_id, source_key=source_key, limit=999))
 
+    async def set_footage_role(
+        self, *, project_id: str, document_id: str, item_id: str, role: Any
+    ) -> None:
+        for row in self.rows:
+            if (row["project_id"], row["draft"].document_id) == (project_id, document_id):
+                for item in row["inventory"]:
+                    if item.item_id == item_id:
+                        item.footage_role = role
+
     async def get_inventory(
         self, *, project_id: str, document_id: str
     ) -> StudioImportInventory | None:
@@ -379,3 +388,13 @@ def test_a_long_caption_title_is_cut_to_the_two_lines_the_top_holds() -> None:
     payload["items"] = [item("main", 0, title="Banjir di Bekasi", platform="tiktok")]
     short = build_studio_draft(PROJECT, "edoc_first", create_request(payload).source).clips[0]
     assert short.heading == "Banjir di Bekasi"
+
+
+def test_plain_context_scene_credits_the_other_incident() -> None:
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+
+    data = projection_payload()
+    data["items"][2].update(title="@example", text=f"{CONTEXT_NOTE} (Port): Queue")
+    draft = build_studio_draft(PROJECT, "edoc_first", StudioSourceProjection.model_validate(data))
+    credit = next(c for c in draft.clips if c.source_role == "footage")
+    assert (credit.heading, credit.style_slot) == ("Kejadian lain · @example", "credit")

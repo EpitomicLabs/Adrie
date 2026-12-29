@@ -76,6 +76,7 @@ from adrie_control_plane.domain.narration import (
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
+from adrie_control_plane.domain.studio_imports import context_assets
 from adrie_control_plane.domain.style_apply import edited_beats
 from adrie_control_plane.domain.style_templates import (
     BUILT_IN_STYLES,
@@ -665,6 +666,7 @@ class NarrationActivities:
             opening=script.opening if script else None,
             accent=script.accent if script else None,
             plan=plan,
+            context_assets=context_assets(materials),
         )
         await ports.documents.write_derived_revision(
             step.project_id, step.document_id, document.revision, narrated

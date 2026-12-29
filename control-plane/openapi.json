@@ -8318,6 +8318,24 @@
         "title": "SetDocumentStyle",
         "type": "object"
       },
+      "SetFootageRole": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "story",
+              "context"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "SetFootageRole",
+        "type": "object"
+      },
       "SetMarker": {
         "additionalProperties": false,
         "properties": {
@@ -10275,6 +10293,21 @@
             "title": "Disposition",
             "type": "string"
           },
+          "footage_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "story",
+                  "context"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footage Role"
+          },
           "item_id": {
             "pattern": "^[a-z][a-z0-9_]{0,63}$",
             "title": "Item Id",
@@ -10496,6 +10529,21 @@
               }
             ],
             "title": "Engagement"
+          },
+          "footage_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "story",
+                  "context"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footage Role"
           },
           "host": {
             "anyOf": [
@@ -16202,6 +16250,89 @@
           }
         },
         "summary": "Propose Story Assist"
+      }
+    },
+    "/api/v1/projects/{project_id}/edit-documents/{document_id}/materials/{item_id}/footage-role": {
+      "put": {
+        "operationId": "set_footage_role_api_v1_projects__project_id__edit_documents__document_id__materials__item_id__footage_role_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFootageRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioMaterials"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Footage Role"
       }
     },
     "/api/v1/projects/{project_id}/edit-documents/{document_id}/narration": {

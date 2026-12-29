@@ -893,3 +893,28 @@ async def test_materials_survive_an_unreadable_run_store(tmp_path: Path) -> None
 
     assert materials.provenance_available is False
     assert len(materials.items) == 3
+
+
+@pytest.mark.asyncio
+async def test_context_is_read_from_creator_and_search_descriptions(tmp_path: Path) -> None:
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+
+    data = materialized()
+    data["footage"][0]["source"] = "creator"
+    for clip in data["footage"]:
+        clip["description"] = f"{CONTEXT_NOTE} (Harbor): A queue."
+    built = world(tmp_path, data=data)
+    opened = await built.service.open(PROJECT, WF, ACTOR, "roles")
+    materials = await built.service.materials(PROJECT, opened.draft.document_id)
+    assert {i.role: i.footage_role for i in materials.items if i.footage_role} == {
+        "creator_footage": "context",
+        "footage": "context",
+    }
+    await built.service.set_footage_role(PROJECT, opened.draft.document_id, "footage_000", "story")
+    built.service._reports = MemoryReports(None)
+    offline = await built.service.materials(PROJECT, opened.draft.document_id)
+    assert not offline.provenance_available
+    assert {i.role: i.footage_role for i in offline.items if i.footage_role} == {
+        "creator_footage": "context",
+        "footage": "story",
+    }

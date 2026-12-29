@@ -46,6 +46,7 @@ from adrie_control_plane.domain.planner import (
 )
 from adrie_control_plane.domain.planner_assign import BeatAssignment, assign_beat
 from adrie_control_plane.domain.story_beats import beat_spans, clip_beats
+from adrie_control_plane.domain.studio_imports import context_credit
 from adrie_control_plane.domain.style_apply import (
     PLANNER_CLIP,
     STYLE_CARD,
@@ -114,6 +115,7 @@ def narrate_document(
     card_lines: Mapping[BeatId, str] | None = None,
     headline: str | None = None,
     plan: DraftPlan | None = None,
+    context_assets: set[str] | frozenset[str] = frozenset(),
     opening: str | None = None,
     accent: str | None = None,
 ) -> EditDocumentV2:
@@ -229,6 +231,13 @@ def narrate_document(
         for (beat, _), members in groups.items():
             packed.update(_pack(members, new_windows[beat]))
 
+    # A re-voice may keep the previous cut untouched. Drop obsolete cutaways and
+    # their paired credits even when no planner runs or the voice is unchanged.
+    context_windows = {
+        (c.from_frame, c.end_frame): beats.get(c.clip_id)
+        for c in base
+        if isinstance(c, TimelineVideoClip) and c.asset_id in context_assets
+    }
     clips = []
     for clip in base:
         if clip.track_id in main_tracks and old_bg and new_bg:
@@ -245,6 +254,34 @@ def narrate_document(
             length = min(window[1] - window[0], total)
             window = (total - length, total)
         beat = beats.get(clip.clip_id)
+        if (
+            isinstance(clip, TimelineVideoClip)
+            and clip.asset_id in context_assets
+            and (
+                beat != "footage"
+                or clip.track_id in main_tracks
+                or not (
+                    new_windows["footage"][0] <= window[0] < window[1] <= new_windows["footage"][1]
+                )
+            )
+        ):
+            continue
+        if isinstance(clip, TimelineTextClip) and clip.style_slot == "credit":
+            key = (clip.from_frame, clip.end_frame)
+            if (
+                key in context_windows
+                and context_windows[key] != "footage"
+                and _planner_beat(clip.clip_id)
+            ):
+                continue
+            account = clip.heading
+            for label in (context_credit(None), context_credit(None, "en")):
+                account = "" if account == label else account.removeprefix(f"{label} · ")
+            if context_windows.get(key) == "footage":
+                account = context_credit(account, preset.language)
+            if not account:
+                continue
+            clip = clip.model_copy(update={"heading": account})
         if clip.source_role is None and beat is not None:
             # The beat may come only from a scene this change removes: keep it as a role.
             clip = clip.model_copy(update={"source_role": BEAT_ROLE[beat]})
@@ -283,6 +320,7 @@ def narrate_document(
                 card_lines=card_lines,
                 headline=headline,
                 plan=plan,
+                context_assets=context_assets,
             )
         # A re-voice can keep a previous card without running the style again.
         for c in clips:
@@ -296,6 +334,41 @@ def narrate_document(
                     c.hidden = True
 
     tracks = {track.track_id: track for track in document.tracks}
+    credits = {asset: context_credit(None, preset.language) for asset in context_assets}
+    if context_assets:
+        for shot in plan.shots if plan else []:
+            if shot.asset_id in credits:
+                credits[shot.asset_id] = context_credit(shot.handle, preset.language)
+        headings = {
+            (c.from_frame, c.end_frame): c.heading
+            for c in clips
+            if isinstance(c, TimelineTextClip) and c.style_slot == "credit" and not c.hidden
+        }
+        for index, picture in enumerate(list(clips)):
+            if (
+                not isinstance(picture, TimelineVideoClip)
+                or picture.asset_id not in credits
+                or picture.hidden
+            ):
+                continue
+            heading = headings.get((picture.from_frame, picture.end_frame))
+            if heading:
+                credits[picture.asset_id] = heading
+                continue
+            clips.append(
+                TimelineTextClip(
+                    kind="text",
+                    clip_id=f"clip_context_{index}",
+                    track_id=_track(tracks, "overlay", "Overlay"),
+                    from_frame=picture.from_frame,
+                    duration_in_frames=picture.duration_in_frames,
+                    ownership="ai_managed",
+                    source_role="footage",
+                    heading=credits[picture.asset_id],
+                    body="",
+                    style_slot="credit",
+                )
+            )
     narration_track = _track(tracks, "narration", "Narration")
     caption_track = _track(tracks, "caption", "Captions")
     sfx_track = _track(tracks, "sfx", "SFX")
@@ -508,7 +581,15 @@ def narrate_document(
         ends = {beat: [a for a, _ in phrases] for beat, phrases in windows.items()}
         if plan is not None:
             assignments = _assignments(
-                plan, narrated_document, voices, windows, fps, band, style.cuts.pick_cap_seconds
+                plan,
+                narrated_document,
+                voices,
+                windows,
+                fps,
+                band,
+                style.cuts.pick_cap_seconds,
+                context_assets,
+                preset.language,
             )
             assets.update({ref.asset_id: ref for ref in plan.assets})
     else:
@@ -542,6 +623,7 @@ def narrate_document(
         recut=only,
         card_at=card_at,
         assignments=assignments,
+        context_credits=credits,
     )
     resolved = {asset.asset_id: asset for asset in narrated_document.asset_refs}
     for ref in plan.assets if plan is not None else []:
@@ -600,6 +682,8 @@ def _assignments(
     fps: float,
     band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
     cap_seconds: float | None = None,
+    context_assets: set[str] | frozenset[str] = frozenset(),
+    language: str = "id",
 ) -> dict[BeatId, BeatAssignment]:
     """The plan in frames, beat by beat, sharing one record of used shots. A beat whose phrases
     no longer match the plan's (an edited script) keeps the phrase-start rhythm only."""
@@ -643,6 +727,8 @@ def _assignments(
             used,
             frames,
             cap_seconds,
+            context_assets,
+            language,
         )
     return out
 

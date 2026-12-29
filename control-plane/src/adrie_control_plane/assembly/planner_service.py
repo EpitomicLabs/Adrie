@@ -45,7 +45,12 @@ from adrie_control_plane.domain.planner import (
     split_phrases,
     words_key,
 )
-from adrie_control_plane.domain.studio_imports import SKIPPED_SLIDE_TITLES, StudioMaterials
+from adrie_control_plane.domain.studio_imports import (
+    FOOTAGE_ROLES,
+    SKIPPED_SLIDE_TITLES,
+    StudioMaterials,
+    context_assets,
+)
 from adrie_control_plane.footage.faces import (
     MAIN_SECONDS,
     group_faces,
@@ -123,6 +128,9 @@ class Planner:
         skill_notes: str = "",
     ) -> DraftPlan:
         stored = await self._store.get_plan(document_id)
+        context = context_assets(materials)
+        if stored and context:
+            stored = _restrict_context(stored, context)
         kept = {beat.beat: beat for beat in stored.beats} if stored else {}
         if stored is not None and stored.model is None and self._model is not None:
             # Made while no model answered (busy, or before a key): ask again now one may.
@@ -152,7 +160,14 @@ class Planner:
         with tempfile.TemporaryDirectory() as work:
             directory = Path(work)
             shots, cards, assets, files, sources = await self._candidates(
-                project_id, document_id, document, materials, directory, stored if reused else None
+                project_id,
+                document_id,
+                document,
+                materials,
+                directory,
+                stored if reused or carried else None,
+                omit_context=not any(v.beat == "footage" for v in fresh)
+                and not any(b.beat == "footage" for b in [*carried, *reused.values()]),
             )
             mains = [shot for shot in shots if shot.source == "main"]
             beats: dict[str, BeatPlan] = dict(reused)
@@ -176,6 +191,13 @@ class Planner:
                     asks.append((voice.beat, phrase))
                 beats[voice.beat] = BeatPlan(
                     beat=voice.beat, words_key=words_key(voice.words), phrases=phrases
+                )
+            restricted = [s.shot_id for s in shots if s.asset_id in context]
+            if restricted:
+                allowed = [p.phrase_id for beat, p in asks if beat == "footage"]
+                sources.append(
+                    f"Separate incident shots {', '.join(restricted)}: allowed phrases only: "
+                    f"{', '.join(allowed) or 'none'}."
                 )
             answers, model_used = await self._ask(
                 shots, cards, files, sources, voices, asks, directory, skill_notes
@@ -212,6 +234,7 @@ class Planner:
             beats=_ordered([*carried, *(beats[v.beat] for v in voices if v.beat in beats)]),
             assets=assets,
         )
+        plan = _restrict_context(plan, context)
         await self._store.set_plan(document_id, plan)
         logger.info(
             "planner planned phrases=%d soundbites=%d model=%s",
@@ -229,6 +252,7 @@ class Planner:
         materials: StudioMaterials,
         directory: Path,
         previous: DraftPlan | None = None,
+        omit_context: bool = False,
     ) -> tuple[list[PlanShot], list[PlanCard], list[AssetRef], dict[str, Path], list[str]]:
         """The draft's shots and cards. With `previous` (a partial re-plan), a shot or card the
         stored plan already named keeps its id, so the reused beats' picks still point at it."""
@@ -255,7 +279,7 @@ class Planner:
             if i.asset_id
         }
         footage: list[str] = [
-            i.asset_id for i in materials.items if i.role == "footage" and i.asset_id
+            i.asset_id for i in materials.items if i.role in FOOTAGE_ROLES and i.asset_id
         ]
         # What each footage source says, in its own seconds, and where its clip starts there
         # (spec 2026-11-15, 9.6).
@@ -265,18 +289,20 @@ class Planner:
                 i.clip_start or 0.0,
             )
             for i in materials.items
-            if i.role == "footage" and i.asset_id and i.said
+            if i.role in FOOTAGE_ROLES and i.asset_id and i.said
         }
         # What each footage clip is about, so the planner can cut to it (spec 2026-11-26, 4.1).
         topics = {
             i.asset_id: _topic(i.caption, i.description, i.query)
             for i in materials.items
-            if i.role == "footage" and i.asset_id
+            if i.role in FOOTAGE_ROLES and i.asset_id
         }
         footage += [
             c.asset_id
             for c in videos
-            if c.track_id not in main_tracks and c.position is None and c.source_role == "footage"
+            if c.track_id not in main_tracks
+            and c.position is None
+            and c.source_role in FOOTAGE_ROLES
         ]
         card_items: list[tuple[str, str, str]] = [
             (i.asset_id, i.item_id, i.role)
@@ -295,8 +321,13 @@ class Planner:
         files: dict[str, Path] = {}
         sources: list[str] = ["SOURCES:"]
         seen: set[str] = set()
-        ordered = [("main", main)] if main else []
-        ordered += [("footage", asset_id) for asset_id in footage]
+        context = context_assets(materials)
+        ordered = [("main", main)] if main and main not in context else []
+        ordered += [
+            ("footage", asset_id)
+            for asset_id in footage
+            if not omit_context or asset_id not in context
+        ]
         for kind, asset_id in ordered:
             if asset_id in seen:
                 continue
@@ -317,6 +348,7 @@ class Planner:
             topic = topics.get(asset_id) if kind == "footage" else None
             sources.append(
                 f"- {label}: {kind} video"
+                + (" (separate incident, footage beat only)" if asset_id in context else "")
                 + (f", from {handle}" if handle else "")
                 + (f" — {topic}" if topic else "")
             )
@@ -494,6 +526,19 @@ class Planner:
             logger.warning("planner model unavailable; soundbites only")
             return [], None
         return answers, self._model.model_used
+
+
+def _restrict_context(plan: DraftPlan, context: set[str]) -> DraftPlan:
+    """Check model picks, carried beats and the all-reused fast path alike."""
+    if not context:
+        return plan
+    allowed = {s.shot_id for s in plan.shots if s.asset_id not in context}
+    result = plan.model_copy(deep=True)
+    for beat in result.beats:
+        if beat.beat != "footage":
+            for phrase in beat.phrases:
+                phrase.base = [shot for shot in phrase.base if shot in allowed]
+    return result
 
 
 def _ordered(beats: list[BeatPlan]) -> list[BeatPlan]:

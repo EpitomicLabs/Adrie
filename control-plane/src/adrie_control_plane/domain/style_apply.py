@@ -115,6 +115,7 @@ def style_operations(
     recut: set[str] | None = None,
     card_at: Mapping[BeatId, int] | None = None,
     assignments: Mapping[BeatId, BeatAssignment] | None = None,
+    context_credits: Mapping[str, str] | None = None,
 ) -> list[TimelineOperation]:
     """The operations that put `document` in `template`'s style, the style record last.
     `recut` limits the cuts to those beats (a re-voice, operator 2026-11-10). `card_at` is the
@@ -285,16 +286,19 @@ def style_operations(
             )
         )
         look_on(clip_id, shot.asset_id, shot.duration, look, card=False)
-        if shot.credit and text_track is not None:
+        credit(beat, shot.from_frame, shot.duration, shot.credit)
+
+    def credit(beat: BeatId, start: int, duration: int, heading: str | None) -> None:
+        if heading and text_track is not None:
             operations.append(
                 AddTextClip(
                     kind="add_text_clip",
                     operation_id=operation_id(),
                     clip_id=new_clip_id(f"{beat}_credit"),
                     track_id=text_track,
-                    from_frame=shot.from_frame,
-                    duration_in_frames=shot.duration,
-                    heading=shot.credit,
+                    from_frame=start,
+                    duration_in_frames=duration,
+                    heading=heading,
                     body="",
                     style_slot="credit",
                 )
@@ -366,8 +370,9 @@ def style_operations(
             or (
                 isinstance(clip, TimelineTextClip)
                 and beats.get(clip.clip_id) in planned
-                and (clip.source_role or roles.get(clip.clip_id.removeprefix("clip_"))) == "footage"
-                and clip.heading.startswith("@")
+                and (clip.source_role or roles.get(clip.clip_id.removeprefix("clip_")))
+                in ("footage", "creator_footage")
+                and (clip.heading.startswith("@") or clip.style_slot == "credit")
                 and not clip.body.strip()
             )
         )
@@ -599,6 +604,13 @@ def style_operations(
                         scene_id,
                         look,
                     )
+                    if plan is not None and context_credits:
+                        credit(
+                            span.beat,
+                            shot.from_frame,
+                            shot.duration,
+                            context_credits.get(shot.source.asset_id),
+                        )
         if line and not placed_between:
             length = min(card_frames, span.duration_in_frames)
             end = span.start_frame + span.duration_in_frames

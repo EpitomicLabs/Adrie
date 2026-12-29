@@ -29,8 +29,14 @@ from adrie_control_plane.domain.narration import (
     TranscriptSegment,
     folded,
 )
-from adrie_control_plane.domain.prompts import ACCUSED_RULE, BACKGROUND_NOTE, OTHER_MOMENT_NOTE
+from adrie_control_plane.domain.prompts import (
+    ACCUSED_RULE,
+    BACKGROUND_NOTE,
+    CONTEXT_NOTE,
+    OTHER_MOMENT_NOTE,
+)
 from adrie_control_plane.domain.skills import with_skills
+from adrie_control_plane.domain.studio_imports import FOOTAGE_ROLES, footage_role
 from adrie_control_plane.domain.style_templates import DEFAULT_DELIVERY, DeliveryRules
 from adrie_control_plane.voice.audio_tags import (
     sanitize_script_tags,
@@ -41,7 +47,6 @@ from adrie_control_plane.voice.audio_tags import (
 logger = logging.getLogger(__name__)
 
 STAGE = "narration_script"
-FOOTAGE_ROLES = frozenset({"footage", "creator_footage"})
 SLIDE_TEXT_LIMIT = 600
 PLATFORM_NAMES = {"youtube": "YouTube", "tiktok": "TikTok", "x": "X", "instagram": "Instagram"}
 FOOTAGE_TALK_LIMIT = 1500  # the section's discussion window (spec 2026-11-15, 9.3)
@@ -136,6 +141,12 @@ BACKGROUND_LINE = (
     "post is about. When you speak of it, call it reports by victims of this kind of case in "
     "general, and never say or imply that those reports, victims or losses belong to this person."
 )
+CONTEXT_LINE = (
+    "Tell separate incidents only in the footage beat. Its first sentence must say this is "
+    "another incident (kejadian lain). Never say or suggest the same person is involved, a "
+    "habit, or the company's fault. Give no month or year. Keep anyone accused there unnamed "
+    "and call them terduga."
+)
 OTHER_MOMENT_LINE = (
     "Some of the footage shows these people at other moments, not the event this post is about. "
     "Never tell it as part of the event or as having happened then; when you speak of it, say "
@@ -187,6 +198,7 @@ class ScriptFacts(StrictModel):
     comments: list[str] = Field(default_factory=list)
     footage_talk: list[FootageTalk] = Field(default_factory=list)
     slides: list[SlideFact] = Field(default_factory=list)
+    incidents: list[str] = Field(default_factory=list)
     background: bool = False  # some footage shows victims' reports in general
     other_moment: bool = False  # some footage shows these people at other moments
 
@@ -286,6 +298,11 @@ def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> 
     if facts.footage_talk:
         lines.append("What people say in other videos (auto-captions, may be misheard):")
         lines += [f"- from {talk.label}: {talk.text}" for talk in facts.footage_talk]
+    if facts.incidents:
+        lines.extend(facts.incidents)
+        lines.append(CONTEXT_LINE)
+    else:
+        lines.append("Do not claim it happened before.")
     if facts.background:
         lines.append(BACKGROUND_LINE)
     if facts.other_moment:
@@ -459,9 +476,12 @@ def build_script_request(
     The workspace's skills follow the prompt and come before the fact rules and the contract,
     so no skill can loosen what the answer must hold (spec 2026-11-29, 4.3)."""
     words = round(preset.target_seconds * preset.words_per_second)
+    guide = BEAT_GUIDE
+    if facts.incidents:
+        guide = {**guide, "footage": "tell the separate incident from the supplied facts."}
     lines = [
         f"Beats to write, in order: {', '.join(beats)}",
-        *(f"- {beat}: {BEAT_GUIDE[beat]}" for beat in beats),
+        *(f"- {beat}: {guide[beat]}" for beat in beats),
         f"Language: {preset.language}. Length: about {words} words in total "
         f"({preset.target_seconds} seconds).",
         *_fact_lines(facts, transcript),
@@ -640,6 +660,7 @@ def _sources(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> lis
         facts.platform,
         *facts.figures,
         *facts.comments,
+        *facts.incidents,
         *(talk.text for talk in facts.footage_talk),
         *(f"{slide.ocr_text} {' '.join(slide.objects)} {slide.summary}" for slide in facts.slides),
         " ".join(segment.text for segment in transcript),
@@ -721,20 +742,45 @@ def facts_from_materials(
         # Older runs stored comments raw, so emote tokens can still arrive here.
         comments=[text for comment in comments if (text := without_emotes(comment))],
         footage_talk=_footage_talk(materials),
+        incidents=[_incident(item) for item in materials.items if _is_context(item)],
         slides=_slides(materials),
         background=any(_is_background(item) for item in materials.items),
         other_moment=any(_is_other_moment(item) for item in materials.items),
     )
 
 
+def _is_context(item: Any) -> bool:
+    return (
+        item.role in FOOTAGE_ROLES
+        and footage_role(getattr(item, "description", None), getattr(item, "footage_role", None))
+        == "context"
+    )
+
+
+def _incident(item: Any) -> str:
+    description = (item.description or "").removeprefix(CONTEXT_NOTE).strip()
+    place, separator, seen = description.partition("):")
+    where = f" {place})" if separator and place.startswith("(") else ""
+    caption = item.caption or (seen if where else description)
+    return f"Separate incident{where}: {_clean(caption, 300) or 'no caption available'}"
+
+
 def _is_background(item: Any) -> bool:
     description = getattr(item, "description", None) or ""
-    return item.role in FOOTAGE_ROLES and description.startswith(BACKGROUND_NOTE)
+    return (
+        item.role in FOOTAGE_ROLES
+        and not _is_context(item)
+        and description.startswith(BACKGROUND_NOTE)
+    )
 
 
 def _is_other_moment(item: Any) -> bool:
     description = getattr(item, "description", None) or ""
-    return item.role in FOOTAGE_ROLES and description.startswith(OTHER_MOMENT_NOTE)
+    return (
+        item.role in FOOTAGE_ROLES
+        and not _is_context(item)
+        and description.startswith(OTHER_MOMENT_NOTE)
+    )
 
 
 def _slides(materials: Any) -> list[SlideFact]:
@@ -766,7 +812,9 @@ def _footage_talk(materials: Any) -> list[FootageTalk]:
             continue
         platform = PLATFORM_NAMES.get(item.platform or "", "Social media")
         kind = (
-            " (background)"
+            " (separate incident)"
+            if _is_context(item)
+            else " (background)"
             if _is_background(item)
             else " (another moment)"
             if _is_other_moment(item)
