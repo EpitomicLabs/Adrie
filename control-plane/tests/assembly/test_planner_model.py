@@ -178,3 +178,14 @@ def test_the_prompt_places_footage_talk_and_a_second_angle() -> None:  # spec 20
     assert "WHAT EACH VIDEO SAYS" in SYSTEM_PROMPT
     assert "retells what someone said in a footage video" in SYSTEM_PROMPT
     assert "same scene as the main video from another angle" in SYSTEM_PROMPT
+
+
+async def test_the_photo_rule_is_sent_only_with_photos() -> None:
+    recorder = Recorder([answer(GOOD), answer(GOOD)])
+    await ask(model(recorder))
+    await model(recorder).ask(
+        "SOURCES: ...", SHEETS, None, "[main] ...", PHRASES, SHOT_IDS, CARD_IDS, photos=True
+    )
+    without, with_photos = (b["messages"][0]["content"] for b in recorder.bodies)
+    assert "PHOTOS" not in without and "14. PHOTOS" in with_photos
+    assert with_photos.index("14. PHOTOS") < with_photos.index("For every phrase answer")

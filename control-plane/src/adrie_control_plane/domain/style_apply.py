@@ -562,12 +562,14 @@ def style_operations(
                 if len(sources) == 1 and sources[0].kind == "video":
                     # One movie keeps its own timing across a gap, as it played before.
                     only = sources[0]
+                    played = window_start - start
+                    if only.source_frames is not None:
+                        played %= max(1, only.source_frames - only.source_from_frame)
                     window_sources = [
-                        ShotSource(
-                            asset_id=only.asset_id,
-                            kind=only.kind,
-                            source_from_frame=only.source_from_frame + (window_start - start),
-                            source_frames=only.source_frames,
+                        replace(
+                            only,
+                            source_from_frame=only.source_from_frame + played,
+                            restart_from=only.source_from_frame,
                         )
                     ]
                 shots = plan_shots(

@@ -9,6 +9,7 @@ calls `narration_voice` after it.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import re
@@ -724,6 +725,40 @@ async def fetch_planner_asset(
     return target, record.asset.to_asset_ref()
 
 
+async def planner_photo(
+    studio: Any,
+    fetch: Any,
+    upload: Any,
+    project_id: str,
+    document_id: str,
+    item_id: str,
+    directory: Path,
+) -> tuple[Path, AssetRef] | None:
+    """A photo of the post for the planner. A phone gallery's screen is cut to its photo and
+    stored as a picture of its own: cropped on the timeline it would sit low in an empty frame."""
+    from PIL import Image
+
+    from adrie_control_plane.assembly.planner_shots import phone_photo
+
+    asset = await studio.material_asset(project_id, document_id, item_id)
+    fetched = await fetch(project_id, asset.asset_id, directory)
+    if fetched is None:
+        return None
+    path, _ = fetched
+    box = await asyncio.to_thread(phone_photo, path)
+    if box is None:
+        return fetched
+
+    def cut() -> Path:
+        target = directory / f"{asset.asset_id}-photo.png"
+        with Image.open(path) as picture:
+            picture.convert("RGB").crop(box).save(target)
+        return target
+
+    target = await asyncio.to_thread(cut)
+    return target, await upload(project_id, target.read_bytes(), "image/png")
+
+
 def build_narration_activities(settings: Any, media: Any) -> NarrationActivities:
     """The production ports, on the worker's editor database and media store."""
     import functools
@@ -815,6 +850,21 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
     ) -> tuple[Path, AssetRef] | None:
         return await fetch_planner_asset(assets, media, project_id, asset_id, directory)
 
+    async def store_photo(project_id: str, data: bytes, media_type: str) -> AssetRef:
+        # The same cut is the same asset: a draft planned again keeps its picks.
+        checksum = f"sha256:{hashlib.sha256(data).hexdigest()}"
+        held = await assets.find_ready_by_checksum(project_id=project_id, checksum=checksum)
+        if held is not None:
+            return held.asset.to_asset_ref()
+        return await upload_audio(project_id, data, media_type)
+
+    async def photo(
+        project_id: str, document_id: str, item_id: str, directory: Path
+    ) -> tuple[Path, AssetRef] | None:
+        return await planner_photo(
+            studio, fetch_asset, store_photo, project_id, document_id, item_id, directory
+        )
+
     planner = None
     if settings.ADRIE_PLANNER_ENABLED:
         from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
@@ -834,6 +884,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             settings.ADRIE_FFPROBE,
             faces=_face_reader(settings),
             people=_card_people(database),
+            photo=photo,
         )
 
     async def transcribe(video: Path) -> list[TranscriptSegment]:

@@ -24,6 +24,8 @@ class ShotSource:
     #: The asset's whole length in frames; None for a still.
     source_frames: int | None
     item_id: str | None = None
+    #: Where a movie that has run out starts again; None is `source_from_frame`.
+    restart_from: int | None = None
 
 
 @dataclass(frozen=True)
@@ -137,8 +139,14 @@ def plan_shots(
             order = [(turn + offset) % len(sources) for offset in range(len(sources))]
             chosen = next((index for index in order if left(index) >= remaining), None)
             only = sources[0]
-            if chosen is None and len(sources) == 1 and only.source_frames is not None:
-                # One movie plays out, then holds its last frame, as narration does.
+            again = only.source_from_frame if only.restart_from is None else only.restart_from
+            if (
+                chosen is None
+                and len(sources) == 1
+                and only.source_frames is not None
+                and only.source_frames - again < remaining
+            ):
+                # A movie shorter than one shot plays out and holds: restarted, it would flicker.
                 start_at = min(cursor[0], only.source_frames - 1)
                 shots.append(Shot(position, remaining, only, start_at, hold=True))
                 cursor[0] = only.source_frames
@@ -146,7 +154,7 @@ def plan_shots(
             if chosen is None:
                 # Every movie has run out: start them again, then take what the longest can give.
                 for index, source in enumerate(sources):
-                    cursor[index] = source.source_from_frame
+                    cursor[index] = again if len(sources) == 1 else source.source_from_frame
                 chosen = max(order, key=left)
             take = int(min(remaining, left(chosen)))
             if take <= 0:

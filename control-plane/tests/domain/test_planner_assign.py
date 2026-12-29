@@ -191,3 +191,61 @@ def test_a_style_cap_lets_a_shorter_shot_cover_a_long_phrase() -> None:
     assert pick_bases([ph(base=["S9"])], podcast, [4.0], set(), cap_seconds=1.5) == ["S9"]
     short = {"S10": shot("S10", "f3", "footage", 0.0, 1.2, "@curhatbang")}
     assert pick_bases([ph(base=["S10"])], short, [4.0], set(), cap_seconds=1.5) == [None]
+
+
+PHOTO = PlanShot(
+    shot_id="S50", asset_id="photo", source="photo", start_seconds=0.0, end_seconds=10.0
+)  # fmt: skip
+WITH_PHOTO = PLAN.model_copy(update={"shots": [*SHOT_LIST, PHOTO]})
+
+
+def _photo_run(phrases: list[PlanPhrase], used: set[str], main_frames: int = 60):  # type: ignore[no-untyped-def]
+    windows = [(i * 45, (i + 1) * 45) for i in range(len(phrases))]
+    beat = assign_beat(
+        "main", phrases, windows, WITH_PHOTO, FPS, "main_asset", 0, True, used,
+        {"main_asset": main_frames},
+    )  # fmt: skip
+    return [s.from_frame for s in beat.shots if s.asset_id == "photo"]
+
+
+def test_a_photo_of_the_post_covers_the_main_video_once_it_has_run_out() -> None:
+    # edoc_b6dad6b9: an 8 s video under 37 s of voice held one frame while the photo sat unused.
+    assert _photo_run([ph(), ph(), ph(), ph()], set()) == [45]
+
+
+def test_a_photo_never_covers_a_main_video_that_still_plays() -> None:
+    assert _photo_run([ph(), ph()], set(), main_frames=9000) == []
+
+
+def test_a_photo_the_planner_chose_waits_for_its_phrase() -> None:
+    assert _photo_run([ph(), ph(), ph(), ph(base=["S50"])], set()) == [135]
+
+
+def test_a_photo_shown_in_an_earlier_beat_does_not_return() -> None:
+    assert _photo_run([ph(), ph(), ph()], {"S50"}) == []
+
+
+def test_a_main_video_that_has_run_out_starts_again_instead_of_standing_still() -> None:
+    windows = [(i * 45, (i + 1) * 45) for i in range(4)]
+    beat = assign_beat(
+        "main", [ph(), ph(), ph(), ph(base=["S2"])], windows, PLAN, FPS, "main_asset", 0, True,
+        set(), {"main_asset": 100},
+    )  # fmt: skip
+    # S2 starts at frame 90 of 100: it moves up until the phrase is filled.
+    assert [(s.source_from_frame, s.hold) for s in beat.shots] == [
+        (0, False), (45, False), (0, False), (55, False),
+    ]  # fmt: skip
+
+
+def test_a_photo_takes_the_longest_phrase_after_the_main_video_ran_out() -> None:
+    # Its first free phrase lasted 1.07 s on edoc_b6dad6b9: too short to read a photo.
+    windows = [(0, 90), (90, 122), (122, 210), (210, 250)]
+    beat = assign_beat(
+        "main", [ph(), ph(), ph(), ph()], windows, WITH_PHOTO, FPS, "main_asset", 0, True, set(),
+        {"main_asset": 100},
+    )  # fmt: skip
+    assert [s.from_frame for s in beat.shots if s.asset_id == "photo"] == [122]
+
+
+def test_a_photo_is_not_spent_under_a_card() -> None:
+    assert _photo_run([ph(), ph(overlay="C2"), ph()], set()) == [90]

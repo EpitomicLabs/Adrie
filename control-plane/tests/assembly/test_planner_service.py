@@ -14,7 +14,11 @@ from adrie_control_plane.assembly.planner_service import Planner
 from adrie_control_plane.domain.edit_document_v2 import AssetRef
 from adrie_control_plane.domain.narration import TranscriptSegment
 from adrie_control_plane.domain.planner import BeatPlan, DraftPlan, PlanPhrase, words_key
-from adrie_control_plane.domain.studio_imports import StudioMaterial, StudioMaterials
+from adrie_control_plane.domain.studio_imports import (
+    COVER_TITLE,
+    StudioMaterial,
+    StudioMaterials,
+)
 from adrie_control_plane.voice.ports import WordTiming
 from tests.assembly.test_narration_timeline import draft
 
@@ -502,3 +506,56 @@ def test_the_prompt_allows_a_context_cutaway_over_a_talking_head() -> None:
 
     assert "13. Context cutaway over a talking head." in SYSTEM_PROMPT
     assert "it may still show an outside person named in SOURCES" in SYSTEM_PROMPT
+
+
+def _slide(item_id: str, label: str) -> StudioMaterial:
+    return StudioMaterial(
+        item_id=item_id, role="slide", label=label, media_kind="image", disposition="excluded",
+        description="A taxi in traffic.", ocr_text="ZZ55470",
+    )  # fmt: skip
+
+
+async def _with_photos(items: list[StudioMaterial], copy: Any) -> tuple[Any, list[dict[str, Any]]]:
+    seen: list[dict[str, Any]] = []
+
+    class Photos(Model):
+        async def ask(self, sources, sheets, cards, script, phrases, shot_ids, card_ids, **extra):  # type: ignore[no-untyped-def]
+            seen.append({"sources": sources, "sheets": [s.source for s in sheets], **extra})
+            return await super().ask(sources, sheets, cards, script, phrases, shot_ids, card_ids)
+
+    materials = MATERIALS.model_copy(update={"items": [*MATERIALS.items, *items]})
+    made = Planner(
+        Store(), Fetcher(), Photos(), "ffmpeg", "ffprobe", detect=Detect(), frames=frames,
+        photo=copy,
+    )  # fmt: skip
+    plan = await made.plan("project_001", DOC, draft(), materials, [voice("main", "satu dua")])
+    return plan, seen
+
+
+async def test_the_posts_own_photos_are_offered_and_title_cards_are_not() -> None:
+    copied: list[str] = []
+
+    async def copy(project: str, _document: str, item_id: str, directory: Path) -> Any:
+        copied.append(item_id)
+        return await Fetcher()(project, "asset_card_photo", directory)
+
+    plan, seen = await _with_photos(
+        [_slide("slide_000", "Slide 1"), _slide("slide_001", COVER_TITLE)], copy
+    )
+    photos = [s for s in plan.shots if s.source == "photo"]
+    assert copied == ["slide_000"] and [s.asset_id for s in photos] == ["asset_card_photo"]
+    assert "asset_card_photo" in {a.asset_id for a in plan.assets}
+    assert seen[0]["photos"] is True and seen[0]["sheets"][-1] == "PHOTOS"
+    assert (
+        f"{photos[0].shot_id}: shows A taxi in traffic.; text on it: ZZ55470"
+        in (seen[0]["sources"])
+    )
+
+
+async def test_a_photo_that_cannot_be_copied_leaves_the_plan_as_it_was() -> None:
+    async def copy(_project: str, _document: str, _item: str, _directory: Path) -> Any:
+        raise RuntimeError("store down")
+
+    plan, seen = await _with_photos([_slide("slide_000", "Slide 1")], copy)
+    assert plan is not None and {s.source for s in plan.shots} <= {"main", "footage"}
+    assert "photos" not in seen[0] and "PHOTOS" not in seen[0]["sources"]
