@@ -1,7 +1,7 @@
 # Footage by angle: views beside the event
 
-Date: 2026-12-29. Size: a project, in one branch (`feat/wider-footage`). Status: draft, awaiting
-operator approval. Approach A was chosen by the operator on 2026-12-29.
+Date: 2026-12-29. Size: a project, in one branch (`feat/wider-footage`). Status: approved by
+the operator on 2026-12-29 to build up to a local commit; push, deploy and a run each need their own yes.
 
 ## Intent
 
@@ -151,10 +151,10 @@ at the meeting. An angle's clip is stored with the names its caption says and wi
 - More angles mean more searches: up to 8 in round one and 4 in round two, against 8 and 6 allowed
   today. The last run used 7 in all, so a run can reach the platforms more often than it does now.
 
-- The viewer sees no label: the note guides the planner and the script only. A month on the screen
-  is a separate change to the picture and needs the operator's decision.
+- The viewer sees no label. The operator decided on 2026-12-29 against a month or year on the screen
+  for older clips; the note guides the planner and the script only.
 
-## Calls made while writing, for the operator to correct
+## Calls made while writing, accepted by the operator with the design
 
 - Several chosen faces switch on the searches for the other people; one chosen face does not.
 - Reused clips from the library are limited to 2 on these runs.
