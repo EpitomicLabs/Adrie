@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Offer the "it happened again" title when a caption says "hit by" our side
+
+- What was wrong, seen on the first real run with a separate incident: the title "... diduga berulah lagi" was not offered. The model read the earlier caption right in five calls of five ("ditabrak dari belakang oleh armada taksi hijau"), and `_accuses` refused it each time: the word "ditabrak" made it take our side for the one that was hit. The same script opened with "Kejadian lain, ...", which called the story itself another incident.
+- What changed (`application/narration_script.py`): after "oleh" stands who did it. The words count as an accusation when that is this story's own company, or its kind of company ("taksi") while the one that was hit is not of that kind. "Mobil" or "sopir" alone, another brand, a kind the story never names, and a denial are still refused. An opening that calls its own story another incident is asked again and, if it stays, dropped.
+- How common: 10 of 65 stored captions with such a verb name the doer after "oleh".
+- Checked with the real model on that run, title step only: "Taksi hijau diduga berulah lagi, kali ini di Margonda" is offered with the caption's words as its ground, and "Kejadian lain" is gone from the first title.
+- Tests: 19 new cases, each seen failing first; 12 deliberate breaks, all caught.
+- Way back: revert this commit; the title choice disappears again, nothing else depends on it.
+
 ## 2026-12-30 - Keep a comment card readable, whole and steady
 
 - What was wrong, counted on nine stored drafts cut again with the code before this change (six of them show cards, 30 card clips): in the kinetic style a card with no picture of its own under it sat in the middle of the frame, where that style's captions run, and they covered its text for 8.9 s; in the other style the slow push in made a card as wide as the frame grow past its edges, so profile pictures and emoji were cut for 29.9 s; and one card over several phrases was placed as several clips, so it jumped or its move began again 12 times.

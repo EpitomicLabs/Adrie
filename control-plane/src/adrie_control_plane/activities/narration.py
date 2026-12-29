@@ -33,6 +33,7 @@ from adrie_control_plane.application.narration_script import (
     ScriptInvalid,
     again_fits,
     again_request,
+    another_story,
     build_script_request,
     clean_opening,
     disputed_numbers,
@@ -266,7 +267,7 @@ async def _spoken_title(
     again: list[OpeningChoice] = []
 
     def unfounded(line: str) -> bool:
-        return unfounded_again(line, facts, transcript)
+        return another_story(line) or unfounded_again(line, facts, transcript)
 
     async def check(other: bool) -> None:
         try:
@@ -291,7 +292,7 @@ async def _spoken_title(
 
     async def side(incident: EarlierIncident) -> tuple[EarlierIncident, str, list[str]] | None:
         try:
-            told = parse_side(await complete(*side_request(facts, incident)), incident)
+            told = parse_side(await complete(*side_request(facts, incident)), incident, facts)
         except Exception as error:
             logger.warning("earlier incident check failed: %s", type(error).__name__)
             return None
