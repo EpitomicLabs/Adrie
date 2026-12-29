@@ -15,7 +15,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
 )
 from adrie_control_plane.domain.planner_assign import BeatAssignment, PlannedCard, PlannedShot
 from adrie_control_plane.domain.story_beats import beat_spans, clip_beats
-from adrie_control_plane.domain.style_apply import style_operations
+from adrie_control_plane.domain.style_apply import PLANNER_CLIP, style_operations
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
 from tests.assembly.test_narration_timeline import PRESET, ROLES, VOICES, draft, payload, voiced
 from tests.domain.test_timeline_operations import op
@@ -376,19 +376,78 @@ def test_planned_beat_places_shots_cards_and_credits() -> None:
     assert (moved.position.x, moved.position.y, moved.position.scale) == CARD_PLACE
 
 
-def test_a_full_card_fills_the_screen() -> None:
-    before = narrated()
-    plan = reactions_plan(before)
+def card_plan(document: EditDocumentV2, *cards: tuple[int, int, bool]) -> BeatAssignment:
+    """The reactions beat with one comment card shown over the given stretches."""
+    plan = reactions_plan(document)
     start = plan.phrase_starts[0]
-    full = BeatAssignment(
-        "reactions",
-        plan.shots,
-        [PlannedCard(start, 30, "asset_card_a", "comment_card_001", True)],
-        plan.phrase_starts,
-    )
-    after = styled(before, B, assignments={"reactions": full})
-    card = next(c for c in videos(after, "asset_card_a") if c.from_frame == start and not c.locked)
+    placed = [
+        PlannedCard(start + a, n, "asset_card_a", "comment_card_001", full) for a, n, full in cards
+    ]
+    return BeatAssignment("reactions", plan.shots, placed, plan.phrase_starts)
+
+
+def planned_cards(document: EditDocumentV2) -> list[TimelineVideoClip]:
+    return [c for c in videos(document, "asset_card_a") if PLANNER_CLIP.fullmatch(c.clip_id)]
+
+
+def test_a_full_card_fills_the_screen_and_stays_whole() -> None:
+    before = narrated()
+    after = styled(before, A, assignments={"reactions": card_plan(before, (0, 30, True))})
+    (card,) = planned_cards(after)
     assert card.position is None and card.fit == "contain"
+    # The push in ends at the full width: past it the text and faces at its edges were cut off.
+    assert [round(m.scale, 3) for m in card.moves] == [round(1 / 1.12, 3), 1.0]
+
+
+def test_no_card_sits_under_the_captions_in_the_middle_of_the_frame() -> None:
+    # Two of seven stored style B drafts had 7 and 8.5 s of captions over a card's own text.
+    before = narrated()
+    after = styled(before, B, assignments={"reactions": card_plan(before, (0, 30, True))})
+    (card,) = planned_cards(after)
+    assert card.position is not None
+    assert (card.position.x, card.position.y, card.position.scale) == CARD_PLACE
+
+
+def test_one_card_over_two_phrases_is_one_clip() -> None:
+    # Cut in two, the card jumped back to where its move began.
+    before = narrated()
+    plan = card_plan(before, (0, 30, False), (30, 40, False))
+    (card,) = planned_cards(styled(before, A, assignments={"reactions": plan}))
+    assert (card.from_frame, card.duration_in_frames) == (plan.phrase_starts[0], 70)
+    # In style B both places are the same one.
+    plan = card_plan(before, (0, 30, True), (30, 40, False))
+    assert len(planned_cards(styled(before, B, assignments={"reactions": plan}))) == 1
+    # Another place, or a pause between, keeps two.
+    assert len(planned_cards(styled(before, A, assignments={"reactions": plan}))) == 2
+    plan = card_plan(before, (0, 30, False), (31, 39, False))
+    assert len(planned_cards(styled(before, A, assignments={"reactions": plan}))) == 2
+
+
+def test_two_cards_in_a_row_stay_two() -> None:
+    before = narrated()
+    plan = card_plan(before, (0, 30, False), (30, 40, False))
+    other = dataclasses.replace(plan.cards[1], asset_id="asset_main")
+    plan = dataclasses.replace(plan, cards=[plan.cards[0], other])
+    after = styled(before, A, assignments={"reactions": plan})
+    assert [c.duration_in_frames for c in planned_cards(after)] == [30]
+    assert any(
+        c.from_frame == other.from_frame and PLANNER_CLIP.fullmatch(c.clip_id)
+        for c in videos(after, "asset_main")
+    )
+
+
+def test_only_a_card_as_wide_as_the_frame_is_kept_from_growing() -> None:
+    before = narrated()
+    small = card_plan(before, (0, 30, False))
+    (card,) = planned_cards(styled(before, A, assignments={"reactions": small}))
+    assert [m.scale for m in card.moves] == [1.0, 1.12]
+    # A tall card is enlarged on purpose: it scrolls from its top to its end.
+    data = payload()
+    next(a for a in data["asset_refs"] if a["asset_id"] == "asset_card_a")["height"] = 4000
+    tall = narrated(data)
+    plan = card_plan(tall, (0, 30, True))
+    (card,) = planned_cards(styled(tall, A, assignments={"reactions": plan}))
+    assert [(m.scale, m.y) for m in card.moves] == [(1.6, 0.3), (1.6, -0.3)]
 
 
 def test_import_credits_are_replaced_but_locked_ones_stay() -> None:  # Review Focus 4

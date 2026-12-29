@@ -106,6 +106,24 @@ def b_roll_overlaps(document: EditDocumentV2) -> list[tuple[str, str]]:
     return pairs
 
 
+def _joined(cards: Sequence[PlannedCard], middle_free: bool) -> list[PlannedCard]:
+    """The planned cards as they are placed: none in the middle of the frame when the captions run
+    there, and one card over phrases in a row as one clip, so its move does not start again."""
+    out: list[PlannedCard] = []
+    for card in cards:
+        card = replace(card, full=card.full and middle_free)
+        last = out[-1] if out else None
+        if (
+            last is not None
+            and (last.asset_id, last.full) == (card.asset_id, card.full)
+            and last.from_frame + last.duration == card.from_frame
+        ):
+            out[-1] = replace(last, duration=last.duration + card.duration)
+        else:
+            out.append(card)
+    return out
+
+
 def style_operations(
     document: EditDocumentV2,
     template: StyleTemplate,
@@ -155,8 +173,20 @@ def style_operations(
         )
         return look.tall_move if tall and look.tall_move is not None else look.move
 
-    def look_on(clip_id: str, asset_id: str, duration: int, look: BeatLook, *, card: bool) -> None:
+    def look_on(
+        clip_id: str,
+        asset_id: str,
+        duration: int,
+        look: BeatLook,
+        *,
+        card: bool,
+        whole: bool = False,
+    ) -> None:
         moves = move_preset(moved(asset_id, look), duration, fps)
+        if whole and moves and not any(m.x or m.y for m in moves):
+            # A card as wide as the frame: a zoom past it would cut its text at the edges.
+            peak = max(m.scale for m in moves)
+            moves = [m.model_copy(update={"scale": m.scale / peak}) for m in moves]
         # A kept card takes absolute values, so a switch leaves nothing of the last style.
         if moves or card:
             operations.append(
@@ -323,7 +353,14 @@ def style_operations(
                 source_role=_BEAT_ROLE[beat],  # type: ignore[arg-type]
             )
         )
-        look_on(clip_id, planned_card.asset_id, planned_card.duration, look, card=True)
+        look_on(
+            clip_id,
+            planned_card.asset_id,
+            planned_card.duration,
+            look,
+            card=True,
+            whole=planned_card.full,
+        )
 
     # The last style's cards go first: a new style, or a re-voice, places its own.
     old_cards = {
@@ -428,7 +465,7 @@ def style_operations(
     for beat, plan in planned.items():
         if b_roll_track is None or not template.beats[beat].use:
             continue  # nowhere to show it: the card stays where it is
-        for planned_card in plan.cards:
+        for planned_card in _joined(plan.cards, template.captions.style != "kinetic"):
             same = [
                 c for c in movable if c.asset_id == planned_card.asset_id and c.clip_id not in gone
             ]
