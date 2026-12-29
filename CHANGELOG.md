@@ -23,7 +23,7 @@ All notable changes to this project will be documented in this changelog.
 - The real post says "saya suapin lagi" (told once more), which passed as ground for "again". A bare "lagi" at the end of a phrase in the post no longer counts.
 - **Not checked:** whether a new Margonda run keeps an earlier clip: the stored draft holds only the same-day one, so it cannot offer this opening. Also how the sentence reads to the operator.
 - **Rollback:** nothing new is stored.
-- **Next steps:** one script on the Margonda story, and a voice only once the opening is among its choices (operator, 2026-12-29); then push, pull request and deploy, each with its own yes.
+- **Next steps:** rehearse the rollback on a copy of the database, deploy, then a new Margonda run that stops at the script; a voice only once the opening is among its choices (operator, 2026-12-29).
 
 ## 2026-12-29 - Give footage two roles: this story, or context
 
