@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Let a picture stay while the story stays on it, switched off
+
+- Branch `feat/hold-pictures`, on top of `fix/credit-overlap`. The operator chose the held version of two cuts of one draft; that one was cut by hand. Now Adrie can do it by itself ([design](docs/superpowers/specs/2026-12-30-hold-pictures-design.md)).
+- **Off in both built-in styles** until the operator has judged automatic cuts of stories other than that one. A style turns it on with `cuts.hold_seconds`.
+- **Now**, with a value, a second text question asks per phrase whether it is still about the same thing. If so, the picture stays, up to the style's limit and only while its own scene lasts. No answer within 25 s means today's cut.
+- **Why:** the operator preferred it. The numbers alone give no reason: counted as a viewer sees them, pictures of 4 s and more fill 47% of 27 stored drafts and 48% of seven reference reels. A first count said otherwise, because it took every placed piece for a picture.
+- **Measured** on 9 drafts not used for the wording, against two blind raters: 133 of 155 phrases right (86%, bar 80%), 0 of 53 held wrongly, 80 of 102 held. Fewer pictures are seen in all nine automatic cuts, 178 to 144 together.
+
+Two faults of today's product were found on the way. Both fixes are on, whatever the style:
+
+- **Black screen at the end of a part.** A draft cut again with a plan that places fewer shots was filled only where the old clips had been: 3 of 9 replays held 1.1 to 4.6 s of black. The part is now filled to its last frame: 0 of 9. A new voice alone (26 drafts) and a style change (26 drafts) had none before and have none now.
+- **Comments lost when a script is written again.** The planner gives the comment cards it places names of its own, and the script looked cards up by the old name. 13 of 13 stored drafts with such cards sent the writer no comments, and test scripts then said nobody had commented. Cards are now also known by their picture: all 13 send them, and the other 16 requests are unchanged, word for word.
+- **Checks:** 6,666 Python tests passed and 274 skipped, Ruff clean. 44 deliberate breaks were each caught, and the unbroken control passed; the first round had missed 12, which gave new tests or removed conditions without effect. The six example videos hold no black stretch. Dashboard tests, types and build run in CI; only generated types changed there.
+- **Not in this change:** a main video's closing logo card can be used as a picture, and captions burned into a source can lie under Adrie's own. Both were seen on the example cuts and were there before.
+- **Rollback:** back to `cf34b7ab`. While the hold is off nothing new is stored. After a style has used it, clear the plans that hold first: the older image cannot read them and then cuts on phrases without a plan.
+- **Deploy record of `fix/credit-overlap`:** `cf34b7ab` runs on the VPS since 2026-12-29 18:11 UTC (api, worker; web `66290b53`; renderers `3e2badd5`; schema 0044), PR #233.
+- **Next steps:** deploy the two fixes; the operator judges three automatic pairs (flood, burglary, film award) and says whether Style A and Style B get a value.
+
 ## 2026-12-29 - Keep source credits off one another
 
 - The planner added a credit per shot but left the imported main credit in place. A re-voice could also keep an old footage credit. The final narration cut now fits the automatic account credit around shots and labels before recording the cut. It prefers the main beat and aims for at least one second. Locked and hand-edited imports stay in place.

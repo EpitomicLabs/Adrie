@@ -7,12 +7,13 @@ That version was cut by hand. This design makes Adrie do it, switched off until 
 
 Measured on 2026-12-30:
 
-- In 32 stored drafts the middle picture lasts 2.33 s and 64 of 100 pictures last under 2.5 s. The rhythm is the style's (0.9 to 2.4 s), whatever is said.
-- In seven archived reference reels (threshold 0.3, which finds exactly the three known cuts of an eighth) the middle picture lasts 1.93 s, one in ten stays 6 s or
-  longer, and pictures of 4 s and more fill 48% of the time. The reference is not slower. It varies: lists are cut fast, a payoff or a text stays.
+- **Corrected after the build.** The first count took every placed piece for a picture. Pieces of one source that run on without a jump look like one picture. Counted as
+  seen, 374 pictures of 27 stored styled drafts last 2.37 s in the middle, and pictures of 4 s and more fill 47% of the time.
+- In seven archived reference reels (threshold 0.3, which finds exactly the three known cuts of an eighth) the middle picture lasts 1.93 s and pictures of 4 s and more fill 48%.
+  So today's cuts are neither faster nor more even than the reference, and the numbers alone are no reason for this change. The reason is the operator's choice between two cuts.
 - The operator's preferred cut holds 4.4 s on average and 6.6 s at most.
 
-So the length of a picture has to come from what is said. A longer fixed rhythm would miss that.
+What the numbers cannot show is when a picture stays. Today it stays where the main video happens to run on; here it stays because the sentence does.
 
 ## Approaches
 
@@ -26,7 +27,8 @@ So the length of a picture has to come from what is said. A longer fixed rhythm 
 
 - `CutRules.hold_seconds: float | None = None`. The longest a picture may be held. None, the default and the value in both built-in styles, is today's behaviour, with
   the planner's question unchanged word for word.
-- With a value, `HoldModel` asks the question after the plan is made and stored. `PlanPhrase.hold: bool = False` keeps the answer, also on a revoice with the same words.
+- With a value, `HoldModel` asks the question after the plan is made and stored, in a step with a deadline of its own (25 s), so a slow answer cannot cost the plan.
+  `PlanPhrase.hold: bool = False` keeps the answer, also on a revoice with the same words. An answer that leaves a phrase out counts as no answer.
 - In `assign_beat` a held phrase adds its time to the picture before instead of taking one of its own, as long as that picture's own scene lasts and the total stays within
   `hold_seconds`. When either ends, the phrase takes the next best picture of the one it held, or today's fallback.
 - A card on a held phrase enters over the held picture and lasts its own phrase, as today. A card that fills the screen is itself the picture, so a held phrase keeps it.
@@ -34,7 +36,8 @@ So the length of a picture has to come from what is said. A longer fixed rhythm 
   when the chosen piece is near the end, and never over a piece already shown or one a soundbite needs. The stored shots do not say which pieces belong together; neighbours of
   exactly one length are taken as one take, so two real takes of one length read as one.
 - Never held: the first phrase of a beat and a soundbite. A held phrase still gets its own best picture from the planner, used when the hold cannot go on.
-- `DraftPlan.holds`: whether the question was answered. A plan made without it keeps its pictures and gets only the question once a style holds.
+- `BeatPlan.holds`: whether the question was answered, per beat, so a beat written again asks only for itself. A plan made without it keeps its pictures and gets only the question once a style holds.
+- The running main video is held under the same limit, and only while it lasts. A held picture may repeat at most 0.1 s of what was shown, and it never moves a soundbite.
 - The four new fields are left out of stored data when unused: the models refuse unknown fields, so an older image must still read what a newer one wrote.
 
 ## Not in this change
@@ -52,4 +55,15 @@ cut on the next write. An image older than this change cannot read a plan that h
 1. Unit tests: off is byte for byte today's assignment; hold, limit, end of a take, card over a hold, soundbite, missing answer.
 2. The answers on stored narrations against blind labels of two agents, text only. Bars, set before: at least 8 in 10 agreed labels right, at most 1 in 10 agreed `new` phrases held,
    at least half of the agreed `same` phrases held. Result on 9 drafts not used for wording: 137 of 155 right (88%), 2 of 53 held wrongly, 86 of 102 held. Passed.
-3. Two automatic cuts of stories other than KRL, each beside today's cut with the same voice, for the operator.
+3. Three automatic cuts of stories other than KRL, each beside today's cut with the same voice, for the operator.
+
+## After the build
+
+- **Review by Codex** found seven faults: the question shared the plan's deadline, an incomplete answer passed, one answer replaced the others, a hold repeated frames, shifted a
+  soundbite, and ran the main video past its end or its limit. Each got a test that failed first. Deliberate breaks, 44 in the end, first went unnoticed in 12 cases; ten got a test, two were conditions
+  without any effect and were removed.
+- **The same exam through the product's own path:** 133 of 155 right (86%), 0 of 53 held wrongly, 80 of 102 held. All bars passed.
+- **Nine automatic cuts**, same plan and voice: fewer pictures seen in each, 178 to 144 together, such as 25 to 17 in the burglary story (mean 2.11 s to 3.10 s). The count matches
+  the cuts found in the rendered burglary and film award videos to within two.
+- **Found on the way, in today's product:** a draft cut again with a plan that places fewer shots kept a black stretch where the old clips were longer: 3 of 9 replays, 1.1 to 4.6 s.
+  Now the beat is filled to its last frame: 0 of 9.
