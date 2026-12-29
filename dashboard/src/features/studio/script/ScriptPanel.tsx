@@ -160,6 +160,8 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
         ? activeOpening.custom.trim()
         : (choices[activeOpening.pick]?.text ?? opening)
       : null;
+    // The estimate was made with the script's own opening; the voice is paid per character.
+    const characters = estimate ? estimate.characters + (chosenOpening || opening || "").length - (opening ?? "").length : 0;
     const customEmpty = Boolean(opening && activeOpening.pick === "custom" && !chosenOpening);
     const approveBody: NarrationDecision =
       opening && chosenOpening && chosenOpening !== opening
@@ -246,10 +248,6 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
                     placeholder={t("studio.narration.opening.customPlaceholder")}
                     maxLength={OPENING_MAX}
                     value={activeOpening.custom}
-                    onFocus={() =>
-                      activeOpening.pick !== "custom" &&
-                      setOpeningState({ key: scriptKey, pick: "custom", custom: activeOpening.custom })
-                    }
                     onChange={(event) =>
                       setOpeningState({ key: scriptKey, pick: "custom", custom: event.target.value })
                     }
@@ -287,8 +285,8 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
         <div className={FOOTER}>
           {estimate ? (
             <p className="flex flex-col gap-0.5 text-xs text-muted-ink">
-              <span>{t("studio.narration.estimate", { characters: estimate.characters, provider: PROVIDER_NAMES[estimate.provider] ?? estimate.provider })}</span>
-              <span className="text-faint">{estimate.usd == null ? t("studio.narration.unpriced") : t("studio.narration.price", { usd: estimate.usd.toFixed(4) })}</span>
+              <span>{t("studio.narration.estimate", { characters, provider: PROVIDER_NAMES[estimate.provider] ?? estimate.provider })}</span>
+              <span className="text-faint">{estimate.usd == null ? t("studio.narration.unpriced") : t("studio.narration.price", { usd: ((estimate.usd * characters) / (estimate.characters || 1)).toFixed(4) })}</span>
             </p>
           ) : null}
           <Button type="button" disabled={busy || customEmpty} size="sm"
@@ -297,7 +295,11 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
           </Button>
           <div className="flex gap-2">
             <Button type="button" disabled={busy} variant="outline" size="sm" className="flex-1"
-              onClick={() => act(() => client.decideNarration(projectId, documentId, { decision: "reject", note: note.trim() || null }))}>
+              onClick={() => act(async () => {
+                const next = await client.decideNarration(projectId, documentId, { decision: "reject", note: note.trim() || null });
+                setOpeningState({ key: "", pick: 0, custom: "" });
+                return next;
+              })}>
               {t("studio.narration.reject")}
             </Button>
             {cancel}

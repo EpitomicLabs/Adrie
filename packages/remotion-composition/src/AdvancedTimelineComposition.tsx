@@ -638,8 +638,18 @@ function TitleBuildCue({
   canvasWidth: number;
 }) {
   const frame = useCurrentFrame();
-  const words = cue.words && cue.words.length > 0 ? cue.words : null;
-  const sentence = cue.text || (words ? words.map((word) => word.text).join(" ") : "");
+  const spoken = cue.words && cue.words.length > 0 ? cue.words : null;
+  const said = spoken ? spoken.map((word) => word.text).join(" ") : "";
+  const sentence = cue.text || said;
+  // A text edited in Studio keeps the voice's timing, word by word.
+  const words =
+    spoken && sentence !== said
+      ? sentence.split(/\s+/).filter(Boolean).map((text, index) => ({
+          text,
+          from_frame: spoken[Math.min(index, spoken.length - 1)]!.from_frame,
+          accent: spoken.some((word) => word.accent && word.text === text),
+        }))
+      : spoken;
   return (
     <h1
       data-testid="title-build-cue"

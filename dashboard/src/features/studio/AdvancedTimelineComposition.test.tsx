@@ -1419,6 +1419,22 @@ test("title_build draws a long sentence smaller", () => {
   expect(Number.parseFloat((screen.getByRole("heading", { name: long }) as HTMLElement).style.fontSize)).toBeLessThan(60);
 });
 
+test("title_build draws the text a person edited, on the voice's timing", () => {
+  const words = [
+    { text: "Polisi", from_frame: 0, duration_in_frames: 10 },
+    { text: "menahan", from_frame: 10, duration_in_frames: 10, accent: true },
+  ];
+  currentFrame.value = 5;
+  render(
+    <AdvancedTimelineComposition document={titleBuildDocument("Polisi akhirnya menahan pelaku", words)} previewSources={TYPED_SOURCES} />,
+  );
+  const rendered = screen.getAllByTestId("title-build-word") as HTMLElement[];
+  expect(rendered.map((node) => node.textContent)).toEqual(["Polisi ", "akhirnya ", "menahan ", "pelaku"]);
+  // Words past the spoken ones come with the last of them.
+  expect(rendered.map((node) => node.style.opacity)).toEqual(["1", "0", "0", "0"]);
+  expect(rendered.map((node) => node.style.color)).toEqual(["#ffffff", "#ffffff", "#fcd34d", "#ffffff"]);
+});
+
 test("title_build without words shows its whole text at once", () => {
   render(
     <AdvancedTimelineComposition

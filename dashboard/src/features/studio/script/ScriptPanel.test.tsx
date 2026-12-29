@@ -408,3 +408,35 @@ test("approval opening controls speak Indonesian", () => {
   expect(screen.getByRole("radio", { name: "Tulis sendiri" })).toBeTruthy();
   expect(screen.getByText(/tuduhan/i)).toBeTruthy();
 });
+
+test("passing through the empty field by keyboard keeps the chosen opening", async () => {
+  const api = client();
+  render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Terduga pelaku ditahan di Pasar Senen" }));
+  fireEvent.focus(screen.getByRole("textbox", { name: "Write my own" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve and voice" })));
+  expect(api.decideNarration).toHaveBeenCalledWith("p", "edoc_1", {
+    decision: "approve", note: null, opening: "Terduga pelaku ditahan di Pasar Senen",
+  });
+});
+
+test("a refused script takes the typed opening with it, even when the same script comes back", async () => {
+  const props = { client: client() as never, projectId: "p", documentId: "edoc_1", onChange: () => {} };
+  const { rerender } = render(<ScriptPanel {...props} state={withOpening} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "Versi sendiri" } });
+  expect((screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement).checked).toBe(true);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reject" })));
+  rerender(<ScriptPanel {...props} state={structuredClone(withOpening)} />);
+  expect((screen.getByRole("textbox", { name: "Write my own" }) as HTMLInputElement).value).toBe("");
+  expect((screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement).checked).toBe(false);
+});
+
+test("the estimate follows the chosen opening", () => {
+  const priced = { ...withOpening, estimate: { ...withOpening.estimate!, characters: 100, usd: 0.1 } };
+  render(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={priced} onChange={() => {}} />);
+  expect(screen.getByText("About 100 characters · ElevenLabs")).toBeTruthy();
+  // The script's own opening has 42 characters.
+  fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "a".repeat(52) } });
+  expect(screen.getByText("About 110 characters · ElevenLabs")).toBeTruthy();
+  expect(screen.getByText(/0\.1100/)).toBeTruthy();
+});
