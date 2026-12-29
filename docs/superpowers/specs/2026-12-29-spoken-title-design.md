@@ -63,7 +63,32 @@ goes beyond the facts.
 - For the ten other stories and the three known ones, the old answers are those of the earlier test, whose
   instructions were the same word for word.
 
+## Third trial: does it grip (2026-12-29)
+
+The operator found the older question opening of a cut more gripping than the new statement. The instruction had given
+0 questions in 39 openings, and no trial had rated pull. Their criterion: it makes the viewer curious and it is pleasant
+to read. Bars were written before each round; the operator chose between shuffled pairs from new stories (stored
+captions), and Codex and Antigravity rated clearness and facts without knowing the origin.
+
+| Round | Wording | Operator chose new | First good, new / old | Natural to both, new / old | Second good |
+| --- | --- | --- | --- | --- | --- |
+| 6 | asks the open question, other wording of the other form | 8 of 10 | 8 / 9 of 12 | not asked | 6 of 8 |
+| 7 | settles who and what pulls first, fuller sentences | 1 of 9 | 9 / 9 of 10 | 5 / 6 of 10 | 7 of 8 |
+| 8 | that of round 6 again, frozen, plus the fixes below | 6 of 9, 1 tie | 8 / 6 of 10 | 4 / 6 of 10 | 9 of 10 |
+
+- Round 8 was to decide. Two of its bars were missed: 7 of 9 pairs, and natural at least as often as the old wording
+  (Codex 7 and 6, Antigravity 4 and 6). The operator was shown both misses and chose the new wording. Guilt told as
+  fact: 0 of 33 sentences, two accusation stories among them.
+- Round 6 picked the wording, so only round 8 is an unbiased count, and 9 pairs are few.
+- Not built: a reader that sees the sentence without the facts. It flagged 0 of 11 sentences known to be unclear.
+- Fixed in code on the way: "anak-anak ini" gets a second look that names them (2 of 2 stored sentences); a check that
+  only takes everyday words out (itu, kok, nggak) changes nothing; a second wording that only adds a question mark is
+  dropped; beats answered as an object are read (1 of 10 scripts in round 7, and 1 of 10 from the old code in round 8).
+
 ## Limits
+
+- A question can be forced onto a plain event ("Bantuan ban kempes pakai kostum karakter?"). The second wording is
+  then a statement, and the person approves or writes the opening before any voice.
 
 - 55 characters are asked for, 72 accepted. The letters are 84 px, or as much smaller as three lines need,
   counted with the font's own letter widths: a rendered sentence of 55 characters took five lines at 84 px.
