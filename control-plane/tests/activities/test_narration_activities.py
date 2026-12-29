@@ -1117,3 +1117,23 @@ def test_a_second_look_that_runs_out_of_time_keeps_the_first_check(
     built.provider.complete_json = respond
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
     assert seen["store"].script.opening_choices[0].checked
+
+
+@pytest.mark.parametrize(
+    ("written", "checked", "shown"),
+    [
+        ("Ikan di pasar itu dilarang?", "Ikan di pasar dilarang?", "Ikan di pasar itu dilarang?"),
+        ("Ikan kok nggak dijual?", "Ikan tidak dijual?", "Ikan kok nggak dijual?"),
+        ("Ikan pasti hilang", "Ikan diduga hilang", "Ikan diduga hilang"),
+        ("Ikan nggak hilang", "Ikan hilang", "Ikan hilang"),
+        ("Ikan itu hilang?", "Ikan hilang", "Ikan hilang"),
+    ],
+)
+def test_a_check_that_only_takes_the_tone_out_changes_nothing(
+    written: str, checked: str, shown: str
+) -> None:
+    answer = _long_answer(150) | {"opening": written}
+    built, seen = styled_ports(answers=[answer, {"opening": checked}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == shown and script.opening_choices[0].checked

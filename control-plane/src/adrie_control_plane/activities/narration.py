@@ -29,6 +29,7 @@ from adrie_control_plane.application.narration_script import (
     build_script_request,
     clean_opening,
     facts_from_materials,
+    only_tone_differs,
     opening_check_request,
     opening_draft,
     other_opening_request,
@@ -54,6 +55,7 @@ from adrie_control_plane.assembly.narration_timeline import (
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2
 from adrie_control_plane.domain.narration import (
     BEAT_ORDER,
+    OPENING_MAX,
     NarrationMark,
     NarrationPreset,
     NarrationRevoiceInput,
@@ -248,6 +250,8 @@ async def _spoken_title(
             if line:
                 result = await complete(*opening_check_request(line, facts, transcript))
                 choice = found[other] = parse_opening_check(result, facts, transcript)
+                if choice and len(line) <= OPENING_MAX and only_tone_differs(line, choice.text):
+                    choice.text = line
                 if choice and (again := second_look(choice.text, facts)):
                     result = await complete(
                         *opening_check_request(choice.text, facts, transcript, again)

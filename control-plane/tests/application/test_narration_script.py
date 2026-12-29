@@ -900,6 +900,35 @@ def test_a_second_opening_must_say_something_else(first: str, second: str, same:
     assert says_the_same(first, second) is same
 
 
+def test_the_two_openings_are_a_question_and_a_statement() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    _, asked = ns.other_opening_request("Warga protes", FACTS, TRANSCRIPT, "id")
+    assert "Write one other opening, this time a question" in asked
+    _, told = ns.other_opening_request("Parkir di sini dilarang?", FACTS, TRANSCRIPT, "id")
+    assert "Write one other opening, this time a statement" in told
+    assert not ns.says_the_same("Warga protes parkir mahal", "Kenapa parkir mahal, warga protes?")
+    assert ns.says_the_same("Mahasiswa demo pakai tomat", "Mahasiswa demo pakai tomat?")
+
+
+@pytest.mark.parametrize(
+    ("opening", "clear"),
+    [
+        ("Anak-anak ini mandi di sungai saat langit oranye", False),
+        ("Kenapa warga ini protes?", False),
+        ("Anak-anak Kalimantan mandi di sungai", True),
+        ("AS serang Iran Sabtu ini?", True),
+        ("Harga beras naik lagi tahun ini", True),
+    ],
+)
+def test_an_opening_that_points_at_someone_unseen_gets_a_second_look(
+    opening: str, clear: bool
+) -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    assert (second_look(opening, ScriptFacts(title="Kabar")) is None) is clear
+
+
 def test_beats_written_as_an_object_are_read_like_the_list() -> None:
     """Trial of 2026-12-29: one of ten scripts came as {"main": text}, whole but refused."""
     preset = NarrationPreset()

@@ -59,8 +59,12 @@ OPENING = (
     "as its title. 4 to 10 words, at most 55 characters, in the narration's language, in "
     "everyday speech, from the facts only. Someone who has seen nothing else must learn from "
     "this sentence alone who or what the story is about, and what happened or what is claimed "
-    "or asked. Build it on the most unexpected part of the facts: a contrast, a telling detail, "
-    "or the question the story answers. Never a call to look or imagine, a bare reaction, a "
+    "or asked. It has to make them want the rest: open on what people argue or wonder about, on "
+    "two things that do not fit together, or on the detail nobody expects, and leave the answer "
+    'for the voice. "Penumpang KRL protes pedagang bawa barang" sums the news up and is flat; '
+    '"Bawa barang dagangan banyak di KRL itu dilarang?" makes people stay. Ask only when the '
+    "story holds that question; else state the contrast or the detail. Never a call to look or "
+    "imagine, a bare reaction, a "
     "metaphor, or a mention of the video itself. It is a complete, natural sentence, the way a "
     "person would tell a friend the news, not a string of keywords. A question sounds like "
     "someone wondering aloud. Every word needs a basis in the facts: add no amount, degree, "
@@ -77,20 +81,25 @@ OPENING_CONTRACT = (
 CHECK_SYSTEM = (
     "You check the opening sentence of a short news video against the facts its writer had. "
     "Work claim by claim. First list everything the sentence states or takes for granted: who, "
-    "what, where, when, how many, how strongly, why, and any link between two things. For each, "
-    "copy the words of the facts that say so; when no words say so, basis is null. Then compare "
-    "the claim with its basis word by word and write in `beyond` what the claim says that the "
-    "basis does not: an amount (many), a degree (very), a link between two things (about, "
-    "because, despite), a certainty, or a condition the basis holds and the claim leaves out "
-    "(only when, as long as, if proven). Finding words on the same subject is not enough. "
-    "`beyond` is empty only when the basis says all of it. A question that only asks leaves "
-    "nothing out. An assumption, a likely guess or common knowledge is not a basis. A flag or "
-    "an emoji does not say who someone is. A machine transcript may be misheard.\nWhen "
-    "every claim has a basis and every `beyond` is empty, return the sentence unchanged. "
+    "what, where, when, how many, how strongly, why, and any link between two things. For "
+    "each, copy the words of the facts that say so; when no words say so, basis is null. Then "
+    "compare the claim with its basis word by word and write in `beyond` what the claim says "
+    "that the basis does not: an amount (many), a degree (very), a link between two things "
+    "(about, because, despite), a certainty, or a condition the basis holds and the claim "
+    "leaves out (only when, as long as, if proven). Finding words on the same subject is not "
+    "enough. `beyond` is empty only when the basis says all of it. A question that only asks "
+    "leaves nothing out, stays a question, and may leave its answer to the video; what it "
+    "takes for granted needs a basis like any claim. A word of contrast or surprise (malah, "
+    "ternyata, padahal, akhirnya, cuma) stays when the facts hold both things it sets against "
+    "each other. An assumption, a likely guess or common knowledge is not a basis. A flag or "
+    "an emoji does not say who someone is. A machine transcript may be misheard.\n"
+    "When every claim has a basis and every `beyond` is empty, return the sentence unchanged. "
     "Otherwise rewrite it: remove or correct only what has no basis or goes beyond it and keep "
-    "the rest, so that it still says who or what the story is about and what happened, is "
-    "claimed or is asked. 4 to 10 words, at most 55 characters, in the same language, a "
-    "complete and natural spoken sentence, no account handle."
+    "the rest word for word, so that it still says who or what the story is about and what "
+    "happened, is claimed or is asked. Everyday words that claim nothing (itu, kok, nih, sih, "
+    "nggak) are no fault: never drop them or swap them for formal ones. 4 to 10 words, at most "
+    "55 characters, in the same language, a complete and natural spoken sentence, no account "
+    "handle."
 )
 CHECK_CONTRACT = (
     'Answer with one JSON object: {"claims": [{"claim": the claim, "basis": the words copied '
@@ -231,6 +240,14 @@ def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> 
 _HEARSAY = re.compile(r"\b(?:dikabarkan|kabarnya|konon|rumornya|diisukan)\b", re.IGNORECASE)
 
 
+#: "Sabtu ini" is a time; "anak-anak ini" points at someone the viewer has not met.
+_POINTS = re.compile(
+    r"\b(?!(?:hari|malam|pagi|siang|sore|pekan|minggu|bulan|tahun|kali|saat|senin|selasa|rabu"
+    r"|kamis|jumat|sabtu) ini)\w+ ini\b",
+    re.IGNORECASE,
+)
+
+
 def second_look(opening: str, facts: ScriptFacts) -> str | None:
     """What to ask the checker again about an opening it let through, or None.
 
@@ -244,7 +261,13 @@ def second_look(opening: str, facts: ScriptFacts) -> str | None:
     ):
         return (
             "this sentence marks the person as accused and tells the act as certain. Unless the "
-            'act is what police or a court did, put "diduga" before it.'
+            'act is what police or a court did, put "diduga" before it, or name the offence as a '
+            'noun right after the mark ("terduga pelaku pencurian"), whichever sounds natural.'
+        )
+    if points := _POINTS.search(opening):
+        return (
+            f'"{points.group()}" points at something the viewer has not met. Say which one with '
+            "the place, name or role the facts give, and keep the rest word for word."
         )
     told = _HEARSAY.search(f"{facts.title} {facts.description}")
     if told and not re.search(r"\b(?:di)?kabar|\bkonon\b|\brumor|\bisu|\bdiisukan", opening, re.I):
@@ -255,12 +278,26 @@ def second_look(opening: str, facts: ScriptFacts) -> str | None:
     return None
 
 
+def only_tone_differs(first: str, second: str) -> bool:
+    """Whether two sentences differ only in everyday words that claim nothing."""
+    plain = [
+        [*re.sub(r"\b(?:nggak|gak|enggak)\b", "tidak", folded(t)).split(), "?" * ("?" in t)]
+        for t in (first, second)
+    ]
+    first_words, second_words = (
+        [w for w in words if w not in ("itu", "kok", "nih", "sih", "deh")] for words in plain
+    )
+    return first_words == second_words
+
+
 def says_the_same(first: str, second: str) -> bool:
     """At least 80% of the second opening's words of four letters or more are in the first: the
-    two pairs of 20 that both raters called the same news, and none of the other 18."""
+    two pairs of 20 that both raters called the same news, and none of the other 18. A question
+    and a statement are the same only when the question mark is all that differs."""
     known, words = ([w for w in folded(t).split() if len(w) > 3] for t in (first, second))
     shared = sum(any(w in k or k in w for k in known) for w in words)
-    return shared >= 0.8 * len(words)
+    same_form = ("?" in first) == ("?" in second)
+    return shared >= (0.8 if same_form else 1) * len(words)
 
 
 def opening_check_request(
@@ -277,15 +314,19 @@ def opening_check_request(
 def other_opening_request(
     opening: str, facts: ScriptFacts, transcript: Sequence[TranscriptSegment], language: str
 ) -> tuple[str, str]:
+    kind = (
+        "a statement, built on another person, consequence, number or demand the facts hold"
+        if "?" in opening
+        else "a question: the one the story leaves people arguing or wondering about"
+    )
     system = f"{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\nAnswer with one JSON object. {OPENING_CONTRACT}"
     user = [
         f"Language: {language}",
         *_fact_lines(facts, transcript),
         OPENING,
         f"First opening: {opening}",
-        "Write one other opening, built on a different fact than the first one: another person, "
-        "consequence, number, demand or question the facts hold. The same news in other words is "
-        "no other opening. It still says on its own who or what the story is about.",
+        f"Write one other opening, this time {kind}. The same news in other words is no other "
+        "opening. It still says on its own who or what the story is about.",
     ]
     return system, "\n".join(user)
 
