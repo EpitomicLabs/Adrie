@@ -58,11 +58,13 @@ def cut(
     hold_seconds: float | None = 6.0,
     step: int = 60,
     plan: DraftPlan = PLAN,
+    main_frames: int = 9000,
+    background: bool = True,
 ) -> BeatAssignment:
     windows = [(i * step, (i + 1) * step) for i in range(len(phrases))]
     return assign_beat(
-        "main", phrases, windows, plan, FPS, "main", 300, True, set(),
-        {"main": 9000, "f1": 900}, hold_seconds=hold_seconds,
+        "main", phrases, windows, plan, FPS, "main", 300 if main_frames > 300 else 0, background,
+        set(), {"main": main_frames, "f1": 900}, hold_seconds=hold_seconds,
     )  # fmt: skip
 
 
@@ -107,10 +109,17 @@ def test_a_shot_of_the_main_video_is_held_as_one_picture() -> None:
 
 
 def test_where_no_picture_was_found_there_is_nothing_to_hold() -> None:
-    """The next phrase keeps its own picture, and the main video runs on as before."""
+    """The next phrase keeps its own picture."""
     assert cut([ph(), ph("S2", hold=True)]) == cut([ph(), ph("S2")])
     assert cut([ph("gone"), ph("S2", hold=True)]) == cut([ph("gone"), ph("S2")])
-    assert cut([ph(), ph(hold=True)]) == cut([ph(), ph()])
+
+
+def test_the_running_main_video_is_one_picture_while_it_lasts() -> None:
+    assert layer(cut([ph(), ph(hold=True)]), "main") == [("main", 0, 120)]  # one zoom, not two
+    assert layer(cut([ph(), ph("gone", hold=True)]), "main") == [("main", 0, 120)]
+    # A main video of 3 s would stand still in a window of 4 s; without one there is nothing.
+    for more in ({"main_frames": 90}, {"background": False}):
+        assert cut([ph(), ph(hold=True)], **more) == cut([ph(), ph()], **more)
 
 
 def test_the_first_phrase_and_a_soundbite_are_never_held() -> None:

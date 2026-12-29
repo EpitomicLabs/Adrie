@@ -111,12 +111,14 @@ def hold_bases(
     hold_seconds: float | None,
     spoken_shots: set[str],
     cards: AbstractSet[str],
+    main_seconds: float,
 ) -> tuple[list[int], list[str | None], dict[str, float]]:
     """Per phrase, the phrase whose picture it shows (itself unless held) and that picture; and
     where a held picture starts in its video. A held phrase stays on the picture before it, a
     shot or a card that fills the screen, while the style's limit and the take allow, starting it
     earlier in the take when that is what it needs, and never over a shot already shown or one a
-    soundbite needs. After that it takes a picture of its own (spec 2026-12-30)."""
+    soundbite needs. After that it takes a picture of its own (spec 2026-12-30). Where neither
+    phrase has one, the main video running under them is the picture, if its `main_seconds` last."""
     leads: list[int] = []
     picks: list[str | None] = []
     begins: dict[str, float] = {}
@@ -147,8 +149,14 @@ def hold_bases(
                 continue
             if not phrase.base:
                 phrase = phrase.model_copy(update={"base": phrases[lead].base})
-        leads.append(index)
         picks += pick_bases([phrase], shots, [(end - start) / fps], used, cap_seconds)
+        if hold_seconds is not None and phrase.hold and index and picks[-2:] == [None, None]:
+            seconds = (end - windows[leads[-1]][0]) / fps
+            card = phrases[leads[-1]].overlay in cards
+            if not card and seconds <= min(hold_seconds, main_seconds):
+                leads.append(leads[-1])
+                continue
+        leads.append(index)
         own = {picks[-1] or ""}
     return leads, picks, begins
 
@@ -177,11 +185,24 @@ def assign_beat(
         if shot.asset_id not in context_assets or (beat == "footage" and shot.source == "footage")
     }
     cards = {card.card_id: card for card in plan.cards}
+
+    def frames_of(asset_id: str) -> float:
+        return source_frames.get(asset_id, math.inf)
+
     spoken, starts = phrases, [start for start, _ in windows]
     said = {s for b in plan.beats for p in b.phrases if p.soundbite for s in p.base[:1]}
     said |= {s for p in phrases if p.soundbite for s in p.base[:1]}
     leads, picks, begins = hold_bases(
-        phrases, windows, shots, fps, used, cap_seconds, hold_seconds, said, cards.keys()
+        phrases,
+        windows,
+        shots,
+        fps,
+        used,
+        cap_seconds,
+        hold_seconds,
+        said,
+        cards.keys(),
+        frames_of(main_asset) / fps if background and main_asset is not None else 0.0,
     )
     # From here on a picture and the phrases it is held over are one window.
     ends = {lead: end for lead, (_, end) in zip(leads, windows, strict=True)}
@@ -195,9 +216,6 @@ def assign_beat(
     chosen = {shot_id for phrase in phrases for shot_id in phrase.base}
     chosen |= {s for b in plan.beats for phrase in b.phrases for s in phrase.base}
     spare = [s for s in shots.values() if s.source == "photo" and s.shot_id not in used | chosen]
-
-    def frames_of(asset_id: str) -> float:
-        return source_frames.get(asset_id, math.inf)
 
     def fitted(asset_id: str, source_from: int, length: int) -> int:
         """The latest start that still fills the window, when the source is long enough to."""
