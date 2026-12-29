@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Use a post's photos and keep another incident out
+
+- Branch `feat/carousel-photos`, on top of `feat/spoken-title`; it also holds the disputed-numbers change below. Local commits only.
+- **Another incident's clip.** A card listed "pengemudi taksi" as another name of the driver a post accuses, so a clip of a different taxi elsewhere passed as naming him and filled 30.0 of a draft's 61.7 seconds. On an incident whose subject is accused, a job or a description now counts only in a caption that also tells the event. "Insiden" and "jalan" no longer count as words of one event. Over 6,818 stored candidates 21 change. Four of those had been admitted: that clip, a kitten theft in another cat's story, and two captioned only "maling tiket".
+- **Photos of the post.** Photos beside a video were read and never shown (option A, 2026-12-01). The planner now gets them, without covers and closing cards, each used once. One the planner does not choose takes the longest phrase after the main video has run out. A phone gallery screen is cut to its photo first; of 23 distinct stored photos only that one is cut.
+- **No more standing picture.** A main video that has run out starts again instead of holding its last frame, also in the fixed rhythm. This replaces the 2026-11-10 rule. A video shorter than one shot still holds. The draft behind this work held a still picture for 20.5 of its 61.7 seconds. Its main part, cut again without the other incident's clip and rendered (36.8 seconds), has none.
+- **Not checked:** which phrase the planner's model picks for a photo. That needs a paid call.
+- **Rollback:** the image at `3e2badd5` refuses a stored plan with a photo. The read sits inside the planner's own guard, so it logs a warning and cuts on phrases.
+- **Checks on the combined branch:** 6,461 Python tests and 249 PostgreSQL tests passed, Ruff clean, 2,307 dashboard tests, TypeScript and build passed.
+- **Deploy record of `feat/spoken-title`:** `3e2badd5` runs on the VPS since 2026-12-29 11:18 UTC (api, worker, web, both renderers; schema 0044), PR #229.
+- **Next steps:** the operator judges the example; then push, pull request and deploy, each with its own yes; then the two footage roles on the research roadmap.
+
 ## 2026-12-29 - Flag disputed numbers before voicing
 
 - On `feat/disputed-numbers`, compare post identifiers with slide OCR. Ask the writer to omit both readings and show up to three pairs at approval, including scripts without an opening. Bare numbers are intentionally ignored. An exact reading in any photo suppresses the warning.
