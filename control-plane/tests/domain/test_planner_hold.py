@@ -141,6 +141,14 @@ def test_a_card_enters_over_the_held_picture_for_its_own_phrase() -> None:
     assert [(c.from_frame, c.duration, c.full) for c in held.cards] == [(60, 60, False)]
 
 
+def test_a_full_card_stays_also_over_a_phrase_with_a_picture_of_its_own() -> None:
+    held = cut([ph(overlay="C1"), ph("S1", hold=True)])
+    assert layer(held, "broll") == []
+    assert [(c.asset_id, c.from_frame, c.duration, c.full) for c in held.cards] == [
+        ("card1", 0, 120, True)
+    ]
+
+
 def test_a_card_that_fills_the_screen_is_the_picture_that_stays() -> None:
     held = cut([ph(overlay="C1"), ph(hold=True), ph("S1")])
     assert [(c.asset_id, c.from_frame, c.duration, c.full) for c in held.cards] == [

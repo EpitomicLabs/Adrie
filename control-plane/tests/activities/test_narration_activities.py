@@ -453,7 +453,8 @@ def test_a_hidden_card_is_not_a_comment_on_screen() -> None:
     assert "lucu sekali" not in seen["provider_requests"][0]["user"]
 
 
-def test_a_planned_draft_written_again_still_carries_its_comments() -> None:
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_planned_draft_written_again_still_carries_its_comments(hidden: bool) -> None:
     """The planner names the cards it places after their beat: 13 of 13 stored drafts lost every
     comment, and a script said nobody had commented (2026-12-30)."""
     built, seen = ports()
@@ -461,14 +462,17 @@ def test_a_planned_draft_written_again_still_carries_its_comments() -> None:
     card = next(c for c in document.clips if c.clip_id == "clip_comment_card_001")
     name = "clip_style_reactions_plan_1"
     payload = document.model_dump(mode="python")
+    own = next(ref for ref in payload["asset_refs"] if ref["asset_id"] == card.asset_id)
+    payload["asset_refs"].append({**own, "asset_id": "asset_card_b"})
     for clip in payload["clips"]:
-        clip["clip_id"] = name if clip["clip_id"] == card.clip_id else clip["clip_id"]
+        if clip["clip_id"] == card.clip_id:
+            clip.update(clip_id=name, asset_id="asset_card_b", hidden=hidden)
     for group in (*payload["tracks"], *payload["scenes"]):
         group["clip_ids"] = [name if i == card.clip_id else i for i in group["clip_ids"]]
     built.documents.document = EditDocumentV2.model_validate(payload)
     materials = run(built.studio.materials("p", "d"))
     listed = [
-        item.model_copy(update={"asset_id": card.asset_id})
+        item.model_copy(update={"asset_id": "asset_card_b"})
         if item.item_id == "comment_card_001"
         else item
         for item in materials.items
@@ -482,7 +486,7 @@ def test_a_planned_draft_written_again_still_carries_its_comments() -> None:
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
 
     user = seen["provider_requests"][0]["user"]
-    assert "- lucu sekali" in user and "kartunya tidak tampil" not in user
+    assert ("- lucu sekali" in user) is not hidden and "kartunya tidak tampil" not in user
 
 
 def test_voicing_stitches_neighbours_and_writing_narrates_the_draft() -> None:

@@ -17,7 +17,7 @@ from adrie_control_plane.domain.planner_assign import BeatAssignment, PlannedCar
 from adrie_control_plane.domain.story_beats import beat_spans, clip_beats
 from adrie_control_plane.domain.style_apply import style_operations
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
-from tests.assembly.test_narration_timeline import PRESET, ROLES, VOICES, draft, payload
+from tests.assembly.test_narration_timeline import PRESET, ROLES, VOICES, draft, payload, voiced
 from tests.domain.test_timeline_operations import op
 
 A = BUILT_IN_STYLES["style_a"]
@@ -66,6 +66,18 @@ def test_style_b_rebuilds_each_beat() -> None:
     assert all(shot.duration_in_frames <= 90 + 30 for shot in shots)
     captions = [clip for clip in document.clips if isinstance(clip, TimelineCaptionClip)]
     assert {clip.style_slot for clip in captions} == {"kinetic"}
+
+
+def test_a_style_change_alone_leaves_a_part_as_long_as_it_was() -> None:
+    # Only a planned cut fills its part to the end; footage the operator cut short stays short.
+    voices = [*VOICES, voiced("footage", 5.0)]
+    data = narrate_document(draft(), voices, [], PRESET, ROLES).model_dump(mode="python")
+    footage = next(c for c in data["clips"] if c["clip_id"] == "clip_footage_000")
+    footage.update(duration_in_frames=90, volume_keyframes=[])
+    result = styled(EditDocumentV2.model_validate(data))
+    beats = clip_beats(result, ROLES)
+    ends = [c.end_frame for c in full_frame_shots(result) if beats[c.clip_id] == "footage"]
+    assert max(ends) == footage["from_frame"] + 90
 
 
 def test_a_locked_clip_stays() -> None:

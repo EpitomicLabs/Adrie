@@ -1333,7 +1333,7 @@ def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
     """A beat without the main video under it was filled only as far as the old cut's own clips
     reached: three of nine stored drafts ended in or held 1 to 5 s of nothing (2026-12-30)."""
 
-    def written(document: EditDocumentV2, shots: list[tuple[float, float]], voice: str) -> Any:
+    def written(document: EditDocumentV2, planned: set[int], voice: str) -> Any:
         spoken = replace(voiced("footage", 5.0, PHRASED), asset=audio(voice, 5.0))
         voices = [*VOICES, spoken]
         plan = _cutaway_plan(voices)
@@ -1341,10 +1341,10 @@ def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
         base = plan.shots[0]
         plan.shots = [
             base.model_copy(update={"shot_id": f"S{i}", "start_seconds": a, "end_seconds": b})
-            for i, (a, b) in enumerate(shots)
+            for i, (a, b) in enumerate(full)
         ]
         for i, phrase in enumerate(plan.beats[0].phrases):
-            phrase.base = [f"S{i}"] if i < len(shots) else []
+            phrase.base = [f"S{i}"] if i in planned else []
         style = BUILT_IN_STYLES["style_a"]
         return narrate_document(document, voices, [], PRESET, ROLES, style=style, plan=plan)
 
@@ -1357,10 +1357,58 @@ def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
         return len(frames)
 
     full = [(i * 2.0, i * 2.0 + 2.0) for i in range(6)]
-    for shots in (full[:1], full[:2], []):
-        first = written(draft(), full, "asset_voice_one")
-        assert blank(first) == 0
-        assert blank(written(first, shots, "asset_voice_two")) == 0
+    # A first cut that plans every phrase, and two that leave a clip at one end only.
+    for before in ({0, 1, 2}, {0, 1}, {1, 2}):
+        for after in ({0}, {2}, {0, 1}, {1, 2}, set()):
+            first = written(draft(), before, "asset_voice_one")
+            assert blank(first) == 0
+            assert blank(written(first, after, "asset_voice_two")) == 0, (before, after)
+
+
+def test_only_a_bare_beat_is_filled_and_only_with_its_own_shots() -> None:
+    from adrie_control_plane.domain.planner import words_key
+
+    voices = [VOICES[0], voiced("main", 5.0, PHRASED), VOICES[2], voiced("footage", 5.0, PHRASED)]
+
+    def written(document: EditDocumentV2, *, planned: bool, voice: str) -> EditDocumentV2:
+        plan = _cutaway_plan(voices)
+        base = plan.shots[0]
+        photo = {"shot_id": "P", "asset_id": "asset_card_a", "source": "photo"}
+        plan.shots = [base.model_copy(update=photo)] + [
+            base.model_copy(
+                update={"shot_id": f"S{i}", "start_seconds": i * 2.0, "end_seconds": i * 2.0 + 2}
+            )
+            for i in range(3)
+        ]
+        main = plan.beats[0]
+        footage = main.model_copy(
+            deep=True, update={"beat": "footage", "words_key": words_key(voices[3].words)}
+        )
+        plan.beats.append(footage)
+        main.phrases[1].base = ["P"] if planned else []
+        for i, phrase in enumerate(footage.phrases):
+            phrase.base = [f"S{i}"] if planned else []
+        said = [replace(v, asset=audio(f"{voice}_{v.beat}", v.duration_seconds)) for v in voices]
+        style = BUILT_IN_STYLES["style_a"]
+        return narrate_document(document, said, [], PRESET, ROLES, style=style, plan=plan)
+
+    def shown(document: EditDocumentV2, beat: str) -> set[str]:
+        main_tracks = {t.track_id for t in document.tracks if t.kind == "main_video"}
+        return {
+            c.asset_id
+            for c in document.clips
+            if isinstance(c, TimelineVideoClip)
+            and c.clip_id.startswith(f"clip_style_{beat}_")
+            and c.track_id not in main_tracks
+        }
+
+    first = written(draft(), planned=True, voice="asset_one")
+    assert shown(first, "main") == {"asset_card_a"} and shown(first, "footage") == {
+        "asset_vid_long"
+    }
+    again = written(first, planned=False, voice="asset_two")
+    # The main video runs under its own beat, so nothing is laid over it there.
+    assert shown(again, "main") == set() and shown(again, "footage") == {"asset_vid_long"}
 
 
 def test_context_without_a_credit_gets_a_label_even_without_a_planner() -> None:
