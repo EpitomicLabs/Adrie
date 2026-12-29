@@ -23,6 +23,9 @@ from adrie_control_plane.voice.ports import WordTiming
 MIN_PHRASE_SECONDS = 0.9
 #: A phrase closes before the next word would take it past this (spec 5.1).
 MAX_PHRASE_SECONDS = 2.4
+#: The hold question's own time, after the plan's: a slow answer costs the holds, never the
+#: pictures (spec 2026-12-30).
+HOLD_TIMEOUT_SECONDS = 25.0
 _CLOSES = re.compile(r"[,.?!;:]$")
 #: Words that say nothing about the picture; left out of soundbite matching (trial, 2026-11-13).
 STOP_WORDS: frozenset[str] = frozenset(

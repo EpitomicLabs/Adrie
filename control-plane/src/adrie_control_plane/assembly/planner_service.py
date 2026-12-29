@@ -32,6 +32,7 @@ from adrie_control_plane.assembly.planner_shots import (
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2, TimelineVideoClip
 from adrie_control_plane.domain.narration import BEAT_ORDER, TranscriptSegment
 from adrie_control_plane.domain.planner import (
+    HOLD_TIMEOUT_SECONDS,
     MAX_PHRASE_SECONDS,
     MIN_PHRASE_SECONDS,
     BeatPlan,
@@ -63,9 +64,6 @@ logger = logging.getLogger(__name__)
 
 CARD_ROLES = ("post_card", "comment_card")
 PHOTO_SECONDS = 10.0  # a still fills any phrase
-#: The hold question comes after the plan, inside the planner's deadline: a slow answer costs
-#: the holds, never the pictures.
-HOLD_TIMEOUT_SECONDS = 25.0
 FetchAsset = Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
 #: (project, document, item, directory): a photo of the post as a project asset, with its file.
 FetchPhoto = Callable[[str, str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]

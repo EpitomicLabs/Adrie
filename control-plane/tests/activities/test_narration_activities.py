@@ -792,6 +792,29 @@ def test_write_draft_survives_a_planner_timeout(monkeypatch: pytest.MonkeyPatch)
     assert written.style is not None and written.style.template_id == "style_b"
 
 
+def test_the_hold_question_gets_time_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adrie_control_plane.activities import narration
+    from adrie_control_plane.domain import style_templates
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    monkeypatch.setattr(narration, "PLANNER_DEADLINE_SECONDS", 0.05)
+    a = style_templates.BUILT_IN_STYLES["style_a"]
+    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    monkeypatch.setitem(style_templates.BUILT_IN_STYLES, "style_a", holding)
+    done: list[bool] = []
+
+    class Slow(SlowPlanner):
+        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+            await asyncio.sleep(0.2)
+            done.append(True)
+            return DraftPlan()
+
+    built, seen = styled_ports("style_a")
+    built.planner = Slow()
+    narrate_once(built, seen)
+    assert done == [True]
+
+
 def test_a_hand_edited_beat_is_not_planned(monkeypatch: pytest.MonkeyPatch) -> None:
     from adrie_control_plane.activities import narration
     from adrie_control_plane.domain.planner import DraftPlan
