@@ -683,6 +683,28 @@ def test_the_style_overrides_target_length_and_sfx() -> None:
     assert "(60 seconds)" in user and "at most 1" in user
 
 
+@pytest.mark.parametrize("arc", [False, True])
+def test_a_short_script_with_an_arc_is_shown_to_the_writer(
+    arc: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
+
+    b = BUILT_IN_STYLES["style_b"]
+    narration = b.narration.model_copy(update={"story_arc": arc})
+    monkeypatch.setitem(BUILT_IN_STYLES, "style_b", b.model_copy(update={"narration": narration}))
+    built, seen = styled_ports()
+
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    first, second = (r["user"] for r in seen["provider_requests"][:2])
+    assert ("Story arc: " in first) is arc and second.startswith(first)
+    added = second.removeprefix(first)
+    assert "Your last script had " in added
+    # The writer sees its own script; without an arc the request stays as it was.
+    assert (json.dumps(GOOD_ANSWER, ensure_ascii=False) in added) is arc
+    assert ("spread over the beats." in added) is not arc
+
+
 def test_an_unstyled_script_keeps_the_project_prompt() -> None:
     built, seen = ports()
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))

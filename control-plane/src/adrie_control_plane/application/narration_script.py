@@ -85,6 +85,34 @@ OPENING_CONTRACT = (
     'The object also has "opening": that first sentence, and "accent": the one word of it that '
     "carries the weight."
 )
+#: Added when the style settles the story first (spec 2026-12-30, story arc). Exam wording.
+STORY_ARC = (
+    'Story arc: before you write, settle four things from the facts and put them in "arc". '
+    '"question": what someone wants to know once they have heard the opening. "evidence": '
+    "the facts that answer it, in the order that lets the viewer find out step by step. "
+    '"change": the one fact that makes the thing shown or asked at the start look different '
+    'from what it seemed; "" when the facts hold none. "ending": what is now known about '
+    "that very thing. Every beat moves this arc one step on and leaves something open for "
+    "the next beat. The last beat lands the change, then stops on the ending: one short "
+    "sentence that goes back to the person, thing or words of the start with what the "
+    "viewer knows now. When the facts leave the question open, say plainly what is not "
+    "known yet. The last beat replaces any closing opinion asked for above: no advice, no "
+    "moral, no warning, no call to care, watch out or comment, and no general remark that "
+    "would fit another story."
+)
+ARC_CONTRACT = (
+    'The object also has "arc", written first: {"question": ..., "evidence": [...], '
+    '"change": ..., "ending": ...}.'
+)
+ARC_FOOTAGE = "related videos of the same subject play: the change and the ending of the story arc."
+ARC_END = "Then the change and the ending of the story arc."
+ARC_LONGER = (
+    "Write it again, longer, with the same arc and the same ending. Add what it leaves out: "
+    "more of the facts given above (who, where, when, how it went, what people say in the "
+    "video, what single comments say), each in the beat it belongs to. Add no opinion, no "
+    "feeling, no scene and no detail that the facts do not give, no general remark, and do "
+    "not say the same thing twice."
+)
 CHECK_SYSTEM = (
     "You check the opening sentence of a short news video against the facts its writer had. "
     "Work claim by claim. First list everything the sentence states or takes for granted: who, "
@@ -769,6 +797,7 @@ def build_script_request(
     delivery: DeliveryRules | None = None,
     skills_prompt: str = "",
     spoken_title: bool = False,
+    story_arc: bool = False,
 ) -> tuple[str, str]:
     """The system prompt (the stage's prompt plus the contract) and the user message.
 
@@ -778,9 +807,13 @@ def build_script_request(
     guide = BEAT_GUIDE
     if facts.incidents:
         guide = {**guide, "footage": "tell the separate incident from the supplied facts."}
+    if story_arc and beats[-1] == "footage":
+        ending = f"{guide['footage']} {ARC_END}" if facts.incidents else ARC_FOOTAGE
+        guide = {**guide, "footage": ending}
     lines = [
         f"Beats to write, in order: {', '.join(beats)}",
         *(f"- {beat}: {guide[beat]}" for beat in beats),
+        STORY_ARC if story_arc else "",
         f"Language: {preset.language}. Length: about {words} words in total "
         f"({preset.target_seconds} seconds).",
         *_fact_lines(facts, transcript),
@@ -820,6 +853,8 @@ def build_script_request(
     # aloud is never asked for one.
     if supports_audio_tags(preset.voice_model):
         system = f"{system}\n\n{_delivery_rules(delivery or DEFAULT_DELIVERY)}"
+    if story_arc:
+        system = f"{system}\n\n{ARC_CONTRACT}"
     return system, "\n".join(line for line in lines if line)
 
 
