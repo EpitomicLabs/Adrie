@@ -514,6 +514,55 @@ def test_a_background_clip_is_told_to_the_writer_as_reports_in_general() -> None
     assert "victims' reports" not in request("People queue at a police station.")
 
 
+def test_an_other_moment_clip_is_told_apart_from_the_event() -> None:
+    from adrie_control_plane.application.narration_script import facts_from_materials
+    from adrie_control_plane.domain.prompts import OTHER_MOMENT_NOTE
+    from adrie_control_plane.domain.studio_imports import (
+        SpokenLine,
+        StudioMaterial,
+        StudioMaterials,
+    )
+
+    def request(description: str, *, spoken: bool = True) -> str:
+        said = [SpokenLine(text="halo semua", start_seconds=0.0, end_seconds=1.0)] if spoken else []
+        item = StudioMaterial(
+            item_id="footage_000",
+            role="footage",
+            label="Footage",
+            media_kind="video",
+            disposition="attached",
+            platform="tiktok",
+            description=description,
+            said=said,
+        )
+        materials = StudioMaterials(document_id="edoc_1", provenance_available=True, items=[item])
+        return build_script_request(
+            prompt="Tulis naskah.",
+            beats=BEATS,  # type: ignore[arg-type]
+            facts=facts_from_materials(materials, None),
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=[],
+        )[1]
+
+    dated = request(f"{OTHER_MOMENT_NOTE} (March 2026): A person sings on a stage.")
+    assert "- from TikTok video 1 (another moment): halo semua" in dated
+    assert "other moments, not the event" in dated
+    assert "Never tell it as part of the event or as having happened then" in dated
+    assert "another moment." in dated
+    assert "(background)" not in dated
+
+    silent = request(f"{OTHER_MOMENT_NOTE}: A person sings on a stage.", spoken=False)
+    assert "other moments, not the event" in silent
+    assert "Never tell it as part of the event or as having happened then" in silent
+    assert "(another moment)" not in silent
+
+    event = request("Two people meet at a mall.")
+    assert "(another moment)" not in event
+    assert "other moments" not in event
+    assert "- from TikTok video 1: halo semua" in event
+
+
 # Stressed delivery (spec 2026-11-24): Eleven v4 audio tags inside the beat text.
 def test_build_script_request_includes_delivery_rules_for_v4_and_omits_for_v2() -> None:
     from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES

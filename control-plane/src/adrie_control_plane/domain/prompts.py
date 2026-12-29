@@ -137,6 +137,9 @@ ACCUSED_RULE = (
 #: Opens the description of a clip kept as background for a named suspect's story (operator,
 #: 2026-12-27), so the planner, the Materials panel and the script all read what it is.
 BACKGROUND_NOTE = "Background: victims' reports in general, not one suspect."
+#: Opens the description of a clip from another moment of a wide story (spec 2026-12-29, 7),
+#: followed by "(<Month YYYY>):" when its month is known, else ":", then what Vision saw.
+OTHER_MOMENT_NOTE = "Another moment, not the event"
 #: The same for one line that Story Assist rewrites, short enough to leave room for the prompt.
 ACCUSED_LINE_RULE = (
     'Someone accused of wrongdoing is only accused: keep or add "terduga" or "diduga", and give a '
