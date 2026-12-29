@@ -8,6 +8,8 @@ import json
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
+from importlib.resources import files
 from typing import Any, Literal, Protocol
 
 from pydantic import ConfigDict, Field, field_validator
@@ -919,52 +921,120 @@ INCIDENT_WORDS = re.compile(
     r"|mengeluh(?:kan)?|komplain|berulah)\b",
     re.IGNORECASE,
 )
-#: Title Case and capitals run a place into the rest of its sentence ("di Tomang Akhirnya Minta
-#: Maaf"): it ends at these. ponytail: seen in 4,279 stored captions; a gazetteer if more slip.
-_PLACE_END = (
-    r"akhirnya|bareng|berujung|bikin|capai|curhat|dan|demi|dengan|diamankan|diduga|dihantam"
-    r"|diminta|dipecat|diringkus|diserahkan|diseruduk|ditabrak|ditangkap|ditahan"
-    r"|diwarnai|hingga|ini|itu|jadi|kami|karena|kasus|kecelakaan|kini|korban"
-    r"|langsung|masih|masuk|meledak|memanas|membuat|mengular|menurut|minta|naik|oleh"
-    r"|pelaku|pengemudi|sampai|sampaikan|saat|sebab|sebelum|sejak|selama|sempat"
-    r"|setelah|sopir|sudah|supir|tak|terbakar|terekam|terkait|terungkap|tewas|tidak|tuntut"
-    r"|tutup|untuk|usai|viral|warga|yang"
+#: The kinds of case another incident is compared by.
+_CASE_KINDS = {
+    kind: re.compile(rf"\b(?:{words})\b", re.IGNORECASE)
+    for kind, words in {
+        "road": r"kecelakaan|laka|(?:ber|di|ter)?tabrak(?:an)?|(?:me)?nabrak|(?:ter|me)?serempet"
+        r"|(?:me)?nyerempet|terguling|terbalik|ugal(?:\s*-?\s*ugalan)|(?:me)?nyerobot|penyerobotan"
+        r"|lawan arah|membahayakan|berbahaya|mabuk",
+        "flight": r"pesawat\b[^.!?|]{0,40}\bjatuh|jatuhnya pesawat|tergelincir|mendarat darurat",
+        "violence": r"(?:di|me)?pukul|(?:me)?mukul|pemukulan|(?:me)?nonjok|adu jotos|baku hantam"
+        r"|(?:di|men)?tampar|menampar|penamparan|(?:di|men)?cekik|bentrok(?:an)?|tawuran"
+        r"|(?:di|mem)?bacok|pembacokan|ditusuk|menusuk|penusukan|berkelahi|perkelahian"
+        r"|penganiayaan|(?:di|meng)?aniaya|pengeroyokan|(?:di|menge)royok|cekcok|adu mulut"
+        r"|keributan|kericuhan|ricuh|ribut|ngamuk|mengamuk",
+        "harassment": r"pelecehan|(?:di|me)lecehkan",
+        "theft": r"pencurian|(?:di|men)curi|maling|(?:di|mem)?bobol|pembobolan",
+        "robbery": r"(?:di|me)?rampok|perampok|perampokan",
+        "snatching": r"(?:pem)?begal(?:an)?|(?:di|men)?jambret|penjambret(?:an)?",
+        "extortion": r"pemerasan|pemeras|memeras|diperas|pungli|pungutan liar|dipalak|memalak",
+        "collapse": r"roboh(?:nya)?|ambruk(?:nya)?|runtuh(?:nya)?",
+        "fire": r"terbakar|kebakaran",
+        "complaint": r"protes|keluhan|dikeluhkan|mengeluh(?:kan)?|komplain",
+        "fraud": r"penipuan|penipu|(?:di|me|ter)?tipu|menipu|scam(?:mer)?",
+    }.items()
+}
+#: What a fraud was about: two frauds are the same kind of case only over the same thing.
+_FRAUD_THING = re.compile(
+    r"\b(tiket|jastip|album|merchandise|investasi|arisan|pinjol|pinjaman|asmara|love scam|lowongan"
+    r"|loker|umrah|haji|rumah|properti|donasi)\b",
+    re.IGNORECASE,
 )
-_PLACE_WORD = rf"(?!(?i:{_PLACE_END})\b)[A-Z][\w']*"
+
+
+def _case_kinds(text: str) -> set[str]:
+    """The kinds of case a text tells; a fraud counts by its thing, and as none without one."""
+    kinds = {kind for kind, words in _CASE_KINDS.items() if words.search(text)}
+    if "fraud" in kinds:
+        kinds.remove("fraud")
+        kinds |= {f"fraud: {thing.lower()}" for thing in _FRAUD_THING.findall(text)}
+    return kinds
+
+
+_PLACE_WORD = r"[A-Z][\w']*"
 _PLACE = re.compile(
     r"\b(?i:di|dekat)\s+"
     r"(?:(?i:kawasan|daerah|wilayah|sekitar(?:an)?|depan|dekat|jalan|jln?\.?|tol|perempatan|simpang|area"
     r"|stasiun|kota|kabupaten|kecamatan)\s+)*"
     rf"({_PLACE_WORD}(?:[ -]{_PLACE_WORD}){{0,3}})"
 )
-NO_PLACE = frozenset(
-    {"threads", "tiktok", "instagram", "facebook", "twitter", "youtube", "indonesia", "media"}
-    | {"video", "sini", "sana", "mana", "internet", "medsos", "jalan", "tol"}
-    | {"atas", "balik", "bawah", "dalam", "pinggir", "tengah", "yt", "app", "aplikasi"}
+#: Names the list of places lacks: streets and landmarks captions use, and short forms.
+_MORE_PLACES = frozenset(
+    {
+        "blok m",
+        "gbk",
+        "gelora bung karno",
+        "jakarta",
+        "jogja",
+        "jogjakarta",
+        "margonda",
+        "mh thamrin",
+    }
+    | {"monas", "scbd", "sudirman", "thamrin", "tmii"}
 )
+
+
+@lru_cache(maxsize=1)
+def _places() -> frozenset[str]:
+    lines = files("adrie_control_plane.footage").joinpath("places.txt").read_text(encoding="utf-8")
+    return _MORE_PLACES.union(x for x in lines.splitlines() if not x.startswith("#"))
+
+
+def _known_place(phrase: str) -> str | None:
+    """The longest opening of a phrase that names a known place. A capital after "di" is no proof:
+    "di FH" and "di Rumah Tersangka" told the story itself (blind test, 2026-12-30)."""
+    words = phrase.split()
+    openings = (" ".join(words[:count]) for count in range(len(words), 0, -1))
+    return next((opening for opening in openings if norm(opening) in _places()), None)
+
+
+def _without_shares(text: str, alike: RelatedEvent) -> str:
+    """The text without the shared company's name, however it is spaced or tagged, so
+    "di Kopi Senja Bekasi" tells Bekasi."""
+    for form in sorted(_share_forms(alike), key=len, reverse=True):
+        name = r"[\W_]*".join(map(re.escape, form.split()))
+        text = re.sub(rf"(?<!\w){name}(?!\w)", " ", text, flags=re.IGNORECASE)
+    return text
 
 
 def separate_event(text: str, card: ContextCard) -> str | None:
     """Where, or else when, a clip's own incident happened, if its caption tells another one of
     the company or group the card shares (spec footage roles, 2). None when the caption gives
-    neither, or could be telling this event."""
+    neither, tells another kind of case, or could be telling this event."""
     alike = alike_event(card)
-    if alike is None or lists_accused(text) or INCIDENT_WORDS.search(text) is None:
+    if alike is None or lists_accused(text):
+        return None
+    # Another incident enters only as the same kind of case (operator, 2026-12-30).
+    if not _case_kinds(text) & _case_kinds(card.event):
         return None
     said = norm(text)
     if names_subject(said, card) or not any(
         _says(said, form) or _says(said, form.replace(" ", "")) for form in _share_forms(alike)
     ):
         return None
-    day, here = event_day(card), set(event_terms(card)) - _named_words(card)
+    # Neither the company's name nor the capital that opens the event says where it happened.
+    bare = _without_shares(text, alike)
+    here = (_terms(card.event) - _opening(card.event)) | _terms(card.place)
+    here -= _named_words(card)
+    day = event_day(card)
     dates = _dates(text, day.year if day else None)
     if day is not None and any(at == day for at, _ in dates):
         return None
-    if not any(_says(said, term) for term in here):
-        for place in _PLACE.findall(text):
-            words = set(norm(place).split())
-            if not words & NO_PLACE:
-                return " ".join(place.split())
+    if not any(_says(norm(bare), term) for term in here):
+        for place in _PLACE.findall(bare):
+            if known := _known_place(place):
+                return known
     if day is None:
         return None
     return next((label for at, label in dates if abs((at - day).days) > REPORT_DAYS), None)

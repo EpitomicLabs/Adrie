@@ -1,7 +1,7 @@
 # Read a found clip's caption before it stands for the story
 
-Status: approved under the operator's hand-over of 2026-12-30. Part one, "the story", is built here.
-Part two, "another incident", waits for its last exam and is described at the end.
+Status: approved under the operator's hand-over of 2026-12-30. Part one, "the story", came first; part
+two, "another incident", after its last exam.
 
 ## Why
 
@@ -55,10 +55,15 @@ another. Such a run gets fewer clips instead of a wrong one.
 
 ## Part two: another incident ("Kejadian lain")
 
-The rule in code now live showed 5 wrong of 25 over all exams; the model alone 6 wrong of 23. Together
-they were right on 25 of 25 old captions. A last exam on 230 new captions decides, with the bar at one
-wrong in ten, none of them the story, and at least ten let in. It passes: both must agree. It misses:
-"Kejadian lain" is switched off and the operator decides.
+The operator's rule: another incident enters only as the same kind of case. The rule in code asks for
+a known place or a day of its own and the same kind of case. Alone it was wrong on 4 of 20 clips in the
+last exam and called the story itself another incident twice. The reader alone was wrong on 6 of 23 in
+the exam before. So both must agree: the words name another place or day and the same kind of case, and
+the reader says "another incident of the same kind". Without an answer the clip is refused.
+
+Five exams were needed. The last one had 230 new captions and a rule locked beforehand: 16 let in, all
+16 right. 0 of 16 can still hide a true share of up to about 17 in 100, so the "Kejadian lain" label
+stays on screen and in Materials for the operator to check.
 
 ## Rollback
 

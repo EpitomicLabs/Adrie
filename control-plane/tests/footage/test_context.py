@@ -1211,7 +1211,9 @@ ALIKE = TAXI.model_copy(
             "Aksi sopir taksi #birulaut ugal-ugalan di kawasan Gelora Bung Karno",
             "Gelora Bung Karno",
         ),
-        ("Insiden taksi Biru Laut pada 27 April 2026 jadi sorotan", "27 April 2026"),
+        ("Kecelakaan taksi Biru Laut pada 27 April 2026 jadi sorotan", "27 April 2026"),
+        # An incident of no told kind may be another kind of case (operator, 2026-12-30).
+        ("Insiden taksi Biru Laut pada 27 April 2026 jadi sorotan", None),
         # The same street on another day is another event; on no day at all nobody can tell.
         ("Taksi Biru Laut menabrak pagar di Margonda, 3 Mei 2026", "3 Mei 2026"),
         ("Taksi Biru Laut menabrak mobil di Margonda", None),
@@ -1261,3 +1263,181 @@ def test_an_own_post_about_the_event_needs_no_name() -> None:
 )
 def test_a_place_ends_where_the_rest_of_the_title_starts(caption: str, place: str | None) -> None:
     assert separate_event(caption, ALIKE) == place
+
+
+# A card whose event itself holds the company's name refused every clip: the name stands in each
+# of their captions, so each seemed to be at this event's place (blind test, 2026-12-29).
+@pytest.mark.parametrize(
+    ("event", "place", "shares", "caption", "label"),
+    [
+        (
+            "Tabrakan oleh sopir taksi Biru Laut di Jalan Margonda, Depok",
+            "Jalan Margonda, Depok",
+            ["Biru Laut"],
+            "Taksi Biru Laut tertabrak kereta di Bekasi Timur",
+            "Bekasi Timur",
+        ),
+        (
+            "Tabrakan oleh sopir taksi Biru Laut di Jalan Margonda, Depok",
+            "Jalan Margonda, Depok",
+            ["Biru Laut"],
+            "Taksi #birulaut menabrak mobil di Margonda",
+            None,
+        ),
+        # The town stays this event's place though it is also a word of the police's name.
+        (
+            "Pencurian diungkap polisi",
+            "Pandu, Sukamaju",
+            ["Polres Sukamaju"],
+            "Polres Sukamaju ungkap pencurian di Sukamaju",
+            None,
+        ),
+        (
+            "Pencurian diungkap polisi",
+            "Pandu, Sukamaju",
+            ["Polres Sukamaju"],
+            "Polres Sukamaju ungkap pencurian di Tebalo",
+            "Tebalo",
+        ),
+        # The company is no place, and neither is the word after its name.
+        (
+            "Keributan di Kopi Senja",
+            "Kopi Senja, Malang",
+            ["Kopi Senja"],
+            "Keributan di Kopi Senja Kata Pemilik",
+            None,
+        ),
+        (
+            "Keributan di Kopi Senja",
+            "Kopi Senja, Malang",
+            ["Kopi Senja"],
+            "Keributan di Kopi Senja Bekasi",
+            "Bekasi",
+        ),
+    ],
+)
+def test_the_company_name_is_no_place_of_the_event(
+    event: str, place: str, shares: list[str], caption: str, label: str | None
+) -> None:
+    card = ContextCard(
+        event=event,
+        place=place,
+        related=[{"kind": "alike", "event": "Insiden lain", "query": "viral", "shares": shares}],
+    )
+    assert separate_event(caption, card) == label
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["Dunia Hiburan", "Titik Kebakaran", "AppStore", "Venue", "Hadapan Polisi", "KPK", "H Mulai"],
+)
+def test_a_word_after_di_that_is_no_place(words: str) -> None:
+    assert separate_event(f"Korban kecelakaan taksi Biru Laut bicara di {words}", ALIKE) is None
+
+
+# The operator, 2026-12-30: another incident may only enter when it is the same kind of case, and
+# for a fraud the same thing was sold.
+@pytest.mark.parametrize(
+    ("event", "caption", "label"),
+    [
+        (
+            "Polemik penipuan tiket konser Bintang Tujuh oleh terduga pelaku",
+            "Penipuan tiket konser Bintang Tujuh di Bandung, puluhan orang jadi korban",
+            "Bandung",
+        ),
+        (
+            "Polemik penipuan tiket konser Bintang Tujuh oleh terduga pelaku",
+            "Penggemar Bintang Tujuh jadi korban kecelakaan di Bandung",
+            None,
+        ),
+        (
+            "Polemik penipuan tiket konser Bintang Tujuh oleh terduga pelaku",
+            "Penipuan album Bintang Tujuh di Bandung, puluhan orang jadi korban",
+            None,
+        ),
+        (
+            "Pencurian motor penonton Bintang Tujuh",
+            "Penipuan tiket konser Bintang Tujuh di Bandung, puluhan orang jadi korban",
+            None,
+        ),
+        # An event of no known kind has nothing to be the same as.
+        (
+            "Pertemuan penggemar Bintang Tujuh",
+            "Penipuan tiket konser Bintang Tujuh di Bandung, puluhan orang jadi korban",
+            None,
+        ),
+    ],
+)
+def test_another_incident_is_the_same_kind_of_case(
+    event: str, caption: str, label: str | None
+) -> None:
+    shares = ["Bintang Tujuh"]
+    card = ContextCard(
+        event=event,
+        related=[{"kind": "alike", "event": "Insiden lain", "query": "viral", "shares": shares}],
+    )
+    assert separate_event(caption, card) == label
+
+
+def test_a_brawl_is_the_same_kind_as_a_beating() -> None:
+    caption = "Insiden adu jotos sopir taksi Biru Laut di Kalibata"
+    assert separate_event(caption, ALIKE) == "Kalibata"
+
+
+def test_a_statement_against_a_kind_of_case_tells_no_incident() -> None:
+    card = ContextCard(
+        event="Pelecehan dan kekerasan seksual mahasiswa Kampus Biru",
+        related=[{"kind": "alike", "event": "Lain", "query": "viral", "shares": ["Kampus Biru"]}],
+    )
+    said = "Rektor Kampus Biru di Bandung: kita lawan {}"
+    assert separate_event(said.format("kekerasan seksual"), card) is None
+    assert separate_event(said.format("pelecehan"), card) == "Bandung"
+
+
+# The second blind test (2026-12-30): each clip read wrong had a word after "di" that names no
+# place, and two of them told the story itself.
+@pytest.mark.parametrize(
+    ("words", "place"),
+    [
+        ("di Rumah Tersangka Pengeroyokan Siswi", None),
+        ("di FH, komisi panggil rektor", None),
+        ("DI TAKSIR RATUSAN JUTA", None),
+        ("di Kampus, ini kata mahasiswa", None),
+        ("di Luar Negeri", None),
+        ("di BEKASI TIMUR", "BEKASI TIMUR"),
+        ("di Tomang Akhirnya Minta Maaf", "Tomang"),
+        ("di Kampus lalu di Kalibata", "Kalibata"),
+        ("di kawasan GBK", "GBK"),
+    ],
+)
+def test_only_a_known_name_is_a_place(words: str, place: str | None) -> None:
+    assert separate_event(f"Kecelakaan taksi Biru Laut {words}", ALIKE) == place
+
+
+# Nine of twelve new stories had no known kind of case, so nothing could be the same as they are
+# (third test, 2026-12-30).
+@pytest.mark.parametrize(
+    ("event", "caption"),
+    [
+        ("Bus Biru Laut bertabrakan di jalan layang", "Bus Biru Laut menabrak pagar"),
+        ("Seorang pria menampar petugas Biru Laut", "Petugas Biru Laut dicekik"),
+        ("Petugas Biru Laut memeras pengemis", "Petugas Biru Laut diduga lakukan pungli"),
+        ("Robohnya gerai Biru Laut", "Atap gerai Biru Laut ambruk"),
+        ("Pesawat Biru Laut jatuh", "Pesawat Biru Laut tergelincir"),
+        ("Perampok menodong kasir Biru Laut", "Gerai Biru Laut dirampok"),
+    ],
+)
+def test_common_kinds_of_case_are_known(event: str, caption: str) -> None:
+    alike = {"kind": "alike", "event": "Lain", "query": "viral", "shares": ["Biru Laut"]}
+    card = ContextCard(event=event, related=[alike])
+    assert separate_event(f"{caption} di Bekasi", card) == "Bekasi"
+
+
+# Two blind raters called a theft or a snatched phone beside a robbery another kind of case
+# (fourth test, 2026-12-30).
+@pytest.mark.parametrize("told", ["Pencurian di gerai", "Karyawan korban begal"])
+def test_a_theft_or_a_snatching_is_no_robbery(told: str) -> None:
+    alike = {"kind": "alike", "event": "Lain", "query": "viral", "shares": ["Biru Laut"]}
+    card = ContextCard(event="Pria merampok gerai Biru Laut", related=[alike])
+    assert separate_event(f"{told} Biru Laut di Bekasi", card) is None
+    assert separate_event("Biru Laut dirampok di Bekasi", card) == "Bekasi"

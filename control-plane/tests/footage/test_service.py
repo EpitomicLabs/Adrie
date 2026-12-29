@@ -6016,6 +6016,17 @@ async def test_a_stuck_comparison_does_not_hold_the_run(
 # Footage roles: another incident is context, the poster's own posts are the story (2026-12-29).
 
 
+class Reader:
+    """What the caption reader says by caption; anything else is another subject."""
+
+    def __init__(self, **by_word: str | None) -> None:
+        self.by_word, self.calls = by_word, []
+
+    async def read(self, caption: str, card: Any) -> str | None:
+        self.calls.append(caption)
+        return next((told for word, told in self.by_word.items() if word in caption), "other")
+
+
 def _taxi() -> Any:
     from adrie_control_plane.footage.context import CardPerson, ContextCard
 
@@ -6058,7 +6069,7 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
     rest = [
         _video(2, caption=ALIKE),
         _video(3, caption="Sopir taksi Biru Laut ugal-ugalan di Senayan"),
-        _video(4, caption="Taksi Biru Laut terbakar di Tebet"),
+        _video(4, caption="Taksi Biru Laut menabrak pagar di Tebet"),
         _video(5, caption="Taksi Biru Laut nabrak mobil, viral"),  # says neither where nor when
     ]
     search = Search(
@@ -6074,6 +6085,7 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
         judge=judge,
         card=Cards(_taxi()),
         faces=Faces({_url(1)}),  # nobody else shows the driver's face
+        reader=Reader(Kemang="story", Biru="alike"),
         context_enabled=True,
     ).build(_face_inputs(tmp_path))
     rows = {c.url: c for c in store.candidates("wf_a")}
@@ -6088,17 +6100,6 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
     # It is asked for as the other incident, and never filed under this story's names.
     assert "Insiden taksi lain" in judge.calls
     assert {clip.url for _, _, clip in library} == {_url(1)}
-
-
-class Reader:
-    """What the caption reader says by caption; anything else is another subject."""
-
-    def __init__(self, **by_word: str | None) -> None:
-        self.by_word, self.calls = by_word, []
-
-    async def read(self, caption: str, card: Any) -> str | None:
-        self.calls.append(caption)
-        return next((told for word, told in self.by_word.items() if word in caption), "other")
 
 
 async def test_a_searched_clip_must_tell_the_story_to_the_reader(
@@ -6171,6 +6172,37 @@ def test_the_reader_is_asked_only_where_the_words_decide(store: FootageStore) ->
     assert not asked(report, _Build(card=fraud))
 
 
+@pytest.mark.parametrize(
+    ("reader", "kept"),
+    [
+        (Reader(Biru="alike"), True),
+        (Reader(Biru="story"), False),  # the code alone called the story itself another incident
+        (Reader(Biru="other"), False),
+        (Reader(Biru=None), False),
+        (None, False),  # nobody to agree with the words
+    ],
+)
+async def test_another_incident_needs_the_words_and_the_reader(
+    store: FootageStore, tmp_path: Path, reader: Any, kept: bool
+) -> None:
+    downloads = Downloader()
+    await _builder(
+        store,
+        search=_alike_hits(_video(2, caption=ALIKE)),
+        downloader=downloads,
+        card=Cards(_taxi()),
+        reader=reader,
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    if kept:
+        assert row.status == "admitted"
+        return
+    missing = reader is None or reader.by_word["Biru"] is None
+    assert (row.status, row.reason) == ("rejected", "vision_unavailable" if missing else "story")
+    assert downloads.calls == []
+
+
 async def test_a_context_clip_posted_before_the_event_says_it_is_earlier(
     store: FootageStore, tmp_path: Path
 ) -> None:
@@ -6178,13 +6210,14 @@ async def test_a_context_clip_posted_before_the_event_says_it_is_earlier(
 
     old = _video(2, caption=ALIKE).model_copy(update={"published_at": "2026-10-05T03:00:00Z"})
     # An old day in the caption proves nothing: the clip may tell a later one as well.
-    same_day = _video(4, caption="Taksi Biru Laut terbakar di Tebet, 1 Mei 2026").model_copy(
+    same_day = _video(4, caption="Taksi Biru Laut menabrak pagar di Tebet, 1 Mei 2026").model_copy(
         update={"published_at": "2026-10-12T03:00:00Z"}
     )
     await _builder(
         store,
         search=_alike_hits(old, same_day),
         card=Cards(_taxi()),
+        reader=Reader(Biru="alike"),
         context_enabled=True,
     ).build(_inputs(tmp_path))
     notes = {c.url: (c.description or "").split(":")[0] for c in store.admitted("wf_a")}
@@ -6205,6 +6238,7 @@ async def test_a_context_clip_that_shows_the_posts_own_event_is_refused(
         search=_alike_hits(_video(2, caption=ALIKE)),
         judge=Judge({"Insiden taksi lain": same}),
         card=Cards(_taxi()),
+        reader=Reader(Biru="alike"),
         context_enabled=True,
     ).build(_inputs(tmp_path, _video_main(tmp_path)))
     assert {c.url: c.reason for c in store.candidates("wf_a")}[_url(2)] == "same_event"
@@ -6219,6 +6253,7 @@ async def test_round_two_keeps_the_first_alike_search(store: FootageStore, tmp_p
         store,
         search=_alike_hits(_video(2, caption=ALIKE)),
         card=Cards(_taxi(), refined),
+        reader=Reader(Biru="alike"),
         context_enabled=True,
     ).build(_inputs(tmp_path))
     (row,) = store.candidates("wf_a")
