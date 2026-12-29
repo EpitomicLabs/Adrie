@@ -323,12 +323,12 @@ const withHeadingSlot = (slot: string) => {
   return document;
 };
 
-test("a heading at the top or lower sits on a scrim and stops at two lines", () => {
+test("a heading at the top or lower sits on a scrim and stops at three lines", () => {
   for (const slot of ["title_top", "title_lower"]) {
     render(<AdvancedTimelineComposition document={withHeadingSlot(slot)} previewSources={SOURCES} />);
     const heading = screen.getByRole("heading", { level: 1 });
     expect(screen.getByTestId(`heading-${slot}`).contains(heading)).toBe(true);
-    expect(heading.getAttribute("style")).toContain("line-clamp: 2");
+    expect(heading.getAttribute("style")).toContain("line-clamp: 3");
     cleanup();
   }
 });
@@ -432,9 +432,13 @@ test("while playing, a video mounts two seconds before its cut so the preview ne
   expect(premount("clip_video")).toBeNull();
 });
 
-test("two lines of heading hold about as many characters as the canvas is wide", () => {
-  expect(headingFitChars({ width: 1080 })).toBe(58);
-  expect(headingFitChars({ width: 1920 })).toBeGreaterThan(58);
+test("a placed heading shows the longest title a narration may have", () => {
+  // Measured in Poppins Bold on 40 stored titles (2026-12-30): two lines cut titles of 46 to 67
+  // characters, "Kericuhan di Mapolresta Malang Kota tuntut…" lost its last word; three hold them all.
+  const longest = 72; // OPENING_MAX in domain/narration.py
+  expect(headingFitChars({ width: 1080 })).toBeGreaterThanOrEqual(longest);
+  expect(headingFitChars({ width: 1080 })).toBeLessThan(85); // a stored title this long needs a fourth line
+  expect(headingFitChars({ width: 1920 })).toBeGreaterThan(headingFitChars({ width: 1080 }));
 });
 
 test("the shared composition ID is one Remotion agrees to register", () => {
@@ -1219,8 +1223,9 @@ test("without a provider every clip renders as today", async () => {
   for (const frame of Object.keys(EFFECTS_V1_DIGESTS).map(Number)) {
     currentFrame.value = frame;
     const { container, unmount } = render(<AdvancedTimelineComposition document={document} previewSources={sources} />);
-    // The digests hold the font's name from before the Adrie rename (PR 2b): only that may differ.
-    const html = container.innerHTML.replaceAll("AdrieComposition", "ThothComposition");
+    // The digests hold the font's name from before the Adrie rename (PR 2b) and the two-line heading
+    // (its one-line heading looks the same with room for three): only those may differ.
+    const html = container.innerHTML.replaceAll("AdrieComposition", "ThothComposition").replaceAll("line-clamp: 3", "line-clamp: 2");
     digests[frame] = createHash("sha256").update(html).digest("hex");
     unmount();
   }
