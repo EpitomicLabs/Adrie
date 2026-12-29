@@ -65,6 +65,16 @@ Five exams were needed. The last one had 230 new captions and a rule locked befo
 16 right. 0 of 16 can still hide a true share of up to about 17 in 100, so the "Kejadian lain" label
 stays on screen and in Materials for the operator to check.
 
+## Part three: whose other incident
+
+The first live run admitted 0 of 194 clips: the model shared "armada taksi" instead of the company, whose
+name stood in the entry beside it. Approaches: ask the model more strictly (its instructions already
+forbid a kind of thing, and it did it anyway), ask it a second time (paid, and no surer), or settle it
+in code from the card itself. Chosen: code. Words for kinds of things name no company; the name
+is lent by the card's other searches, never a person or an office; and it must stand in the post, or in
+a title on this story. A name is matched by its letters, whatever stands between them. The place
+label also reads the names after a comma, for an estate's own name is in no list.
+
 ## Rollback
 
 The image before. Nothing new is stored and there is no migration.

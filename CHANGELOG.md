@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Search another incident by the company's name
+
+- Branch `fix/shared-company-name`, on top of `fix/other-incident-two-judges` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md), part three).
+- **Why:** the first live run with two judges admitted 0 of 194 clips. Its card shared only "taksi" and "armada taksi" for another incident; the company's name stood in the entry beside it. So neither the search nor the rule knew the company, and "Green SM" was not recognised as "greensm".
+- **Now** a kind of thing is no company; the name is taken from the card's other searches, never a person or a public office. The search carries the name, and a name is found however it is spaced. The name must stand in the post, or later in a title on this story: before, a company the model added itself was accepted too.
+- **Also:** the town after a comma is read ("Metland Cyber City, Tangerang"); one clip carried the label of another town.
+- **Measured** without a paid call: on the same 194 captions the words now find 12 clips of the company's other incidents, before 0; the caption reader still has to agree. On the 667 captions of the earlier exams one decision changed, from refused to let in, and all three blind raters had called that clip right.
+- **Checks:** full Python suite 6,754 passed, 274 skipped, 0 failed; Ruff clean; 13 deliberate breaks each caught, one of them only after a test was added.
+- **Rollback:** the image before. No migration, nothing new is stored.
+- **Next steps:** repeat the taxi run up to its script.
+
 ## 2026-12-30 - Two judges for another incident
 
 - Branch `fix/other-incident-two-judges`, on top of `feat/fact-length` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md)).
