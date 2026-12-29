@@ -213,3 +213,66 @@ test("captions speak Indonesian, style names included", () => {
   expect(screen.getAllByText("Sorot kata").length).toBeGreaterThan(0);
   expect(screen.queryByText("Word highlight")).toBeNull();
 });
+
+test("caption style picker never offers title_build for other captions and names title_build cleanly in English and Indonesian", () => {
+  const regular = typedTimelineDocument();
+  render(<CaptionTextInspector document={regular} selectedSceneId="scene_001" onOperation={() => {}} disabled={false} />);
+  const select = screen.getByLabelText("Caption style") as HTMLSelectElement;
+  expect([...select.options].map((option) => option.value)).not.toContain("title_build");
+  expect(screen.queryByText("Spoken title")).toBeNull();
+  cleanup();
+
+  const spokenOnly = typedTimelineDocument();
+  const caption = spokenOnly.clips!.find((clip) => clip.clip_id === "clip_caption") as CaptionClip;
+  caption.clip_id = "clip_title_narration_hook";
+  caption.style_slot = "title_build";
+  spokenOnly.tracks.find((track) => track.track_id === "track_captions")!.clip_ids = ["clip_title_narration_hook"];
+
+  render(<CaptionTextInspector document={spokenOnly} selectedSceneId="scene_001" onOperation={() => {}} disabled={false} />);
+  const spokenSelect = screen.getByLabelText("Caption style") as HTMLSelectElement;
+  expect(spokenSelect.value).toBe("title_build");
+  const selectedOption = [...spokenSelect.options].find((option) => option.value === "title_build")!;
+  expect(selectedOption.textContent).toBe("Spoken title");
+  expect(selectedOption.disabled).toBe(true);
+  expect(screen.queryByText(/title_build/)).toBeNull();
+  cleanup();
+
+  // Compact mode names title_build in Indonesian and does not offer it in the picker menu.
+  render(
+    <CaptionTextInspector document={spokenOnly} selectedSceneId="scene_001" onOperation={() => {}} disabled={false} compact />,
+    { locale: "id" },
+  );
+  const trigger = screen.getByRole("button", { name: "Gaya caption" });
+  expect(trigger.textContent).toContain("Judul yang diucapkan");
+  fireEvent.click(trigger);
+  const menu = screen.getByRole("dialog", { name: "Gaya caption" });
+  expect(menu.textContent).not.toContain("Judul yang diucapkan");
+  expect(menu.textContent).not.toContain("title_build");
+});
+
+test("compact style picker targets the scene's regular caption clip when a spoken title shares the scene", () => {
+  const document = typedTimelineDocument();
+  const regular = document.clips!.find((clip) => clip.clip_id === "clip_caption") as CaptionClip;
+  const spoken: CaptionClip = {
+    ...structuredClone(regular),
+    clip_id: "clip_title_narration_hook",
+    from_frame: 6,
+    duration_in_frames: 45,
+    style_slot: "title_build",
+    cues: [{ from_frame: 0, duration_in_frames: 45, text: "Judul pembuka" }],
+  };
+  document.clips!.unshift(spoken);
+  document.tracks.find((track) => track.track_id === "track_captions")!.clip_ids!.unshift(spoken.clip_id);
+
+  const onOperation = mock((_operation: EditDocumentOperation) => {});
+  render(<CaptionTextInspector document={document} selectedSceneId="scene_001" onOperation={onOperation} disabled={false} compact />);
+  const trigger = screen.getByRole("button", { name: "Caption style" });
+  expect(trigger.textContent).toContain("Standard");
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole("button", { name: CAPTION_STYLE_LABELS.boxed }));
+  expect(onOperation.mock.calls[0]![0]).toMatchObject({
+    kind: "set_caption_style",
+    clip_id: "clip_caption",
+    style_slot: "boxed",
+  });
+});

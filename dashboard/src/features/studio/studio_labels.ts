@@ -17,6 +17,7 @@ export type LabelContext = {
 };
 
 const NARRATION = "clip_narration_";
+const SPOKEN_TITLE = "clip_title_narration_";
 const SFX = "clip_sfx_";
 const CARD_ROLES = new Set(["post_card", "profile_card", "comment_card", "slide"]);
 const handle = (name: string) => (name.startsWith("@") ? name : `@${name}`);
@@ -89,6 +90,9 @@ export function assetLabel(
 
 /** A clip's label: its own name, its material's, else the Timeline's words for its text, role or kind. */
 export function clipLabel(clip: Clip, ctx: LabelContext): string {
+  if (clip.clip_id.startsWith(SPOKEN_TITLE) || (clip.kind === "caption" && clip.style_slot === "title_build")) {
+    return ctx.t("studio.label.spokenTitle");
+  }
   const named = clipName(clip, ctx);
   if (named) return named.label;
   const material = ("asset_id" in clip ? materialName(clip.asset_id, ctx) : null) ?? itemName(clip.clip_id, ctx);

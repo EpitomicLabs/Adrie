@@ -12,6 +12,7 @@ import { visibleLanes } from "./timeline";
 import { safePreviewSource } from "./media";
 import { COMPOSITION_FONT_FAMILY, useCompositionFonts } from "./fonts";
 import { Slotted, useSlot } from "./style-slots";
+import { TITLE_BUILD_WIDTH, titleBuildFontSize } from "./title_build";
 import {
   ARROW_SIZE,
   HIGHLIGHT,
@@ -413,6 +414,23 @@ function renderClip(
       return <AbsoluteFill>{OVERLAY_PRESETS[clip.preset_id]?.(clip, accent)}</AbsoluteFill>;
     }
     case "caption": {
+      if (clip.style_slot === "title_build") {
+        return (
+          <TitleBuildLane start={clip.from_frame} cover={cover} canvas={canvas}>
+            {clip.cues.map((cue, index) => (
+              <Sequence
+                key={`${clip.clip_id}_cue_${index}`}
+                name={`${clip.clip_id}_cue_${index}`}
+                from={cue.from_frame}
+                durationInFrames={cue.duration_in_frames}
+                layout="none"
+              >
+                <TitleBuildCue cue={cue} canvasWidth={canvas.width} />
+              </Sequence>
+            ))}
+          </TitleBuildLane>
+        );
+      }
       const style = trustedStyle(clip.style_slot, CAPTION_STYLES, CAPTION_STYLES.caption_default!);
       // Kinetic words sit in the middle, a little above it; every other style stays in the low lane.
       const low = { ...CAPTION_LANE, paddingBottom: canvas.height * CAPTION_SAFE_BOTTOM };
@@ -577,6 +595,87 @@ function CaptionLane({
 /** A credit: the slot itself, or an older draft's bare @account left in the old middle slot. */
 function isCredit(clip: { style_slot: string; heading: string; body: string }): boolean {
   return clip.style_slot === "credit" || (clip.style_slot === "source" && !clip.body && clip.heading.startsWith("@"));
+}
+
+/** Spoken title (spec 2026-12-29): below TikTok's top interface, at most three lines. */
+const TITLE_BUILD_TOP = 0.09;
+const TITLE_BUILD_WORD: CSSProperties = {
+  backgroundColor: "#000000",
+  padding: "0 16px",
+  margin: "0 -8px",
+};
+
+/** Spoken title's own top lane: never a caption lane or a style slot, and yields to full-frame cards. */
+function TitleBuildLane({
+  start,
+  cover,
+  canvas,
+  children,
+}: {
+  start: number;
+  cover: Cover;
+  canvas: EditDocumentV2["canvas"];
+  children: ReactNode;
+}) {
+  const frame = start + useCurrentFrame();
+  if (cover.cards.some(([from, to]) => frame >= from && frame < to)) return null;
+  return (
+    <AbsoluteFill
+      data-testid="title-build"
+      style={{ alignItems: "center", paddingTop: canvas.height * TITLE_BUILD_TOP }}
+    >
+      {children}
+    </AbsoluteFill>
+  );
+}
+
+/** Each word appears at its `from_frame` and keeps its place on a growing black box; one word may carry amber. */
+function TitleBuildCue({
+  cue,
+  canvasWidth,
+}: {
+  cue: Extract<TimelineClip, { kind: "caption" }>["cues"][number];
+  canvasWidth: number;
+}) {
+  const frame = useCurrentFrame();
+  const words = cue.words && cue.words.length > 0 ? cue.words : null;
+  const sentence = cue.text || (words ? words.map((word) => word.text).join(" ") : "");
+  return (
+    <h1
+      data-testid="title-build-cue"
+      aria-label={sentence}
+      style={{
+        margin: 0,
+        width: `${TITLE_BUILD_WIDTH * 100}%`,
+        textAlign: "center",
+        fontSize: titleBuildFontSize(sentence, canvasWidth),
+        fontWeight: 700,
+        lineHeight: 1.45,
+        color: "#ffffff",
+        overflowWrap: "break-word",
+      }}
+    >
+      <span aria-hidden="true">
+        {words ? (
+          words.map((word, index) => (
+            <span
+              key={index}
+              data-testid="title-build-word"
+              style={{
+                ...TITLE_BUILD_WORD,
+                opacity: frame >= word.from_frame ? 1 : 0,
+                color: word.accent ? "#fcd34d" : "#ffffff",
+              }}
+            >
+              {index < words.length - 1 ? `${word.text} ` : word.text}
+            </span>
+          ))
+        ) : (
+          <span style={{ ...TITLE_BUILD_WORD, color: "#ffffff" }}>{cue.text}</span>
+        )}
+      </span>
+    </h1>
+  );
 }
 
 /** Style B's words, one group at a time: each group stays until the next one starts. */

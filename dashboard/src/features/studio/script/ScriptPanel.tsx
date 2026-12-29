@@ -1,12 +1,14 @@
 import { Button } from "@/components/ui/button";
-import { PlainTextarea } from "@/components/ui/plain";
+import { PlainInput, PlainTextarea } from "@/components/ui/plain";
+import { Note } from "@/components/Note";
 // Script mode (DESIGN §13.1, spec 2026-10-31): the narration's steps, the read-only approval
 // with its TTS estimate, then the editable script with per-beat re-voice.
-import { useState } from "react";
+import { useId, useState } from "react";
 
-import type { BeatName, ControlPlaneClient, NarrationState } from "@/api/control-plane";
+import type { BeatName, ControlPlaneClient, NarrationDecision, NarrationState } from "@/api/control-plane";
 import { useLocale } from "@/lib/locale";
 import type { MessageKey } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 import { RevoiceConfirm } from "./RevoiceConfirm";
 
@@ -32,6 +34,16 @@ const FOOTER = "flex shrink-0 flex-col gap-3 border-t border-hairline p-4";
 
 // An Eleven v4 audio tag such as [curious]: delivery, not a spoken word (spec 2026-11-24).
 const AUDIO_TAG = /(\[[A-Za-z][A-Za-z ]{0,39}\])/;
+const OPENING_MAX = 72;
+
+/** Drop the opening sentence from the start of the first beat so it is not read twice. */
+function stripOpening(text: string, opening: string): string {
+  const trimmed = text.trimStart();
+  const said = /[.!?…]$/.test(opening) ? opening : `${opening}.`;
+  if (trimmed.startsWith(said)) return trimmed.slice(said.length).trimStart();
+  if (trimmed.startsWith(opening)) return trimmed.slice(opening.length).trimStart();
+  return text;
+}
 
 /** The beat's text with every word the evidence lacks underlined and its audio tags muted. */
 function Marked({ text, unsupported }: { text: string; unsupported: string[] }) {
@@ -67,6 +79,7 @@ function Marked({ text, unsupported }: { text: string; unsupported: string[] }) 
 
 export function ScriptPanel({ client, projectId, documentId, state, onChange }: Props) {
   const { t, plural } = useLocale();
+  const openingGroupId = useId();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<Record<string, string>>({});
@@ -74,6 +87,18 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
   const [confirmRevoice, setConfirmRevoice] = useState<BeatName | null>(null);
   const beatLabel = (beat: BeatName) => t(`studio.story.beat.${beat}` as MessageKey);
   const script = state.script;
+  // Keyed on script content, not object identity: polling the same waiting script keeps the choice,
+  // while a fresh script after reject resets it.
+  const scriptKey = script
+    ? `${state.workflow_id}:${script.opening ?? ""}:${(script.opening_choices ?? []).map((c) => c.text).join("\0")}:${script.beats.map((b) => b.text).join("\0")}`
+    : state.workflow_id;
+  const [openingState, setOpeningState] = useState<{ key: string; pick: number | "custom"; custom: string }>({
+    key: scriptKey,
+    pick: 0,
+    custom: "",
+  });
+  const activeOpening =
+    openingState.key === scriptKey ? openingState : { key: scriptKey, pick: 0 as const, custom: "" };
 
   const act = async (work: () => Promise<NarrationState | void>) => {
     setBusy(true);
@@ -124,27 +149,136 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
 
   if (state.status === "awaiting_approval" && script) {
     const estimate = state.estimate;
+    const opening = script.opening ?? null;
+    const choices: { text: string; basis?: string[]; checked?: boolean }[] = opening
+      ? script.opening_choices?.length
+        ? script.opening_choices
+        : [{ text: opening }]
+      : [];
+    const chosenOpening = opening
+      ? activeOpening.pick === "custom"
+        ? activeOpening.custom.trim()
+        : (choices[activeOpening.pick]?.text ?? opening)
+      : null;
+    const customEmpty = Boolean(opening && activeOpening.pick === "custom" && !chosenOpening);
+    const approveBody: NarrationDecision =
+      opening && chosenOpening && chosenOpening !== opening
+        ? { decision: "approve", note: null, opening: chosenOpening }
+        : { decision: "approve", note: null };
     return (
       <section aria-label={t("studio.narration.step.awaiting_approval")} className={PANEL}>
         <header className={HEADER}>
           <h2 className="font-semibold text-ink">{t("studio.narration.step.awaiting_approval")}</h2>
         </header>
         <div data-testid="script-beats" className={BEATS}>
-          {script.beats.map((beat) => (
-            <article key={beat.beat} className="flex flex-col gap-1">
-              <h3 className="text-xs font-medium text-muted-ink">{beatLabel(beat.beat)}</h3>
-              <p className="text-ink">
-                <Marked text={beat.text} unsupported={state.unsupported?.[beat.beat] ?? []} />
-              </p>
-              {(script.sfx_cues ?? [])
-                .filter((cue) => cue.beat === beat.beat)
-                .map((cue, index) => (
-                  <p key={index} className="text-xs text-muted-ink">
-                    {t("studio.narration.sfx")}: {cue.sfx_id} · {cue.moment}
+          {opening ? (
+            <fieldset className="flex flex-col gap-2">
+              <legend id={openingGroupId} className="mb-1 text-xs font-medium text-muted-ink">
+                {t("studio.narration.opening.title")}
+              </legend>
+              {script.accusation ? (
+                <Note tone="warning" className="text-xs">
+                  {t("studio.narration.opening.accusation")}
+                </Note>
+              ) : null}
+              <div role="radiogroup" aria-labelledby={openingGroupId} className="flex flex-col gap-1.5">
+                {choices.map((choice, index) => {
+                  const selected = activeOpening.pick === index;
+                  const noteId = `${openingGroupId}-basis-${index}`;
+                  const subline =
+                    choice.checked === false
+                      ? t("studio.narration.opening.unchecked")
+                      : choice.basis?.length
+                        ? t("studio.narration.opening.basis", { basis: choice.basis.join(" · ") })
+                        : null;
+                  return (
+                    <div
+                      key={index}
+                      className={cn(
+                        "flex flex-col gap-1 rounded-lg border border-transparent px-2.5 py-2 hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-copper",
+                        selected && "border-hairline bg-raised",
+                      )}
+                    >
+                      <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink">
+                        <PlainInput
+                          type="radio"
+                          name={openingGroupId}
+                          value={String(index)}
+                          checked={selected}
+                          aria-describedby={subline ? noteId : undefined}
+                          onChange={() =>
+                            setOpeningState({ key: scriptKey, pick: index, custom: activeOpening.custom })
+                          }
+                          className="mt-0.5 size-4 shrink-0 accent-[var(--copper)]"
+                        />
+                        <span className="min-w-0 flex-1">{choice.text}</span>
+                      </label>
+                      {subline ? (
+                        <p id={noteId} className="pl-6.5 text-xs text-muted-ink">
+                          {subline}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                <div
+                  className={cn(
+                    "flex flex-col gap-1.5 rounded-lg border border-transparent px-2.5 py-2 hover:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-copper",
+                    activeOpening.pick === "custom" && "border-hairline bg-raised",
+                  )}
+                >
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
+                    <PlainInput
+                      type="radio"
+                      name={openingGroupId}
+                      value="custom"
+                      checked={activeOpening.pick === "custom"}
+                      onChange={() =>
+                        setOpeningState({ key: scriptKey, pick: "custom", custom: activeOpening.custom })
+                      }
+                      className="size-4 shrink-0 accent-[var(--copper)]"
+                    />
+                    <span>{t("studio.narration.opening.custom")}</span>
+                  </label>
+                  <PlainInput
+                    type="text"
+                    aria-label={t("studio.narration.opening.custom")}
+                    placeholder={t("studio.narration.opening.customPlaceholder")}
+                    maxLength={OPENING_MAX}
+                    value={activeOpening.custom}
+                    onFocus={() =>
+                      activeOpening.pick !== "custom" &&
+                      setOpeningState({ key: scriptKey, pick: "custom", custom: activeOpening.custom })
+                    }
+                    onChange={(event) =>
+                      setOpeningState({ key: scriptKey, pick: "custom", custom: event.target.value })
+                    }
+                    className="ml-6.5 rounded-md bg-well px-2.5 py-1.5 text-sm text-ink"
+                  />
+                </div>
+              </div>
+            </fieldset>
+          ) : null}
+          {script.beats.map((beat, index) => {
+            const text = index === 0 && opening ? stripOpening(beat.text, opening) : beat.text;
+            return (
+              <article key={beat.beat} className="flex flex-col gap-1">
+                <h3 className="text-xs font-medium text-muted-ink">{beatLabel(beat.beat)}</h3>
+                {text ? (
+                  <p className="text-ink">
+                    <Marked text={text} unsupported={state.unsupported?.[beat.beat] ?? []} />
                   </p>
-                ))}
-            </article>
-          ))}
+                ) : null}
+                {(script.sfx_cues ?? [])
+                  .filter((cue) => cue.beat === beat.beat)
+                  .map((cue, cueIndex) => (
+                    <p key={cueIndex} className="text-xs text-muted-ink">
+                      {t("studio.narration.sfx")}: {cue.sfx_id} · {cue.moment}
+                    </p>
+                  ))}
+              </article>
+            );
+          })}
           <label className="flex flex-col gap-1 text-xs text-muted-ink">
             {t("studio.narration.note")}
             <PlainTextarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} className="rounded-md bg-well p-2 text-sm text-ink" />
@@ -157,8 +291,8 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
               <span className="text-faint">{estimate.usd == null ? t("studio.narration.unpriced") : t("studio.narration.price", { usd: estimate.usd.toFixed(4) })}</span>
             </p>
           ) : null}
-          <Button type="button" disabled={busy} size="sm"
-            onClick={() => act(() => client.decideNarration(projectId, documentId, { decision: "approve", note: null }))}>
+          <Button type="button" disabled={busy || customEmpty} size="sm"
+            onClick={() => act(() => client.decideNarration(projectId, documentId, approveBody))}>
             {t("studio.narration.approve")}
           </Button>
           <div className="flex gap-2">

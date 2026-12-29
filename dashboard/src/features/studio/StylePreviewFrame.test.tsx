@@ -248,6 +248,9 @@ test("StudioPreview keeps the in-page Player for a style without slots", async (
   const builtIn = styles({ revision: 1, slots: {} });
   expect(await previewSlotModules({ template_id: "style_a", revision: 1 }, builtIn)).toBeNull();
   expect(builtIn.checked).toEqual([]);
+  // A built-in style never carries a module, so a draft on an older revision of it keeps the Player.
+  const newer = styles({ origin: "built_in", revision: 4, slots: {} }, new Error("built_in_style"));
+  expect(await previewSlotModules({ template_id: "style_a", revision: 3 }, newer)).toBeNull();
   const unapproved = styles({ revision: 2, slots: { caption: { ...APPROVED, status: "probed" } } });
   expect(await previewSlotModules({ template_id: "style_c", revision: 2 }, unapproved)).toBeNull();
   expect(unapproved.checked).toEqual([]);

@@ -62,6 +62,12 @@ export const CAPTION_STYLE_LABELS: Record<
   word_highlight: "Word highlight",
 };
 
+/** Display names for every caption style the composition draws, including non-selectable slots. */
+export const CAPTION_STYLE_NAMES: Record<string, string> = {
+  ...CAPTION_STYLE_LABELS,
+  title_build: "Spoken title",
+};
+
 /** Which asset kinds a media-backed clip kind accepts. */
 const CLIP_ASSET_KINDS: Record<string, readonly EditorAsset["kind"][]> = {
   video: ["video", "image"],
