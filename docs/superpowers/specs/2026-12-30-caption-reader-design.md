@@ -6,8 +6,8 @@ Part two, "another incident", waits for its last exam and is described at the en
 ## Why
 
 On a story about a company, the search also finds that company's other incidents. The rules in code
-compare words, so a crash of the same bus company passes as this crash. In 97 clips of real runs with
-an agreed label 26 were not about the story, and on new captions 36 of 171 were another incident.
+compare words, so a crash of the same bus company passes as this crash. Of 97 clips of real runs with
+an agreed label 26 were not about the story; with new titles added, 36 of 171 were another incident.
 
 ## What changes
 
@@ -26,7 +26,7 @@ beside the event, or about victims' reports in general, which the operator allow
 - **Words in code only.** Three tries missed their bars: a caption can tell another crash with the
   same words.
 - **The model's label alone.** It called "a crash of the same company" the story: 2 other incidents
-  in 28 new clips, and before that 14 of 16 vague titles.
+  among 29 new clips, and before that 14 of 16 vague titles.
 - **The day the clip was posted.** No help: all 6 vague titles wrongly called the story were posted on
   the story's day or the day before.
 - **The label and a tie in code.** Chosen.
