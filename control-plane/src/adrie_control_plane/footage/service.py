@@ -67,6 +67,7 @@ from adrie_control_plane.footage.context import (
     ContextCard,
     account_ref,
     angle_of,
+    another_event,
     background_report,
     card_material,
     card_names,
@@ -91,7 +92,6 @@ from adrie_control_plane.footage.context import (
     planned_angles,
     related_terms,
     same_event,
-    shares_event,
     strip_names,
     subject_names,
     tells_event,
@@ -3183,7 +3183,8 @@ class FootageBuilder:
                 continue
             description = clip.event[:500]
             recent = in_window(clip.published_at, main.post.published_at, now)
-            if wide_story(card) and not (recent and shares_event(card, clip.event, clip.names)):
+            other = not recent or another_event(card, clip.event, clip.names)
+            if wide_story(card) and other:
                 description = _label_moment(clip.event, clip.published_at)
             admitted = AdmittedClip(
                 kind="footage",
@@ -3254,7 +3255,10 @@ class FootageBuilder:
             # The frames admission hashed: after the stored OCR's trim (spec F7 step 4).
             trim = float((candidate.ocr or {}).get("trim_start") or 0.0)
             hashes.append(await self._hashes(path, trim, candidate.clip_duration or 0.0))
-            if state is not None and self._copy_check and candidate.url not in state.recordings:
+            if state is not None and candidate.url in state.recordings:
+                # A carousel's first pass filed it before the card was there.
+                state.recordings[candidate.url].query = self._place(candidate, state)
+            elif state is not None and self._copy_check:
                 await self._record(candidate, path, hashes[-1], state)
             if state is not None:
                 self._recount(candidate, hashes[-1], state)
@@ -3285,16 +3289,15 @@ class FootageBuilder:
         """A wide story's clip that does not tell the event: an older one never does (spec
         2026-12-29, 4)."""
         card = state.card
-        return (
-            card is not None
-            and wide_story(card)
-            and (
-                self._old(candidate, state)
-                or (
-                    candidate.source in ("search", "section")
-                    and not tells_event(candidate.caption, card, candidate.query)
-                )
-            )
+        if card is None or not wide_story(card):
+            return False
+        if self._old(candidate, state):
+            return True
+        # An account's own uploads come from its listing: no search named the event for them.
+        query = candidate.query
+        listed = query == OCR_TRACED or query.startswith(creator_query(""))
+        return candidate.source in ("search", "section", *ORIGINAL_SOURCES) and not tells_event(
+            candidate.caption, card, query, searched=not listed
         )
 
     def _place(self, candidate: CandidateView, state: _Build) -> str:

@@ -1753,6 +1753,50 @@ async def test_angles_titles_never_lift_the_posts_own_accusation(
     assert all("Another moment" not in (c.description or "") for c in store.admitted("wf_a"))
 
 
+def test_angles_an_accounts_own_upload_is_judged_by_what_it_says(store: FootageStore) -> None:
+    from adrie_control_plane.footage.service import OCR_TRACED, _Build
+
+    state = _Build(card=_angles(), main_published="2026-10-10T08:00:00Z")
+    other = _builder(store)._other_moment
+    recent = {"published_at": "2026-10-09T08:00:00Z"}
+    for source, query in (
+        ("trace", OCR_TRACED),
+        ("section", OCR_TRACED),
+        ("creator", "creator:@mutant"),
+    ):
+        own = {"source": source, "query": query, **recent}
+        assert other(_view(caption="Mutant makan siang", **own), state), source
+        assert not other(_view(caption=SHOWN, **own), state), source
+    # Traced for a clip of an event search: that search already names the event.
+    traced = {"source": "trace", "query": _card().queries[0], **recent}
+    assert not other(_view(caption="Mutant makan siang", **traced), state)
+
+
+async def test_angles_a_retry_files_a_known_recording_under_the_event(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.service import EVENT, _Build, _Recording, _sha256
+
+    # A carousel checks its slides before the card is read, so the first share is the search's.
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"clip")
+    row = _view(
+        url="u",
+        query=_card().queries[0],
+        caption=SHOWN,
+        status="admitted",
+        published_at="2026-10-09T08:00:00Z",
+        media_location="clip.mp4",
+        media_checksum=_sha256(media),
+    )
+    store.start_run("wf_a", [])
+    monkeypatch.setattr(store, "admitted", lambda w, kind="video": [row] if kind == "video" else [])
+    state = _Build(card=_angles(), main_published="2026-10-10T08:00:00Z")
+    state.recordings["u"] = _Recording("u", "u", row.query, [], None, [])  # type: ignore[arg-type]
+    await _builder(store)._verify_admitted("wf_a", tmp_path, state)
+    assert state.recordings["u"].query == EVENT
+
+
 async def test_angles_library_takes_two_and_marks_a_different_event(
     store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

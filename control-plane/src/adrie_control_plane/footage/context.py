@@ -296,8 +296,7 @@ def _restore_event(card: ContextCard, first: ContextCard, source: str) -> Contex
 
     def keep(text: str) -> bool:
         # The capital that opens a sentence says nothing ("Klarifikasi ...").
-        opening = {w.lower() for w in TOKEN.findall(text)[:1] if not w.isupper()}
-        return rejected.isdisjoint(norm(text).split()) and _proper(text) - opening <= own
+        return rejected.isdisjoint(norm(text).split()) and _proper(text) - _opening(text) <= own
 
     return card.model_copy(
         update={
@@ -542,18 +541,25 @@ def angle_of(card: ContextCard, query: str) -> RelatedEvent | None:
     return next((r for r in card.related if norm(r.query[:MAX_QUERY]) == asked), None)
 
 
-def tells_event(caption: str, card: ContextCard, query: str) -> bool:
+def _opening(text: str) -> set[str]:
+    """The word whose capital only opens the sentence: "Pertemuan ..." names no event."""
+    return {word.lower() for word in TOKEN.findall(text)[:1] if not word.isupper()}
+
+
+def tells_event(caption: str, card: ContextCard, query: str, *, searched: bool = True) -> bool:
     """Whether a clip tells the post's own event, whichever search found it: it names the subject
     with another person of the card, or says a word of the event that is not the place, a name or
-    a word of the angle searched. 119 of 121 stored clips agreed (2026-12-29)."""
+    a word of the angle searched. 119 of 121 stored clips agreed (2026-12-29). A search of the
+    event answers for its clips; one that no search found (`searched`) must say it itself."""
     angle = angle_of(card, query)
-    if angle is None:
+    if angle is None and searched:
         return True
     said = norm(caption)
     if names_subject(said, card) and any(mentions(said, name) for name in discussed_names(card)):
         return True
-    words = _terms(card.event) - _named_words(card) - _terms(card.place)
-    words -= content_words(f"{angle.event} {angle.query}")
+    words = _terms(card.event) - _opening(card.event) - _named_words(card) - _terms(card.place)
+    if angle is not None:
+        words -= content_words(f"{angle.event} {angle.query}")
     return any(_says(said, word) for word in words if not _YEAR.fullmatch(word))
 
 
@@ -567,9 +573,11 @@ def names_angle_person(caption: str, card: ContextCard, query: str) -> bool:
     for person in card.people[1:]:
         names = _names(person)
         if any(mentions(asked, n) for n in names) and any(mentions(said, n) for n in names):
-            own = {word for name in names for word in name.split()}
-            known_for = content_words(asked) - own - GENERIC_TERMS
-            return any(_says(said, word) for word in known_for if len(word) >= MIN_TERM)
+            # An alias may hold the group: "Carmen Hearts2Hearts" is more than a first name.
+            single = {name for name in names if " " not in name}
+            known_for = content_words(asked) - single - set(norm(person.name).split())
+            known_for -= GENERIC_TERMS
+            return any(_says(said, word) for word in known_for if len(word) >= MIN_NAME)
     return False
 
 
@@ -827,8 +835,7 @@ def _alike_case(said: str, card: ContextCard) -> bool:
     the event's plain words. A card written "penipuan tiket konser GRUP" capitalises one word."""
     named = _named_words(card)
     # The capital that opens the event says nothing: "Penipuan tiket" is still a plain word.
-    first = TOKEN.findall(card.event)[:1]
-    opening = {word.lower() for word in first if not word.isupper()}
+    opening = _opening(card.event)
     event_only = _terms(card.event) - named - opening
     matched = {t for t in {*event_terms(card)} - named - opening if _says(said, t)}
     if _event_match(matched, event_only):
@@ -928,12 +935,18 @@ def same_event(card: ContextCard, event: str, names: Sequence[str]) -> bool:
     people = sum(1 for person in card.people if stored & set(_names(person)))
     if people >= 2:
         return True
-    return people == 1 and shares_event(card, event, names)
-
-
-def shares_event(card: ContextCard, event: str, names: Sequence[str]) -> bool:
-    """Whether a stored clip's event has two distinctive words of the card's, names aside."""
+    if people == 0:
+        return False
     words = {word for name in [*card_names(card), *names] for word in name.split()}
     now = set(event_terms(card)) - words
     then = set(event_terms(ContextCard(event=event))) - words
     return _event_match(now & then, _terms(card.event) - words)
+
+
+def another_event(card: ContextCard, event: str, names: Sequence[str]) -> bool:
+    """Whether a stored clip of the same people tells something else than the card's event: no
+    distinctive word in common, names and years aside. One is enough here, where `same_event`
+    let the clip in: "A meets B in Seoul" has no second."""
+    words = {word for name in [*card_names(card), *names] for word in name.split()}
+    shared = set(event_terms(card)) & _terms(event)
+    return not any(word not in words and not _YEAR.fullmatch(word) for word in shared)

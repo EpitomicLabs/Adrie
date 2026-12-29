@@ -18,6 +18,7 @@ from adrie_control_plane.footage.context import (
     ContextCard,
     RelatedEvent,
     angle_of,
+    another_event,
     background_report,
     card_material,
     card_names,
@@ -1064,6 +1065,7 @@ def test_a_caption_tells_the_event_or_another_moment(  # spec 2026-12-29, 4
         ("Melati Starlight fancam", "Melati Starlight", True),
         ("Melati cantik banget", "Melati Starlight", False),  # a first name alone
         ("Starlight di panggung", "Melati Starlight", False),
+        ("Melati NCT fancam", "Melati NCT", True),  # a group of three letters
         ("Melati Starlight fancam", "Nadirspeed pidato Indonesia", False),  # another search
         ("Melati Starlight fancam", "Nadirspeed Starlight", False),
     ],
@@ -1071,7 +1073,33 @@ def test_a_caption_tells_the_event_or_another_moment(  # spec 2026-12-29, 4
 def test_another_person_passes_only_from_their_own_search(  # spec 2026-12-29, 5
     caption: str, query: str, named: bool
 ) -> None:
-    assert names_angle_person(caption, _meeting(), query) is named
+    angle = {"kind": "person", "query": "Melati NCT", "link": "x"}
+    card = _meeting(related=[*_meeting().model_dump()["related"], angle])
+    assert names_angle_person(caption, card, query) is named
+
+
+def test_a_group_written_into_an_alias_still_says_who_is_meant() -> None:
+    people = [{"name": "Nadirspeed"}, {"name": "Melati", "aliases": ["Melati Starlight"]}]
+    card = _meeting(people=people)
+    assert names_angle_person("Melati Starlight fancam", card, "Melati Starlight")
+    assert not names_angle_person("Melati cantik banget", card, "Melati Starlight")
+
+
+def test_the_word_that_opens_the_event_is_no_sign_of_it() -> None:
+    card = _meeting(event="Pertemuan Nadirspeed dengan Melati di Seoul")
+    assert not tells_event("Pertemuan Nadirspeed dengan fans", card, "Nadirspeed pidato Indonesia")
+
+
+def test_a_clip_no_event_search_found_must_tell_the_event_itself() -> None:
+    assert not tells_event("Nadirspeed makan siang", _meeting(), "ocr_trace", searched=False)
+    assert tells_event("Nadirspeed dan Melati", _meeting(), "ocr_trace", searched=False)
+
+
+def test_a_stored_event_with_nothing_distinctive_in_common_is_another_one() -> None:
+    card = _meeting(event="Nadirspeed bertemu Melati di Seoul", place="Seoul")
+    names = ["nadirspeed", "melati"]
+    assert not another_event(card, card.event, names)  # one word is all this event has
+    assert another_event(card, "Nadirspeed dan Melati di Busan 2026", names)
 
 
 def test_a_card_that_is_not_wide_has_no_angles() -> None:
