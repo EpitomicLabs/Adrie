@@ -9,6 +9,8 @@ import httpx
 import pytest
 
 from adrie_control_plane.assembly.adapters.planner_model import (
+    HOLD_RULE,
+    SYSTEM_PROMPT,
     PhraseAnswer,
     PhraseAsk,
     PlannerModel,
@@ -189,3 +191,18 @@ async def test_the_photo_rule_is_sent_only_with_photos() -> None:
     without, with_photos = (b["messages"][0]["content"] for b in recorder.bodies)
     assert "PHOTOS" not in without and "14. PHOTOS" in with_photos
     assert with_photos.index("14. PHOTOS") < with_photos.index("For every phrase answer")
+
+
+async def test_holding_is_asked_only_of_a_style_that_holds() -> None:  # spec 2026-12-30
+    held = [GOOD[0], {"id": "P2", "base": [], "overlay": [], "fit": "none", "hold": True}]
+    recorder = Recorder([answer(held), answer(held)])
+    without = await ask(model(recorder))
+    asked = await model(recorder).ask(
+        "SOURCES: ...", SHEETS, None, "[main] ...", PHRASES, SHOT_IDS, CARD_IDS, holds=True
+    )
+    assert [a.hold for a in without] == [False, False]
+    assert [a.hold for a in asked] == [False, True]
+    plain, holding = (b["messages"][0]["content"] for b in recorder.bodies)
+    assert plain == SYSTEM_PROMPT and "hold" not in plain
+    assert HOLD_RULE in holding and '"hold": false' in holding
+    assert holding.index(HOLD_RULE) < holding.index("For every phrase answer")

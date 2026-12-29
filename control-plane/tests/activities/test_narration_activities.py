@@ -737,6 +737,32 @@ def test_a_planned_style_asks_the_planner_once() -> None:
     assert len(planner.calls) == 1 and planner.calls[0][1] >= 1
 
 
+def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026-12-30
+    from adrie_control_plane.domain import style_templates
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    seen: list[dict[str, Any]] = []
+
+    class Recording(SlowPlanner):
+        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+            seen.append(more)
+            return DraftPlan()
+
+    a = style_templates.BUILT_IN_STYLES["style_a"]
+    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    original = dict(style_templates.BUILT_IN_STYLES)
+    try:
+        for style in (a, holding):
+            style_templates.BUILT_IN_STYLES["style_a"] = style
+            built, stored = styled_ports("style_a")
+            built.planner = Recording()
+            narrate_once(built, stored)
+    finally:
+        style_templates.BUILT_IN_STYLES.clear()
+        style_templates.BUILT_IN_STYLES.update(original)
+    assert seen == [{}, {"holds": True}]
+
+
 def test_an_unplanned_style_never_asks_the_planner() -> None:
     # Every built-in style plans since spec 2026-11-17; a style may still turn it off.
     from adrie_control_plane.domain import style_templates

@@ -69,6 +69,8 @@ class PlanShot(StrictModel):
     said: str = ""
     #: The footage source's @account, for its credit.
     handle: str | None = None
+    #: Where the take this shot is a piece of ends; a hold may run up to it (spec 2026-12-30).
+    scene_end_seconds: float | None = Field(default=None, exclude_if=lambda end: end is None)
 
 
 class PlanCard(StrictModel):
@@ -89,6 +91,8 @@ class PlanPhrase(StrictModel):
     #: The base is the main video saying the phrase (spec 5.3), not a model pick.
     soundbite: bool = False
     why: str = ""
+    #: Still about what the picture before shows, so that picture stays (spec 2026-12-30).
+    hold: bool = Field(default=False, exclude_if=lambda hold: not hold)
 
 
 class BeatPlan(StrictModel):
@@ -102,6 +106,8 @@ class DraftPlan(StrictModel):
     version: int = 1
     #: The model that answered; None when no model answered (soundbites only, or reused).
     model: str | None = None
+    #: The model was asked which pictures stay (spec 2026-12-30).
+    holds: bool = Field(default=False, exclude_if=lambda holds: not holds)
     shots: list[PlanShot] = Field(default_factory=list)
     cards: list[PlanCard] = Field(default_factory=list)
     beats: list[BeatPlan] = Field(default_factory=list)
@@ -165,6 +171,7 @@ def reuse_picks(
                 overlay=best.overlay if overlap and best else None,
                 soundbite=bool(overlap and best and best.soundbite),
                 why=best.why if overlap and best else "",
+                hold=bool(overlap and best and best.hold),
             )
         )
     return out

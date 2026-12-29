@@ -2167,6 +2167,19 @@
             "title": "Cycle Materials",
             "type": "boolean"
           },
+          "hold_seconds": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Seconds"
+          },
           "max_shot_seconds": {
             "maximum": 20.0,
             "minimum": 1.0,

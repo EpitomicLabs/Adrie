@@ -605,3 +605,53 @@ async def test_no_context_offered_when_only_main_is_planned() -> None:
     assert plan and not plan.beats[0].phrases[0].base
     assert model.calls[0]["shot_ids"] == {"S1", "S2"}
     assert "F1" not in model.calls[0]["sources"]
+
+
+# Spec 2026-12-30: holding a picture.
+class HoldModel(Model):
+    async def ask(self, *args, holds=False, **more):  # type: ignore[no-untyped-def,override]
+        answers = await super().ask(*args, **more)
+        self.calls[-1]["holds"] = holds
+        return answers
+
+
+LONG = "Rocky kena semprot warga hari ini, lalu warga itu terus bicara di depan kamera"
+
+
+async def _held(store: Store, model: Model, holds: bool, detect: Any = None) -> DraftPlan:
+    plan = await planner(store, model, detect).plan(
+        "project_001", DOC, draft(), MATERIALS, [voice("main", LONG)], holds=holds
+    )
+    assert plan is not None
+    return plan
+
+
+async def test_a_style_that_holds_asks_for_it_and_knows_where_a_take_ends() -> None:
+    async def takes(*_: Any) -> list[tuple[float, float]]:
+        return [(0.0, 3.0), (3.0, 6.0), (6.0, 7.5), (7.5, 9.5)]
+
+    store = Store()
+    model = HoldModel(
+        [PhraseAnswer("P1", ["S1"], None, "a"), PhraseAnswer("P2", [], None, "b", True)]
+    )
+    plan = await _held(store, model, True, takes)
+    assert model.calls[0]["holds"] is True and plan.holds
+    assert [p.hold for p in plan.beats[0].phrases][:2] == [False, True]
+    mains = [s.scene_end_seconds for s in plan.shots if s.source == "main"]
+    assert mains == [6.0, 6.0, 7.5, 9.5]  # two equal pieces are one take of 6 s
+
+
+async def test_a_style_that_holds_nothing_plans_and_stores_as_before() -> None:
+    store = Store()
+    plan = await _held(store, Model([PhraseAnswer("P1", ["S1"], None, "a")]), False)
+    raw = plan.model_dump_json()
+    assert "hold" not in raw and "scene_end" not in raw
+
+
+async def test_a_plan_made_without_holding_is_asked_again_for_a_style_that_holds() -> None:
+    store = Store()
+    await _held(store, Model([PhraseAnswer("P1", ["S1"], None, "a")]), False)
+    model = HoldModel([PhraseAnswer("P2", [], None, "b", True)])
+    assert (await _held(store, model, True)).beats[0].phrases[1].hold
+    await _held(store, model, True)
+    assert len(model.calls) == 1  # and then reused

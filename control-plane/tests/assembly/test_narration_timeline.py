@@ -1446,3 +1446,25 @@ def test_imported_credit_on_revoice(style_key, protected) -> None:
         assert start <= main.from_frame < main.end_frame <= end
         assert main.duration_in_frames >= FPS
         assert main.end_frame <= shot.from_frame or main.from_frame >= shot.end_frame
+
+
+def test_a_style_that_holds_keeps_the_cutaway_and_its_credit_over_the_next_phrase() -> None:
+    """Spec 2026-12-30: one picture, one credit, one main clip under them."""
+    from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
+
+    style = BUILT_IN_STYLES["style_b"]
+    voices = [voiced("hook", 2.0), voiced("main", 5.0, PHRASED), voiced("reactions", 4.0)]
+    plan = _cutaway_plan(voices)
+    plan.shots[0].scene_end_seconds = 9.0
+    plan.beats[0].phrases[2].hold = True
+    holding = style.model_copy(update={"cuts": style.cuts.model_copy(update={"hold_seconds": 7.0})})
+    lengths = {}
+    for name, chosen in (("cut", style), ("held", holding)):
+        document = narrate_document(draft(), voices, [], PRESET, ROLES, style=chosen, plan=plan)
+        shot = _cutaway(document)
+        credit = next(c for c in document.clips if c.clip_id.startswith("clip_style_main_credit_"))
+        assert credit.duration_in_frames == shot.duration_in_frames
+        lengths[name] = shot.duration_in_frames
+        _, end = _main_window(document)
+        assert (shot.end_frame == end) is (name == "held")
+    assert lengths["held"] > lengths["cut"]

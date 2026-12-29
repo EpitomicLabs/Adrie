@@ -103,13 +103,15 @@ class Planner:
         voices: Sequence[Any],
         band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
         skill_notes: str = "",
+        holds: bool = False,
     ) -> DraftPlan | None:
         """The draft's plan, stored before it is returned; None when it cannot be made. `band` is
         the style's phrase lengths (spec 2026-11-17); `skill_notes` the workspace's planner
-        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats."""
+        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats.
+        `holds` asks which pictures stay over the next phrase (spec 2026-12-30)."""
         try:
             return await self._plan(
-                project_id, document_id, document, materials, voices, band, skill_notes
+                project_id, document_id, document, materials, voices, band, skill_notes, holds
             )
         except Exception as error:
             logger.warning(
@@ -126,6 +128,7 @@ class Planner:
         voices: Sequence[Any],
         band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
         skill_notes: str = "",
+        holds: bool = False,
     ) -> DraftPlan:
         stored = await self._store.get_plan(document_id)
         context = context_assets(materials)
@@ -134,6 +137,9 @@ class Planner:
         kept = {beat.beat: beat for beat in stored.beats} if stored else {}
         if stored is not None and stored.model is None and self._model is not None:
             # Made while no model answered (busy, or before a key): ask again now one may.
+            kept = {}
+        if stored is not None and holds and not stored.holds and self._model is not None:
+            # Made for a style that holds nothing: the model was never asked.
             kept = {}
         reused: dict[str, BeatPlan] = {}
         fresh: list[Any] = []
@@ -169,6 +175,8 @@ class Planner:
                 omit_context=not any(v.beat == "footage" for v in fresh)
                 and not any(b.beat == "footage" for b in [*carried, *reused.values()]),
             )
+            if holds:
+                shots = _with_takes(shots)
             mains = [shot for shot in shots if shot.source == "main"]
             beats: dict[str, BeatPlan] = dict(reused)
             asks: list[tuple[str, PlanPhrase]] = []
@@ -200,7 +208,7 @@ class Planner:
                     f"{', '.join(allowed) or 'none'}."
                 )
             answers, model_used = await self._ask(
-                shots, cards, files, sources, voices, asks, directory, skill_notes
+                shots, cards, files, sources, voices, asks, directory, skill_notes, holds
             )
         # Answers belong to this call's phrases only; a reused beat keeps its picks, less any
         # shot or card the draft no longer has (final review, 2026-11-13).
@@ -229,6 +237,7 @@ class Planner:
         }
         plan = DraftPlan(
             model=model_used,
+            holds=holds and model_used is not None,
             shots=shots,
             cards=cards,
             beats=_ordered([*carried, *(beats[v.beat] for v in voices if v.beat in beats)]),
@@ -496,6 +505,7 @@ class Planner:
         asks: list[tuple[str, PlanPhrase]],
         directory: Path,
         skill_notes: str = "",
+        holds: bool = False,
     ) -> tuple[list[PhraseAnswer], str | None]:
         if self._model is None or not asks:
             return [], None
@@ -529,11 +539,32 @@ class Planner:
                 # An older model fake takes no notes; only skills that exist are sent.
                 **({"skill_notes": skill_notes} if skill_notes else {}),
                 **({"photos": True} if photos else {}),
+                **({"holds": True} if holds else {}),
             )
         except PlannerUnavailable:
             logger.warning("planner model unavailable; soundbites only")
             return [], None
         return answers, self._model.model_used
+
+
+def _with_takes(shots: Sequence[PlanShot]) -> list[PlanShot]:
+    """Each video shot with the end of the take it is a piece of. `detect_shots` cuts a long take
+    into equal pieces, so neighbours of one length are one take.
+    ponytail: two real takes of exactly one length read as one; keep the takes when it matters."""
+    out: list[PlanShot] = []
+    after: PlanShot | None = None
+    for shot in reversed(shots):
+        end = shot.end_seconds
+        if (
+            after is not None
+            and after.asset_id == shot.asset_id
+            and abs(after.start_seconds - end) < 1e-6
+            and abs((after.end_seconds - end) - (end - shot.start_seconds)) < 1e-6
+        ):
+            end = after.scene_end_seconds or after.end_seconds
+        after = shot.model_copy(update={"scene_end_seconds": end})
+        out.append(after)
+    return out[::-1]
 
 
 def _restrict_context(plan: DraftPlan, context: set[str]) -> DraftPlan:
@@ -572,7 +603,7 @@ def _merged(
     used up or too short. The model's card still sits on top."""
     if answer is None:
         return phrase
-    update: dict[str, Any] = {"overlay": answer.overlay, "why": answer.why}
+    update: dict[str, Any] = {"overlay": answer.overlay, "why": answer.why, "hold": answer.hold}
     if not phrase.soundbite:
         update["base"] = answer.base
     elif cutaway := [shot for shot in answer.base if shot in footage_ids]:

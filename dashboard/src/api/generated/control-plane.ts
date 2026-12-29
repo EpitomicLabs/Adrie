@@ -3086,6 +3086,8 @@ export interface components {
              * @default true
              */
             cycle_materials: boolean;
+            /** Hold Seconds */
+            hold_seconds?: number | null;
             /** Max Shot Seconds */
             max_shot_seconds: number;
             /**

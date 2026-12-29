@@ -28,9 +28,12 @@ So the length of a picture has to come from what is said. A longer fixed rhythm 
 - With a value, the planner gets one more rule and one more answer field. `PlanPhrase.hold: bool = False` keeps it, also on a revoice with the same words.
 - In `assign_beat` a held phrase adds its time to the picture before instead of taking one of its own, as long as that picture's own scene lasts and the total stays within
   `hold_seconds`. When either ends, the phrase takes the next best picture of the one it held, or today's fallback.
-- A card on a held phrase enters over the held picture and lasts its own phrase, as today.
-- `PlanShot.scene_end_seconds: float | None = None`: long takes are cut into pieces of about 3 s for choosing. A hold may run on through the pieces of one take, never over a real cut.
-- Never held: the first phrase of a beat, a soundbite, a phrase with a picture of its own.
+- A card on a held phrase enters over the held picture and lasts its own phrase, as today. A card that fills the screen is itself the picture, so a held phrase keeps it.
+- `PlanShot.scene_end_seconds: float | None = None`: long takes are cut into pieces of about 3 s for choosing. A hold may run on through the pieces of one take, not over a real cut. The
+  stored shots do not say which pieces belong together; neighbours of exactly one length are taken as one take, so two real takes of one length read as one.
+- Never held: the first phrase of a beat and a soundbite. A held phrase still gets its own best picture from the planner, used when the hold cannot go on.
+- `DraftPlan.holds`: whether the planner was asked. A plan made without the question is made again once a style holds, or switching the style would change nothing.
+- The four new fields are left out of stored data when unused: the models refuse unknown fields, so an older image must still read what a newer one wrote.
 
 ## Not in this change
 

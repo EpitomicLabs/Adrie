@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from adrie_control_plane.domain.narration import BeatId
@@ -84,6 +84,42 @@ def pick_bases(
     return picks
 
 
+def _take_end(shot: PlanShot) -> float:
+    return shot.scene_end_seconds or shot.end_seconds
+
+
+def hold_bases(
+    phrases: Sequence[PlanPhrase],
+    windows: Sequence[tuple[int, int]],
+    shots: Mapping[str, PlanShot],
+    fps: float,
+    used: set[str],
+    cap_seconds: float | None,
+    hold_seconds: float | None,
+) -> tuple[list[int], list[str | None]]:
+    """Per phrase, the phrase whose picture it shows (itself unless held) and that picture. A
+    held phrase stays on the picture before it while the take lasts and the style's limit
+    allows; after that it takes a picture of its own (spec 2026-12-30)."""
+    leads: list[int] = []
+    picks: list[str | None] = []
+    for index, (phrase, (start, end)) in enumerate(zip(phrases, windows, strict=True)):
+        if hold_seconds is not None and phrase.hold and index and not phrase.soundbite:
+            lead = leads[-1]
+            shot = shots.get(picks[lead] or "")
+            room = hold_seconds
+            if shot is not None:
+                room = min(room, _take_end(shot) - shot.start_seconds)
+            if end - windows[lead][0] <= room * fps:
+                leads.append(lead)
+                picks.append(picks[lead])
+                continue
+            if not phrase.base:
+                phrase = phrase.model_copy(update={"base": phrases[lead].base})
+        leads.append(index)
+        picks += pick_bases([phrase], shots, [(end - start) / fps], used, cap_seconds)
+    return leads, picks
+
+
 def assign_beat(
     beat: BeatId,
     phrases: Sequence[PlanPhrase],
@@ -98,6 +134,7 @@ def assign_beat(
     cap_seconds: float | None = None,
     context_assets: set[str] | frozenset[str] = frozenset(),
     language: str = "id",
+    hold_seconds: float | None = None,
 ) -> BeatAssignment:
     """The beat's shots and cards in timeline frames. `main_from_frame` is the main video's
     source frame at the beat's start; `background` says the main video plays under this beat."""
@@ -107,8 +144,14 @@ def assign_beat(
         if shot.asset_id not in context_assets or (beat == "footage" and shot.source == "footage")
     }
     cards = {card.card_id: card for card in plan.cards}
-    lengths = [(end - start) / fps for start, end in windows]
-    picks = pick_bases(phrases, shots, lengths, used, cap_seconds)
+    spoken, starts = phrases, [start for start, _ in windows]
+    leads, picks = hold_bases(phrases, windows, shots, fps, used, cap_seconds, hold_seconds)
+    # From here on a picture and the phrases it is held over are one window.
+    ends = {lead: end for lead, (_, end) in zip(leads, windows, strict=True)}
+    phrases = [phrases[lead] for lead in ends]
+    picks = [picks[lead] for lead in ends]
+    phrase_windows = windows
+    windows = [(windows[lead][0], end) for lead, end in ends.items()]
     placed: list[PlannedShot] = []
     placed_cards: list[PlannedCard] = []
     main_at, ran_out = main_from_frame, False
@@ -158,7 +201,7 @@ def assign_beat(
         picks[index] = photo.shot_id
         used.add(photo.shot_id)
 
-    for phrase, pick, (start, end), main_at in zip(phrases, picks, windows, under, strict=True):
+    for pick, (start, end), main_at in zip(picks, windows, under, strict=True):
         length = end - start
         shot = shots.get(pick) if pick is not None else None
         if shot is not None and shot.source == "main":
@@ -167,7 +210,7 @@ def assign_beat(
             if background and main_asset is not None:
                 main(start, length, main_at, main_asset)
             if shot is not None:
-                own = max(1, round((shot.end_seconds - shot.start_seconds) * fps))
+                own = max(1, round((_take_end(shot) - shot.start_seconds) * fps))
                 # Over the main video a short shot ends at its own end; alone it plays on.
                 duration = min(length, own) if background and main_asset is not None else length
                 source_from = fitted(shot.asset_id, round(shot.start_seconds * fps), duration)
@@ -184,20 +227,29 @@ def assign_beat(
                         else shot.handle,
                     )
                 )
+    for index, (phrase, lead, (start, end)) in enumerate(
+        zip(spoken, leads, phrase_windows, strict=True)
+    ):
+        # A card with no base under it is the picture: a held phrase keeps it on screen.
+        held, first = lead != index, spoken[lead]
+        full = not first.base and (not held or first.overlay in cards)
         card = cards.get(phrase.overlay) if phrase.overlay else None
         if card is not None:
             placed_cards.append(
                 PlannedCard(
                     from_frame=start,
-                    duration=length,
+                    duration=end - start,
                     asset_id=card.asset_id,
                     item_id=card.item_id,
-                    full=not phrase.base,
+                    full=full,
                 )
             )
+        elif held and full:
+            last = placed_cards[-1]
+            placed_cards[-1] = replace(last, duration=end - last.from_frame)
     return BeatAssignment(
         beat=beat,
         shots=placed,
         cards=placed_cards,
-        phrase_starts=[start for start, _ in windows],
+        phrase_starts=starts,
     )

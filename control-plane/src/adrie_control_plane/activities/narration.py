@@ -688,13 +688,16 @@ class NarrationActivities:
         materials: Any,
         voiced: list[VoicedBeat],
         band: tuple[float, float],
+        holds: bool = False,
     ) -> Any:
         """The planner's plan, or None: past its deadline the draft cuts on phrases only. The
         workspace's planner skills go along only when there are some."""
         notes = await active_skills_prompt(
             self._ports.skills, await _workspace(self._ports, step.project_id), "planner"
         )
-        extra = {"skill_notes": notes} if notes else {}
+        extra: dict[str, Any] = {"skill_notes": notes} if notes else {}
+        if holds:
+            extra["holds"] = True
         try:
             return await asyncio.wait_for(
                 self._ports.planner.plan(  # type: ignore[union-attr]
@@ -753,6 +756,7 @@ class NarrationActivities:
                 materials,
                 [v for v in voiced if v.beat not in edited],
                 style.cuts.band(),
+                style.cuts.hold_seconds is not None,
             )
         narrated = narrate_document(
             document,

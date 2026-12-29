@@ -1,0 +1,145 @@
+"""Holding a picture while the sentence stays on the same thing (spec 2026-12-30)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from adrie_control_plane.domain.narration import BeatId
+from adrie_control_plane.domain.planner import (
+    BeatPlan,
+    DraftPlan,
+    PlanCard,
+    PlanPhrase,
+    PlanShot,
+    reuse_picks,
+)
+from adrie_control_plane.domain.planner_assign import BeatAssignment, assign_beat
+from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES, CutRules
+from adrie_control_plane.voice.ports import WordTiming
+
+FPS = 30.0
+WINDOWS = [(0, 60), (60, 120), (120, 180)]
+
+
+def shot(shot_id: str, start: float, end: float, scene_end: float | None = None, **more: Any):
+    return PlanShot(
+        **{
+            "shot_id": shot_id, "asset_id": "f1", "source": "footage", "start_seconds": start,
+            "end_seconds": end, "scene_end_seconds": scene_end, "handle": "@a", **more,
+        }
+    )  # fmt: skip
+
+
+PLAN = DraftPlan(
+    shots=[
+        shot("S1", 0.0, 3.0, 9.0),
+        shot("S2", 20.0, 23.0),
+        shot("S3", 0.0, 10.0, asset_id="photo", source="photo"),
+        shot("S4", 0.0, 3.0, 9.0, asset_id="main", source="main", handle=None),
+    ],
+    cards=[
+        PlanCard(card_id="C1", asset_id="card1", item_id="comment_001", kind="comment_card"),
+        PlanCard(card_id="C2", asset_id="card2", item_id="comment_002", kind="comment_card"),
+    ],
+)
+
+
+def ph(*base: str, hold: bool = False, overlay: str | None = None, soundbite: bool = False):
+    return PlanPhrase(
+        phrase_id="P1", first_word=0, last_word=1, text="", base=list(base), overlay=overlay,
+        soundbite=soundbite, hold=hold,
+    )  # fmt: skip
+
+
+def cut(
+    phrases: list[PlanPhrase], hold_seconds: float | None = 6.0, beat: BeatId = "main"
+) -> BeatAssignment:
+    return assign_beat(
+        beat, phrases, WINDOWS[: len(phrases)], PLAN, FPS, "main", 300, True, set(),
+        {"main": 9000, "f1": 900}, hold_seconds=hold_seconds,
+    )  # fmt: skip
+
+
+def layer(result: BeatAssignment, name: str) -> list[tuple[str, int, int]]:
+    return [(s.asset_id, s.from_frame, s.duration) for s in result.shots if s.layer == name]
+
+
+def test_a_held_phrase_adds_its_time_to_the_picture_before() -> None:
+    held = cut([ph("S1"), ph(hold=True), ph("S2")])
+    assert layer(held, "broll") == [("f1", 0, 120), ("f1", 120, 60)]
+    assert layer(held, "main") == [("main", 0, 120), ("main", 120, 60)]  # one zoom, not two
+
+
+def test_a_style_without_a_limit_cuts_as_before() -> None:
+    assert cut([ph("S1"), ph(hold=True)], None) == cut([ph("S1"), ph()], None)
+    assert cut([ph("S1"), ph("S2", hold=True)], None) == cut([ph("S1"), ph("S2")], None)
+
+
+def test_no_built_in_style_holds_yet() -> None:
+    assert CutRules(max_shot_seconds=2.4).hold_seconds is None
+    assert all(style.cuts.hold_seconds is None for style in BUILT_IN_STYLES.values())
+
+
+def test_a_hold_ends_at_the_limit_and_the_phrase_takes_its_own_picture() -> None:
+    held = cut([ph("S1"), ph(hold=True), ph("S2", hold=True)], 5.0)
+    assert layer(held, "broll") == [("f1", 0, 120), ("f1", 120, 60)]
+
+
+def test_a_hold_never_runs_past_the_end_of_the_take() -> None:
+    held = cut([ph("S2", "S1"), ph(hold=True)])  # S2 is a take of 3 s; two phrases are 4 s
+    assert layer(held, "broll") == [("f1", 0, 60), ("f1", 60, 60)]
+    assert [s.source_from_frame for s in held.shots if s.layer == "broll"] == [600, 0]
+
+
+def test_a_photo_stays_for_several_phrases() -> None:
+    held = cut([ph("S3"), ph(hold=True), ph(hold=True)], 6.0)
+    assert layer(held, "broll") == [("photo", 0, 180)]
+
+
+def test_the_running_main_video_is_held_as_one_picture() -> None:
+    assert layer(cut([ph(), ph(hold=True)]), "main") == [("main", 0, 120)]
+    assert layer(cut([ph("S4"), ph(hold=True)]), "main") == [("main", 0, 120)]
+
+
+def test_the_first_phrase_and_a_soundbite_are_never_held() -> None:
+    held = cut([ph("S1", hold=True), ph("S4", hold=True, soundbite=True)])
+    assert layer(held, "broll") == [("f1", 0, 60)]
+    assert layer(held, "main") == [("main", 0, 60), ("main", 60, 60)]
+
+
+def test_a_card_enters_over_the_held_picture_for_its_own_phrase() -> None:
+    held = cut([ph("S1"), ph(hold=True, overlay="C1"), ph(hold=True)])
+    assert layer(held, "broll") == [("f1", 0, 180)]
+    assert [(c.from_frame, c.duration, c.full) for c in held.cards] == [(60, 60, False)]
+
+
+def test_a_card_that_fills_the_screen_is_the_picture_that_stays() -> None:
+    held = cut([ph(overlay="C1"), ph(hold=True), ph("S1")])
+    assert [(c.asset_id, c.from_frame, c.duration, c.full) for c in held.cards] == [
+        ("card1", 0, 120, True)
+    ]
+    swapped = cut([ph(overlay="C1"), ph(hold=True, overlay="C2")])
+    assert [(c.asset_id, c.from_frame, c.duration, c.full) for c in swapped.cards] == [
+        ("card1", 0, 60, True),
+        ("card2", 60, 60, True),
+    ]
+
+
+def test_every_phrase_start_stays_known() -> None:
+    assert cut([ph("S1"), ph(hold=True), ph("S2")]).phrase_starts == [0, 60, 120]
+
+
+def test_a_revoice_with_the_same_words_keeps_the_hold() -> None:
+    words = [WordTiming(text=t, start_seconds=i, end_seconds=i + 1) for i, t in enumerate("abcd")]
+    first, second = ph("S1"), ph(hold=True).model_copy(update={"first_word": 2, "last_word": 3})
+    stored = BeatPlan(beat="main", words_key="k", phrases=[first, second])
+    assert [p.hold for p in reuse_picks(stored, [(0, 1), (2, 3)], words)] == [False, True]
+
+
+def test_a_plan_and_a_style_that_hold_nothing_are_stored_as_before() -> None:
+    """The models refuse unknown fields: an older image must still read what this one wrote."""
+    assert "scene_end_seconds" not in shot("S9", 0.0, 3.0).model_dump(mode="json")
+    assert "hold" not in ph("S1").model_dump(mode="json")
+    assert "hold_seconds" not in CutRules(max_shot_seconds=2.4).model_dump(mode="json")
+    held = ph(hold=True)
+    assert PlanPhrase.model_validate(held.model_dump(mode="json")) == held
