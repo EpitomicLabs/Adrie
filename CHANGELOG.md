@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Settle the story before writing it, switched off
+
+- Branch `feat/story-arc`, on top of `feat/hold-pictures` ([design](docs/superpowers/specs/2026-12-30-story-arc-design.md)). Step 5 of the research roadmap.
+- **Off in both built-in styles** until the operator has compared two versions. A style turns it on with `narration.story_arc`. A draft without a style is not touched.
+- **Now**, with it on, the writer first names the question the opening raises, the evidence in order, the fact that changes the view and the ending. The last part then closes on what is now known about the start, with no advice or moral. A script that is too short is shown to the writer with what to add; today's second try only names the number of words.
+- **Measured** on 14 stored stories by two blind raters, bars written first: a general ending in 0 scripts against 11 today; preferred 10 to 2; too short 2 against 1 (at most 2 allowed); statements without a basis 31 and 21 against 40 and 26. A first exam had missed the length, 6 of 14, which led to the new second try.
+- **Not proven:** stories the wording has not seen, since all stored ones are used. In both arms 13 of 14 scripts hold a statement both raters call baseless; that fault is open.
+- **Checks:** 6,671 Python tests passed and 274 skipped, Ruff clean. 12 deliberate breaks each caught, unbroken control passed. For the 11 of those stories with a style the product's request equals the exam's, word for word.
+- **Rollback:** the image before; nothing new is stored while it is off. Set it back to off before going to an older image, which refuses the field.
+- **Next steps:** the operator compares the two versions of one story, then says whether the built-in styles get it.
+
 ## 2026-12-30 - Let a picture stay while the story stays on it, switched off
 
 - Branch `feat/hold-pictures`, on top of `fix/credit-overlap`. The operator chose the held version of two cuts of one draft; that one was cut by hand. Now Adrie can do it by itself ([design](docs/superpowers/specs/2026-12-30-hold-pictures-design.md)).
