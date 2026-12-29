@@ -29,8 +29,7 @@ Read from the stored footage runs on the VPS on 2026-12-29:
 1. An incident card plans the event and 4 to 6 angles beside it, of at least three kinds.
 2. Each angle carries one sentence that links it to the story. No link, no search.
 3. The event fills at most 2 places while an angle still has clips to judge.
-4. A clip that is not of the event is marked as such for the planner, the Materials panel and the
-   script.
+4. A clip that is not of the event is marked as such for the planner and the script.
 
 ## Non-goals and anti-goals
 
@@ -119,8 +118,8 @@ runs they share one queue with 2 places too.
 ### 7. The label
 
 A clip that is not the event gets a description that opens with "Another moment, not the event",
-its month when known, and then what Vision saw. The planner and the Materials panel already show the
-start of that field.
+its month when known, and then what Vision saw. The planner reads the start of that field. The
+Materials panel does not show it today, and this change adds nothing to the page.
 
 The script needs its own change. Today it knows only the note on victims' reports
 (`narration_script.py`, `_is_background`). It gains the new note: speech from such a clip is marked
