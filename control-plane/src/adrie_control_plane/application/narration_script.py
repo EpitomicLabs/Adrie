@@ -451,6 +451,11 @@ def parse_script(
     if not isinstance(answer, dict):
         raise ScriptInvalid("not an object")
     raw_beats = answer.get("beats")
+    if isinstance(raw_beats, dict):  # the same script, keyed by beat
+        raw_beats = [
+            {**(item if isinstance(item, dict) else {"text": item}), "beat": beat}
+            for beat, item in raw_beats.items()
+        ]
     if not isinstance(raw_beats, list) or not raw_beats:
         raise ScriptInvalid(f"no beats in {str(answer)[:ANSWER_SHOWN]}")
     # The style's tags only, and none for a model that would read them aloud (spec 2026-11-24).

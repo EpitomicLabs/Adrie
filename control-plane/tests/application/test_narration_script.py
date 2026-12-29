@@ -898,3 +898,22 @@ def test_a_second_opening_must_say_something_else(first: str, second: str, same:
     from adrie_control_plane.application.narration_script import says_the_same
 
     assert says_the_same(first, second) is same
+
+
+def test_beats_written_as_an_object_are_read_like_the_list() -> None:
+    """Trial of 2026-12-29: one of ten scripts came as {"main": text}, whole but refused."""
+    preset = NarrationPreset()
+    beats = {"hook": "Halo semua.", "main": {"text": "Ini isinya.", "card_line": "Isi"}}
+    script = parse_script(
+        {"beats": beats},
+        beats=["hook", "main"],
+        preset=preset,
+        sfx_ids=set(),
+        card_line_max_words=5,
+    )
+    assert [(b.beat, b.text) for b in script.beats] == [
+        ("hook", "Halo semua."),
+        ("main", "Ini isinya."),
+    ]
+    with pytest.raises(ScriptInvalid):
+        parse_script({"beats": {}}, beats=["hook"], preset=preset, sfx_ids=set())
