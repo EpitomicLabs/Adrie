@@ -226,6 +226,8 @@ class Settings(BaseSettings):
     ADRIE_PLANNER_ENABLED: bool = True
     # Which phrases keep the picture before them, for a style that holds (spec 2026-12-30).
     ADRIE_PLANNER_HOLD_MODEL: str = "google/gemma-4-31b-it"
+    # Whether a searched clip tells the story or another incident (spec 2026-12-30).
+    ADRIE_FOOTAGE_READER_MODEL: str = "google/gemma-4-31b-it"
     # Vision and Jev decisions both go through OpenRouter (operator, 2026-10-08/09).
     ADRIE_OPENROUTER_API_KEY: SecretStr | None = None
     # Voice adapter (spec 2026-10-18, section 9): ElevenLabs, or any OpenAI-compatible server.

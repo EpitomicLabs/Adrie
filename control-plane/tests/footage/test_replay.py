@@ -82,9 +82,12 @@ def test_production_wiring_builds_the_context_ports(tmp_path: Path) -> None:
     settings = SimpleNamespace(
         ADRIE_FOOTAGE_CARD_MODEL="google/gemini-3.1-flash-lite",
         ADRIE_FOOTAGE_QUERY_MODEL="deepseek/deepseek-v4-flash-0731",
+        ADRIE_FOOTAGE_READER_MODEL="google/gemma-4-31b-it",
     )
     ports = context_ports(settings, "key", LocalMediaStore(tmp_path))  # type: ignore[arg-type]
     assert isinstance(ports["card"], OpenRouterCardModel)
+    # The model of the blind exams, with no other to fall back on: it was tested alone.
+    assert ports["reader"]._model._models == ["google/gemma-4-31b-it"]  # type: ignore[attr-defined]
     assert ports["card"]._models == [
         "google/gemini-3.1-flash-lite",
         "deepseek/deepseek-v4-flash-0731",

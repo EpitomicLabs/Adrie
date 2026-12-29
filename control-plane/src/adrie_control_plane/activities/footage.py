@@ -335,8 +335,10 @@ def context_ports(
     """The footage library's ports (spec 2026-11-15): the card model with the query model as its
     fallback, long videos' captions, and a copy of a library clip's stored media."""
     from adrie_control_plane.acquisition.youtube_service import YtDlpClient
+    from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
     from adrie_control_plane.footage.adapters.captions import YtDlpCaptionFetcher
     from adrie_control_plane.footage.adapters.context_model import OpenRouterCardModel
+    from adrie_control_plane.footage.caption_reader import CaptionReader
 
     async def library_media(location: str, target: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -346,6 +348,7 @@ def context_ports(
         "card": OpenRouterCardModel(
             key, [settings.ADRIE_FOOTAGE_CARD_MODEL, settings.ADRIE_FOOTAGE_QUERY_MODEL]
         ),
+        "reader": CaptionReader(PlannerModel(key, settings.ADRIE_FOOTAGE_READER_MODEL, None)),
         "captions_text": YtDlpCaptionFetcher(YtDlpClient(route=route), route=route),
         "library_media": library_media,
     }
