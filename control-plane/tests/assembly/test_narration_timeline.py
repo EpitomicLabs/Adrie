@@ -1372,3 +1372,38 @@ def test_context_label_follows_a_language_change_and_a_return_to_story() -> None
         assert {
             c.heading for c in doc.clips if c.clip_id.startswith("clip_style_footage_credit_")
         } == {title}
+
+
+def test_a_context_clip_trimmed_by_hand_keeps_one_label_that_follows_it() -> None:
+    kept = {"context_assets": {"asset_vid_long"}}
+    first = narrate_document(draft(), VOICES, [], PRESET, ROLES, **kept)
+    footage = clip(first, "clip_footage_000")
+    footage.duration_in_frames -= 40
+    again = narrate_document(first, VOICES, [], PRESET, ROLES, **kept)
+    footage = clip(again, "clip_footage_000")
+    labels = [c for c in again.clips if getattr(c, "heading", None) == "Kejadian lain"]
+    assert [(c.from_frame, c.end_frame) for c in labels] == [
+        (footage.from_frame, footage.end_frame)
+    ]
+
+
+def test_a_second_context_clip_after_a_deleted_one_gets_its_own_label() -> None:
+    kept = {"context_assets": {"asset_vid_long"}}
+    first = narrate_document(draft(), VOICES, [], PRESET, ROLES, **kept)
+    footage = clip(first, "clip_footage_000")
+    footage.duration_in_frames = 100
+    label = next(c for c in first.clips if getattr(c, "heading", None) == "Kejadian lain")
+    label.duration_in_frames = 100
+    second = footage.model_copy(update={"clip_id": "clip_second", "from_frame": footage.end_frame})
+    at = first.clips.index(footage)
+    gone = next(c for c in first.clips[:at] if c.clip_id != "clip_main_000")
+    first.clips.insert(at + 1, second)
+    first.clips.remove(gone)
+    again = narrate_document(first, VOICES, [], PRESET, ROLES, **kept)
+    shown = [c for c in again.clips if getattr(c, "asset_id", None) == "asset_vid_long"]
+    labels = [c for c in again.clips if getattr(c, "heading", None) == "Kejadian lain"]
+    assert len(shown) == 2
+    assert [(c.from_frame, c.end_frame) for c in labels] == [
+        (c.from_frame, c.end_frame) for c in shown
+    ]
+    assert len({c.clip_id for c in again.clips}) == len(again.clips)

@@ -444,6 +444,24 @@ def test_creator_footage_and_photos_reach_the_content_set(tmp_path: Path) -> Non
     assert content.photos[0].story_score == 0.6
 
 
+def test_the_posters_threads_photos_reach_the_content_set(tmp_path: Path) -> None:
+    # One post, two pictures: the photo's number keeps their addresses apart.
+    photos = [
+        replace(
+            _clip_view({}),
+            platform="threads",
+            url=f"https://www.threads.com/@creator/post/AAA111#photo={number}",
+            source="creator",
+            media_kind="image",
+            media_location=f"reports/wf_a/footage/photo-{number}.jpg",
+            clip_duration=0.0,
+        )
+        for number in (1, 2)
+    ]
+    content = _footage_build(tmp_path, FootageReader(_run(), [], photos))
+    assert [item.platform for item in content.photos] == ["threads", "threads"]
+
+
 def test_photos_missing_store_degrades_to_none(tmp_path: Path) -> None:
     reader = FootageReader(_run(), [_clip_view(_clean_ocr())], RuntimeError("db down"))
     content = _footage_build(tmp_path, reader)

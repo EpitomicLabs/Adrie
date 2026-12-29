@@ -919,15 +919,28 @@ INCIDENT_WORDS = re.compile(
     r"|mengeluh(?:kan)?|komplain|berulah)\b",
     re.IGNORECASE,
 )
+#: Title Case and capitals run a place into the rest of its sentence ("di Tomang Akhirnya Minta
+#: Maaf"): it ends at these. ponytail: seen in 4,279 stored captions; a gazetteer if more slip.
+_PLACE_END = (
+    r"akhirnya|bareng|berujung|bikin|capai|curhat|dan|demi|dengan|diamankan|diduga|dihantam"
+    r"|diminta|dipecat|diringkus|diserahkan|diseruduk|ditabrak|ditangkap|ditahan"
+    r"|diwarnai|hingga|ini|itu|jadi|kami|karena|kasus|kecelakaan|kini|korban"
+    r"|langsung|masih|masuk|meledak|memanas|membuat|mengular|menurut|minta|naik|oleh"
+    r"|pelaku|pengemudi|sampai|sampaikan|saat|sebab|sebelum|sejak|selama|sempat"
+    r"|setelah|sopir|sudah|supir|tak|terbakar|terekam|terkait|terungkap|tewas|tidak|tuntut"
+    r"|tutup|untuk|usai|viral|warga|yang"
+)
+_PLACE_WORD = rf"(?!(?i:{_PLACE_END})\b)[A-Z][\w']*"
 _PLACE = re.compile(
     r"\b(?i:di|dekat)\s+"
-    r"(?:(?i:kawasan|daerah|wilayah|sekitar|depan|dekat|jalan|jln?\.?|tol|perempatan|simpang|area"
+    r"(?:(?i:kawasan|daerah|wilayah|sekitar(?:an)?|depan|dekat|jalan|jln?\.?|tol|perempatan|simpang|area"
     r"|stasiun|kota|kabupaten|kecamatan)\s+)*"
-    r"([A-Z][\w']*(?:[ -][A-Z][\w']*){0,3})"
+    rf"({_PLACE_WORD}(?:[ -]{_PLACE_WORD}){{0,3}})"
 )
 NO_PLACE = frozenset(
     {"threads", "tiktok", "instagram", "facebook", "twitter", "youtube", "indonesia", "media"}
     | {"video", "sini", "sana", "mana", "internet", "medsos", "jalan", "tol"}
+    | {"atas", "balik", "bawah", "dalam", "pinggir", "tengah", "yt", "app", "aplikasi"}
 )
 
 

@@ -327,6 +327,7 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
                 "platform": photo.platform,
                 "owner_handle": photo.owner_handle,
                 "story_score": photo.story_score,
+                "caption": " ".join(photo.caption.split())[:300] or None,
             },
         )
     _footage(built, "footage", search)

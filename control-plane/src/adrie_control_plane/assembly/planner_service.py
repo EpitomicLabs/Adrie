@@ -370,11 +370,15 @@ class Planner:
         for item in materials.items if self._photo is not None and main else []:
             # A cover or a closing card repeats the headline; a photo already on the timeline
             # is no candidate either.
+            # The poster's photos of the event tell the story too, wherever they fit.
+            own_slide = (
+                item.role == "slide"
+                and item.disposition == "excluded"
+                and item.label not in SKIPPED_SLIDE_TITLES
+            )
             if (
-                item.role != "slide"
+                not (own_slide or item.role == "creator_photo")
                 or item.media_kind != "image"
-                or item.disposition != "excluded"
-                or item.label in SKIPPED_SLIDE_TITLES
                 or len(photos) == GRID * GRID
             ):
                 continue
@@ -396,16 +400,20 @@ class Planner:
                     source="photo",
                     start_seconds=0.0,
                     end_seconds=PHOTO_SECONDS,
+                    handle=credit_label(item.platform, item.owner_handle)
+                    if item.role == "creator_photo"
+                    else None,
                 )
             )
             files[f"P:{shot_id}"] = path
-            shows = " ".join((item.description or "").split())[:140]
+            shows = " ".join((item.description or item.caption or "").split())[:140]
             text = " ".join((item.ocr_text or "").split())[:160]
             if len(photos) == 1:
                 sources.append("- PHOTOS: still pictures from the post itself")
             sources.append(
                 f"  {shot_id}: shows {shows or 'a photo'}"
                 + (f"; text on it: {text}" if text else "")
+                + ("; from the poster's other post" if item.role == "creator_photo" else "")
             )
         cards: list[PlanCard] = []
         for asset_id, item_id, role in card_items:

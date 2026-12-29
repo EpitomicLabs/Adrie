@@ -1244,3 +1244,17 @@ def test_an_own_post_about_the_event_needs_no_name() -> None:
     assert not own_report(words, "2026-12-20T13:20:00Z", main, card)  # too long before
     assert not own_report(words, None, main, card)
     assert not own_report("Survived the flight marathon", "2026-12-28T13:20:00Z", main, card)
+
+
+@pytest.mark.parametrize(
+    ("caption", "place"),
+    [
+        ("Sopir Taksi Biru Laut Ditabrak di Tomang Akhirnya Minta Maaf", "Tomang"),
+        ("SOPIR TAKSI BIRU LAUT MENABRAK DI BEKASI TIMUR USAI VIRAL", "BEKASI TIMUR"),
+        ("Taksi Biru Laut menabrak di Gelora Bung Karno", "Gelora Bung Karno"),
+        ("Sopir taksi Biru Laut mabuk di sekitaran GBK. tapi ditegur", "GBK"),
+        ("Taksi Biru Laut menabrak Anak di Bawah Umur, Sopir Jadi Tersangka", None),
+    ],
+)
+def test_a_place_ends_where_the_rest_of_the_title_starts(caption: str, place: str | None) -> None:
+    assert separate_event(caption, ALIKE) == place

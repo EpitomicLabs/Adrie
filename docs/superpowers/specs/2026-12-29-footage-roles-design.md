@@ -39,8 +39,8 @@ so a story can grow into "it has happened before". The viewer must never take on
 
 ## Approaches
 
-- **A. One new value of `relation`, `context` (chosen).** The column is free text, so no migration.
-  Every other value counts as `story`.
+- **A. One new value of `relation`, `context` (chosen, then changed).** It took the column for free
+  text, which is wrong: see "How the role travels". Every clip without the role counts as `story`.
 - **B. A second field beside `relation`.** Clearer name, but a migration and two fields that can
   contradict each other.
 - **C. Only a note in the description, as for "Another moment".** Smallest, but only a model reads it.
@@ -73,19 +73,40 @@ so a story can grow into "it has happened before". The viewer must never take on
 
 ## Not checked
 
-- Whether Adrie's own Threads route can read a profile. A plain request by a crawler could.
+- Whether the VPS address can read a Threads profile. From the operator's PC, Adrie's own route read
+  the poster's profile signed out (5 posts) and listed the missed photo post.
+- Whether the card's model writes a good `alike` search. The replay used one written by hand.
+- Whether the vision check accepts the poster's photos. Both need a paid call.
 - How Venimee marks another event: not found in the two comparison notes.
-- How an older image reads a content set with the new value. The rollback is written and rehearsed
-  before any deploy.
+
+## Measured gate
+
+273 captions of the two runs of this story, labelled blind by another agent: 1 story, 31 other
+incidents, 241 neither. The rule's author had read many of the captions before.
+
+| Label | As story | As context | Refused |
+|---|---|---|---|
+| Story | 1 | 0 | 0 |
+| Other incident | 0 | 16 | 15 |
+| Neither | 0 | 0 | 241 |
+
+- Every context clip names the place or date of its label. Two rules were set after seeing these
+  captions: where a place name ends, and "sekitaran". They need a fresh story to count as proof.
+- Of the 15 refused, 7 give no place or date, 5 name the place only in a hashtag or tell no incident,
+  1 is a company statement, and 2 happened on the event's own day, where the caption alone cannot
+  rule out this event.
+- 12 of the 16 are about Bekasi, most by date the same train crash, so a story may get two clips of the same other incident.
+- On 3,487 stored candidates of 45 stories, 31 change from story to refused. None had been admitted.
 
 ## Decisions made while planning
 
 - **How the role travels.** As the opening of the description (`CONTEXT_NOTE`), as "Background" and
   "Another moment" do. Approach A was wrong about the column: `relation` has a CHECK with four values
   (`migrations/editor/0035_footage_relation.sql`), so PostgreSQL would refuse `context`, while the
-  SQLite tests took it. The relation keeps its old values and no migration is needed. A stored content set has a checksum and an older image refuses unknown fields, so a new field
-  there would need a rollback of run data. `footage_role()` reads the note in one place, and code
-  enforces the footage part from it.
+  SQLite tests took it. The relation keeps its old values and no migration is needed. A stored
+  content set has a checksum and an older image refuses unknown fields, so a new field there would
+  need a rollback of run data. `footage_role()` reads the note in one place, and code enforces the
+  footage part from it.
 - **The operator's choice** is kept with the draft, not with the run, and wins over the note.
 - **"Kejadian lain"** opens the clip's credit line ("Kejadian lain · @account"). The renderer does
   not change.

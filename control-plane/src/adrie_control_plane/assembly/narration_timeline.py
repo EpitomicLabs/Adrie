@@ -12,6 +12,7 @@ which is how one beat is re-voiced. Clip IDs derive from beats, so the result is
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 import re
@@ -344,7 +345,8 @@ def narrate_document(
             for c in clips
             if isinstance(c, TimelineTextClip) and c.style_slot == "credit" and not c.hidden
         }
-        for index, picture in enumerate(list(clips)):
+        taken = {c.clip_id for c in clips}
+        for picture in list(clips):
             if (
                 not isinstance(picture, TimelineVideoClip)
                 or picture.asset_id not in credits
@@ -355,10 +357,14 @@ def narrate_document(
             if heading:
                 credits[picture.asset_id] = heading
                 continue
+            # A label kept from an earlier cut may already hold a number.
+            free = (f"clip_context_{n}" for n in itertools.count(1))
+            label_id = next(i for i in free if i not in taken)
+            taken.add(label_id)
             clips.append(
                 TimelineTextClip(
                     kind="text",
-                    clip_id=f"clip_context_{index}",
+                    clip_id=label_id,
                     track_id=_track(tracks, "overlay", "Overlay"),
                     from_frame=picture.from_frame,
                     duration_in_frames=picture.duration_in_frames,

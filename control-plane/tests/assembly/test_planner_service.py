@@ -552,6 +552,25 @@ async def test_the_posts_own_photos_are_offered_and_title_cards_are_not() -> Non
     )
 
 
+async def test_the_posters_photos_from_another_post_are_offered() -> None:
+    copied: list[str] = []
+
+    async def copy(project: str, _document: str, item_id: str, directory: Path) -> Any:
+        copied.append(item_id)
+        return await Fetcher()(project, "asset_card_photo", directory)
+
+    photo = _slide("creator_photo_000", "@poster").model_copy(
+        update={"role": "creator_photo", "disposition": "attached", "asset_id": "asset_card_photo"}
+    )
+    photo.owner_handle, photo.description = "poster", None
+    photo.caption = "The taxi after the crash."
+    plan, seen = await _with_photos([photo], copy)
+    assert copied == ["creator_photo_000"]
+    shots = [s for s in plan.shots if s.source == "photo"]
+    assert [(s.asset_id, s.handle) for s in shots] == [("asset_card_photo", "@poster")]
+    assert "shows The taxi after the crash." in seen[0]["sources"]
+
+
 async def test_a_photo_that_cannot_be_copied_leaves_the_plan_as_it_was() -> None:
     async def copy(_project: str, _document: str, _item: str, _directory: Path) -> Any:
         raise RuntimeError("store down")

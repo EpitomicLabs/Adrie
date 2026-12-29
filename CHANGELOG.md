@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Give footage two roles: this story, or context
+
+- Branch `feat/footage-roles`, on top of `feat/carousel-photos`. Approved by the operator to build up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md)). Split between Claude (search, gate, Threads posts, joining), Codex (cut, script, stored choice) and Antigravity (Materials).
+- **Another incident is context.** The card plans one search for other incidents of the same company or group. Such a clip needs an incident and its own place or date in the caption; at most two are kept. It plays only in the footage part, whatever the model answers. The script must call it another incident, and its credit opens with "Kejadian lain". Without one, the script may not say that it happened before.
+- **The poster's own posts are the story.** Threads profiles are listed too, photos included, when the post is at most 3 days from the main one and says two of the event's own words. The operator had found a post of four photos that Adrie never listed. Three of them can now reach the planner, for any part of the video.
+- **Materials** shows "Satu cerita" or "Konteks" on each clip, and the operator can switch it.
+- **Gate:** on 273 captions of two runs, labelled blind by another agent, no other incident passed as the story and none of the 241 unrelated ones passed at all. 16 of 31 other incidents became context.
+- **Found while joining the parts, each with a test that failed first:**
+  - PostgreSQL would have refused the planned `relation` value, which SQLite took. The role now travels in the clip's note.
+  - The content set dropped a Threads photo without an error, and the planner was never offered a photo from the poster's other posts.
+  - A new voice failed on a doubled label id when an earlier clip had been deleted and a second context clip was added.
+  - A place name took the rest of a title with it ("Tomang Akhirnya Minta Maaf").
+- **Rollback:** image `523c943e` refuses a draft with a stored role. Pause draft writes and run `scripts/ops/footage-role-rollback.sql` first; it backs the inventories up. That image also refuses the content set of a run that kept a Threads photo: the run cannot be imported and its drafts lose their notes in Materials until the newer image is back. Nothing is deleted.
+- **Checks:** 6,504 Python tests passed and 274 skipped, then the 1,817 footage, assembly and attribution tests again after the last changes to place names; 51 storage tests on PostgreSQL; Ruff clean; 2,318 dashboard tests, types, lint and build.
+- **Not checked:** whether the card's model writes a good search for other incidents, whether the vision check accepts the poster's photos, how the voice tells a second incident (each a paid call), and the Threads listing from the VPS address.
+- **Deploy record of `feat/carousel-photos`:** `523c943e` runs on the VPS since 2026-12-29 14:02 UTC (api, worker, web; renderers `3e2badd5`; schema 0044), PR #230.
+- **Next steps:** the operator compares one story with and without the context part; then push, pull request and deploy with a rehearsed rollback, each with its own yes; then the Margonda story again, with its script and voice.
+
 ## 2026-12-29 - Use a post's photos and keep another incident out
 
 - Branch `feat/carousel-photos`, on top of `feat/spoken-title`; it also holds the disputed-numbers change below. Local commits only.
