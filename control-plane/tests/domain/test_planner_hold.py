@@ -54,11 +54,14 @@ def ph(*base: str, hold: bool = False, overlay: str | None = None, soundbite: bo
 
 
 def cut(
-    phrases: list[PlanPhrase], hold_seconds: float | None = 6.0, step: int = 60
+    phrases: list[PlanPhrase],
+    hold_seconds: float | None = 6.0,
+    step: int = 60,
+    plan: DraftPlan = PLAN,
 ) -> BeatAssignment:
     windows = [(i * step, (i + 1) * step) for i in range(len(phrases))]
     return assign_beat(
-        "main", phrases, windows, PLAN, FPS, "main", 300, True, set(),
+        "main", phrases, windows, plan, FPS, "main", 300, True, set(),
         {"main": 9000, "f1": 900}, hold_seconds=hold_seconds,
     )  # fmt: skip
 
@@ -99,9 +102,15 @@ def test_a_photo_stays_for_several_phrases() -> None:
     assert layer(held, "broll") == [("photo", 0, 180)]
 
 
-def test_the_running_main_video_is_held_as_one_picture() -> None:
-    assert layer(cut([ph(), ph(hold=True)]), "main") == [("main", 0, 120)]
+def test_a_shot_of_the_main_video_is_held_as_one_picture() -> None:
     assert layer(cut([ph("S4"), ph(hold=True)]), "main") == [("main", 0, 120)]
+
+
+def test_where_no_picture_was_found_there_is_nothing_to_hold() -> None:
+    """The next phrase keeps its own picture, and the main video runs on as before."""
+    assert cut([ph(), ph("S2", hold=True)]) == cut([ph(), ph("S2")])
+    assert cut([ph("gone"), ph("S2", hold=True)]) == cut([ph("gone"), ph("S2")])
+    assert cut([ph(), ph(hold=True)]) == cut([ph(), ph()])
 
 
 def test_the_first_phrase_and_a_soundbite_are_never_held() -> None:
@@ -164,6 +173,29 @@ def test_what_a_hold_has_shown_is_not_shown_again() -> None:
 def test_a_hold_does_not_run_over_what_was_already_shown() -> None:
     held = cut([ph("S5"), ph("S1"), ph(hold=True)], step=75)
     assert froms(held) == [(90, 75), (0, 75)]  # S1 may not run on into S5
+
+
+def test_a_hold_shows_no_moment_twice() -> None:
+    held = cut([ph("S5"), ph("S1"), ph(hold=True)])  # 4 s from S1 would show 1 s of S5 again
+    assert froms(held) == [(90, 60), (0, 60)]
+
+
+def test_a_plan_that_knows_its_takes_cuts_as_before_without_holds() -> None:
+    known, plain = (
+        PLAN,
+        PLAN.model_copy(
+            update={"shots": [s.model_copy(update={"take": None}) for s in PLAN.shots]}
+        ),
+    )
+    phrases = [ph("S1"), ph("S5")]
+    for limit in (None, 9.0):  # 4 s windows over shots of 3 s
+        a, b = (cut(phrases, limit, step=120, plan=plan) for plan in (known, plain))
+        assert a == b
+
+
+def test_a_soundbite_that_is_held_still_starts_on_its_words() -> None:
+    said = ph("S6", soundbite=True)
+    assert froms(cut([said, ph(hold=True)])) == [(180, 60)]  # not a second earlier
 
 
 def test_a_hold_leaves_a_soundbite_its_words() -> None:

@@ -90,7 +90,6 @@ from adrie_control_plane.domain.narration import (
     with_opening,
     without_sentence,
 )
-from adrie_control_plane.domain.planner import HOLD_TIMEOUT_SECONDS
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
 from adrie_control_plane.domain.studio_imports import context_assets
@@ -697,18 +696,19 @@ class NarrationActivities:
             self._ports.skills, await _workspace(self._ports, step.project_id), "planner"
         )
         extra: dict[str, Any] = {"skill_notes": notes} if notes else {}
-        if holds:
-            extra["holds"] = True
         try:
-            return await asyncio.wait_for(
+            plan = await asyncio.wait_for(
                 self._ports.planner.plan(  # type: ignore[union-attr]
                     step.project_id, step.document_id, document, materials, voiced, band, **extra
                 ),
-                PLANNER_DEADLINE_SECONDS + (HOLD_TIMEOUT_SECONDS if holds else 0),
+                PLANNER_DEADLINE_SECONDS,
             )
         except TimeoutError:
             logger.warning("planner past its deadline; cutting on phrases only")
             return None
+        if plan is None or not holds:
+            return plan
+        return await self._ports.planner.hold(step.document_id, plan)  # type: ignore[union-attr]
 
     async def _write(
         self, step: NarrationStepInput, voices: list[VoiceRef], *, place_sfx: bool

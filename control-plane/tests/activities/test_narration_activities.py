@@ -741,12 +741,16 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
     from adrie_control_plane.domain import style_templates
     from adrie_control_plane.domain.planner import DraftPlan
 
-    seen: list[dict[str, Any]] = []
+    seen: list[Any] = []
 
     class Recording(SlowPlanner):
         async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
             seen.append(more)
             return DraftPlan()
+
+        async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
+            seen.append(plan)
+            return plan
 
     a = style_templates.BUILT_IN_STYLES["style_a"]
     holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
@@ -760,7 +764,7 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
     finally:
         style_templates.BUILT_IN_STYLES.clear()
         style_templates.BUILT_IN_STYLES.update(original)
-    assert seen == [{}, {"holds": True}]
+    assert seen == [{}, {}, DraftPlan()]
 
 
 def test_an_unplanned_style_never_asks_the_planner() -> None:
@@ -792,7 +796,8 @@ def test_write_draft_survives_a_planner_timeout(monkeypatch: pytest.MonkeyPatch)
     assert written.style is not None and written.style.template_id == "style_b"
 
 
-def test_the_hold_question_gets_time_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_late_hold_does_not_cost_a_plan_made_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The planner's deadline covers the pictures only; the hold question has its own."""
     from adrie_control_plane.activities import narration
     from adrie_control_plane.domain import style_templates
     from adrie_control_plane.domain.planner import DraftPlan
@@ -801,18 +806,21 @@ def test_the_hold_question_gets_time_of_its_own(monkeypatch: pytest.MonkeyPatch)
     a = style_templates.BUILT_IN_STYLES["style_a"]
     holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
     monkeypatch.setitem(style_templates.BUILT_IN_STYLES, "style_a", holding)
-    done: list[bool] = []
+    used: list[Any] = []
+    cut = narration.narrate_document
+    monkeypatch.setattr(
+        narration, "narrate_document", lambda *a, **k: used.append(k["plan"]) or cut(*a, **k)
+    )
 
     class Slow(SlowPlanner):
-        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+        async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
             await asyncio.sleep(0.2)
-            done.append(True)
-            return DraftPlan()
+            return plan
 
     built, seen = styled_ports("style_a")
-    built.planner = Slow()
+    built.planner = Slow(plan=DraftPlan())
     narrate_once(built, seen)
-    assert done == [True]
+    assert used == [DraftPlan()]
 
 
 def test_a_hand_edited_beat_is_not_planned(monkeypatch: pytest.MonkeyPatch) -> None:

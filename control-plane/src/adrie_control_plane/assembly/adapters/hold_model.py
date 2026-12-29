@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
+from adrie_control_plane.assembly.adapters.planner_model import PlannerModel, PlannerUnavailable
 
 #: Word for word the question that passed the blind test (2026-12-30): 137 of 155 phrases right,
 #: 2 of 53 new ones held. The same rule inside the picture planner's own prompt got 39 of 70.
@@ -34,7 +34,10 @@ class HoldModel:
 
     async def ask(self, parts: Sequence[tuple[str, Sequence[str]]]) -> list[list[bool]]:
         """Per part (its name and its phrases in spoken order), whether each phrase keeps the
-        picture of the one before it. A part's first phrase never does."""
+        picture of the one before it. A part's first phrase never does. An answer that leaves a
+        phrase out, or says both, is no answer: it would be kept and never asked again."""
+        if all(len(phrases) < 2 for _, phrases in parts):
+            return [[False] * len(phrases) for _, phrases in parts]
         blocks: list[str] = []
         firsts: list[int] = []
         number = 0
@@ -46,12 +49,14 @@ class HoldModel:
                 lines.append(f"{number}{'' if index else ' (first)'}: {text}")
             blocks.append("\n".join(lines))
         raw = await self._model.answer([{"type": "text", "text": "\n\n".join(blocks)}], HOLD_PROMPT)
-        same = {
-            str(item.get("id"))
-            for item in raw.get("phrases") or []
-            if isinstance(item, dict) and item.get("label") == "same"
-        }
+        said: dict[str, set[str]] = {}
+        for item in raw.get("phrases") or []:
+            if isinstance(item, dict):
+                said.setdefault(str(item.get("id")), set()).add(str(item.get("label")))
+        asked = {str(n) for n in range(1, number + 1)} - {str(first) for first in firsts}
+        if any(said.get(n) not in ({"same"}, {"new"}) for n in asked):
+            raise PlannerUnavailable()
         return [
-            [index > 0 and str(first + index) in same for index, _ in enumerate(phrases)]
+            [index > 0 and said[str(first + index)] == {"same"} for index, _ in enumerate(phrases)]
             for first, (_, phrases) in zip(firsts, parts, strict=True)
         ]

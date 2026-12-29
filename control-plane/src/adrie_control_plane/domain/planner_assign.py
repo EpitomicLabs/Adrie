@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -20,6 +21,8 @@ from adrie_control_plane.domain.studio_imports import context_credit
 
 #: A model pick must last at least this share of its phrase window (a soundbite need not).
 MIN_SHARE_OF_WINDOW = 0.5
+#: A held picture may run this far into a shot shown elsewhere before it counts as a repeat.
+BLINK_SECONDS = 0.1
 
 
 @dataclass(frozen=True)
@@ -89,13 +92,12 @@ def _take(shot: PlanShot) -> tuple[float, float]:
 
 
 def _covered(asset_id: str, start: float, end: float, shots: Mapping[str, PlanShot]) -> set[str]:
-    """The video's shots shown for at least half their length between two source times."""
+    """The video's shots of which more than a blink shows between two source times."""
     return {
         shot_id
         for shot_id, s in shots.items()
         if s.asset_id == asset_id
-        and min(end, s.end_seconds) - max(start, s.start_seconds)
-        >= 0.5 * (s.end_seconds - s.start_seconds)
+        and min(end, s.end_seconds) - max(start, s.start_seconds) > BLINK_SECONDS
     }
 
 
@@ -108,12 +110,13 @@ def hold_bases(
     cap_seconds: float | None,
     hold_seconds: float | None,
     spoken_shots: set[str],
+    cards: AbstractSet[str],
 ) -> tuple[list[int], list[str | None], dict[str, float]]:
     """Per phrase, the phrase whose picture it shows (itself unless held) and that picture; and
-    where a held picture starts in its video. A held phrase stays on the picture before it while
-    the style's limit and the take allow, starting it earlier in the take when that is what it
-    needs, and never over a shot already shown or one a soundbite needs. After that it takes a
-    picture of its own (spec 2026-12-30)."""
+    where a held picture starts in its video. A held phrase stays on the picture before it, a
+    shot or a card that fills the screen, while the style's limit and the take allow, starting it
+    earlier in the take when that is what it needs, and never over a shot already shown or one a
+    soundbite needs. After that it takes a picture of its own (spec 2026-12-30)."""
     leads: list[int] = []
     picks: list[str | None] = []
     begins: dict[str, float] = {}
@@ -123,11 +126,14 @@ def hold_bases(
             lead = leads[-1]
             shot = shots.get(picks[lead] or "")
             seconds = (end - windows[lead][0]) / fps
-            fits = seconds <= hold_seconds
+            full_card = not phrases[lead].base and phrases[lead].overlay in cards
+            fits = seconds <= hold_seconds and (shot is not None or full_card)
             if shot is not None and fits:
                 first, last = _take(shot)
                 shown = (used | spoken_shots) - own
-                for begin in (shot.start_seconds, last - seconds):
+                # A soundbite starts on its words; any other picture may start earlier.
+                earlier = [] if phrases[lead].soundbite else [last - seconds]
+                for begin in (shot.start_seconds, *earlier):
                     covers = _covered(shot.asset_id, begin, begin + seconds, shots)
                     fits = begin >= first and begin + seconds <= last + 1e-6 and not covers & shown
                     if fits:
@@ -175,7 +181,7 @@ def assign_beat(
     said = {s for b in plan.beats for p in b.phrases if p.soundbite for s in p.base[:1]}
     said |= {s for p in phrases if p.soundbite for s in p.base[:1]}
     leads, picks, begins = hold_bases(
-        phrases, windows, shots, fps, used, cap_seconds, hold_seconds, said
+        phrases, windows, shots, fps, used, cap_seconds, hold_seconds, said, cards.keys()
     )
     # From here on a picture and the phrases it is held over are one window.
     ends = {lead: end for lead, (_, end) in zip(leads, windows, strict=True)}
@@ -243,7 +249,9 @@ def assign_beat(
                 main(start, length, main_at, main_asset)
             if shot is not None:
                 begin = begins.get(shot.shot_id, shot.start_seconds)
-                own = max(1, round((_take(shot)[1] - begin) * fps))
+                # Only a picture held past its shot runs on through the take.
+                last = _take(shot)[1] if shot.shot_id in begins else shot.end_seconds
+                own = max(1, round((last - begin) * fps))
                 # Over the main video a short shot ends at its own end; alone it plays on.
                 duration = min(length, own) if background and main_asset is not None else length
                 source_from = fitted(shot.asset_id, round(begin * fps), duration)

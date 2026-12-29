@@ -47,11 +47,25 @@ async def test_the_narration_is_sent_as_text_and_the_same_phrases_are_held() -> 
     ]
 
 
-async def test_odd_or_unknown_answers_hold_nothing() -> None:
-    odd = [{"id": 99, "label": "same"}, {"id": None, "label": "same"}, "x", {"id": 3}]
-    assert await holder(odd)[0].ask(PARTS) == [[False], [False, False, False]]
+SAME3, NEW4 = {"id": 3, "label": "same"}, {"id": 4, "label": "new"}
 
 
-async def test_no_answer_is_an_error_not_a_cut() -> None:
+async def test_what_the_answer_adds_to_the_asked_phrases_is_ignored() -> None:
+    odd = [{"id": 99, "label": "same"}, {"id": None, "label": "same"}, "x", SAME3, NEW4]
+    assert await holder(odd)[0].ask(PARTS) == [[False], [False, True, False]]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [500, [], [SAME3], [SAME3, {"id": 4}], [SAME3, {"id": 4, "label": "?"}],
+     [SAME3, NEW4, {"id": 3, "label": "new"}]],
+)  # fmt: skip
+async def test_a_failed_or_incomplete_answer_is_no_answer(reply: Any) -> None:
+    """It would be stored as an answer and never asked again."""
     with pytest.raises(PlannerUnavailable):
-        await holder(500)[0].ask(PARTS)
+        await holder(reply)[0].ask(PARTS)
+
+
+async def test_parts_of_one_phrase_need_no_question() -> None:
+    model, bodies = holder()
+    assert await model.ask([("hook", ["Ini baru"])]) == [[False]] and bodies == []

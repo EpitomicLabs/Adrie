@@ -636,15 +636,17 @@ async def _held(store: Store, model: Model, holder: Any, holds: bool = True) -> 
         store, Fetcher(), model, "ffmpeg", "ffprobe", detect=_takes, frames=frames, holder=holder
     )
     voices = [voice("main", LONG)]
-    plan = await made.plan("project_001", DOC, draft(), MATERIALS, voices, holds=holds)
+    plan = await made.plan("project_001", DOC, draft(), MATERIALS, voices)
     assert plan is not None and store.plan == plan
-    return plan
+    return await made.hold(DOC, plan) if holds else plan
 
 
 async def test_a_style_that_holds_marks_the_phrases_and_knows_each_take() -> None:
     holder = Holder()
-    plan = await _held(Store(), Model(PICKED), holder)
-    assert plan.holds and [p.hold for p in plan.beats[0].phrases][:2] == [False, True]
+    store = Store()
+    plan = await _held(store, Model(PICKED), holder)
+    assert store.plan == plan
+    assert plan.beats[0].holds and [p.hold for p in plan.beats[0].phrases][:2] == [False, True]
     assert holder.calls == [[("main", [p.text for p in plan.beats[0].phrases])]]
     mains = [s.take for s in plan.shots if s.source == "main"]
     assert mains == [(0.0, 6.0), (0.0, 6.0), (6.0, 7.5), (7.5, 9.5)]  # equal pieces: one take
@@ -670,9 +672,41 @@ async def test_a_plan_made_without_holding_keeps_its_pictures_and_asks_only_for_
 async def test_without_an_answer_the_plan_holds_nothing_and_is_asked_again(holder: Any) -> None:
     store = Store()
     plan = await _held(store, Model(PICKED), holder)
-    assert not plan.holds and not any(p.hold for p in plan.beats[0].phrases)
+    assert not plan.beats[0].holds and not any(p.hold for p in plan.beats[0].phrases)
     assert plan.beats[0].phrases[0].base == ["S1"]
-    assert (await _held(store, Model(PICKED), Holder())).holds
+    assert (await _held(store, Model(PICKED), Holder())).beats[0].holds
+
+
+async def test_a_new_part_is_asked_about_and_the_answered_ones_stay() -> None:
+    """Their pictures were cut from those answers; the new part only gives the model context."""
+
+    class All(Holder):
+        async def ask(self, parts: Any) -> list[list[bool]]:
+            self.calls.append(parts)
+            return [[index > 0 for index, _ in enumerate(phrases)] for _, phrases in parts]
+
+    def made(holder: Any) -> Planner:
+        return Planner(
+            store, Fetcher(), Model(PICKED), "ffmpeg", "ffprobe",
+            detect=_takes, frames=frames, holder=holder,
+        )  # fmt: skip
+
+    store, holder = Store(), All()
+    first = await _held(store, Model(PICKED), Holder())
+    before = first.beats[0]
+    assert [p.hold for p in before.phrases].count(True) == 1
+    for voices in ([voice("hook", LONG)], [voice("hook", LONG), voice("main", LONG)]):
+        store.plan = first
+        plan = await made(Holder(fail=True)).plan("project_001", DOC, draft(), MATERIALS, voices)
+        assert plan is not None
+        failed = await made(Holder(fail=True)).hold(DOC, plan)
+        assert [b.holds for b in failed.beats] == [False, True]
+        assert all(s.take for s in failed.shots)  # an answered part still knows its takes
+        held = await made(holder).hold(DOC, plan)
+        assert held.beats[1].phrases == plan.beats[1].phrases
+        assert [p.hold for p in held.beats[1].phrases] == [p.hold for p in before.phrases]
+        assert all(p.hold for p in held.beats[0].phrases[1:]) and held.beats[0].holds
+        assert [name for name, _ in holder.calls[-1]] == ["hook", "main"]
 
 
 async def test_a_hanging_answer_does_not_cost_the_plan(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -685,4 +719,4 @@ async def test_a_hanging_answer_does_not_cost_the_plan(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(planner_service, "HOLD_TIMEOUT_SECONDS", 0.05)
     plan = await _held(Store(), Model(PICKED), Hanging())
-    assert not plan.holds and plan.beats[0].phrases[0].base == ["S1"]
+    assert not plan.beats[0].holds and plan.beats[0].phrases[0].base == ["S1"]

@@ -23,9 +23,6 @@ from adrie_control_plane.voice.ports import WordTiming
 MIN_PHRASE_SECONDS = 0.9
 #: A phrase closes before the next word would take it past this (spec 5.1).
 MAX_PHRASE_SECONDS = 2.4
-#: The hold question's own time, after the plan's: a slow answer costs the holds, never the
-#: pictures (spec 2026-12-30).
-HOLD_TIMEOUT_SECONDS = 25.0
 _CLOSES = re.compile(r"[,.?!;:]$")
 #: Words that say nothing about the picture; left out of soundbite matching (trial, 2026-11-13).
 STOP_WORDS: frozenset[str] = frozenset(
@@ -106,14 +103,14 @@ class BeatPlan(StrictModel):
     #: The beat's words, timing aside: a re-voice with the same words reuses the picks.
     words_key: str
     phrases: list[PlanPhrase] = Field(default_factory=list)
+    #: The hold question was answered for this beat (spec 2026-12-30).
+    holds: bool = Field(default=False, exclude_if=lambda holds: not holds)
 
 
 class DraftPlan(StrictModel):
     version: int = 1
     #: The model that answered; None when no model answered (soundbites only, or reused).
     model: str | None = None
-    #: The hold question was answered for these phrases (spec 2026-12-30).
-    holds: bool = Field(default=False, exclude_if=lambda holds: not holds)
     shots: list[PlanShot] = Field(default_factory=list)
     cards: list[PlanCard] = Field(default_factory=list)
     beats: list[BeatPlan] = Field(default_factory=list)

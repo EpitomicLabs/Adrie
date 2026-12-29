@@ -32,7 +32,6 @@ from adrie_control_plane.assembly.planner_shots import (
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2, TimelineVideoClip
 from adrie_control_plane.domain.narration import BEAT_ORDER, TranscriptSegment
 from adrie_control_plane.domain.planner import (
-    HOLD_TIMEOUT_SECONDS,
     MAX_PHRASE_SECONDS,
     MIN_PHRASE_SECONDS,
     BeatPlan,
@@ -64,6 +63,7 @@ logger = logging.getLogger(__name__)
 
 CARD_ROLES = ("post_card", "comment_card")
 PHOTO_SECONDS = 10.0  # a still fills any phrase
+HOLD_TIMEOUT_SECONDS = 25.0  # the hold question's own time: it never costs a plan already made
 FetchAsset = Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
 #: (project, document, item, directory): a photo of the post as a project asset, with its file.
 FetchPhoto = Callable[[str, str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
@@ -106,14 +106,12 @@ class Planner:
         voices: Sequence[Any],
         band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
         skill_notes: str = "",
-        holds: bool = False,
     ) -> DraftPlan | None:
         """The draft's plan, stored before it is returned; None when it cannot be made. `band` is
         the style's phrase lengths (spec 2026-11-17); `skill_notes` the workspace's planner
-        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats.
-        `holds` also asks which pictures stay over the next phrase (spec 2026-12-30)."""
+        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats."""
         try:
-            plan = await self._plan(
+            return await self._plan(
                 project_id, document_id, document, materials, voices, band, skill_notes
             )
         except Exception as error:
@@ -122,38 +120,42 @@ class Planner:
             )
             return None
 
-        if not holds or plan.holds or self._holder is None:
+    async def hold(self, document_id: str, plan: DraftPlan) -> DraftPlan:
+        """The plan with the phrases marked that keep the picture before them (spec 2026-12-30),
+        stored; without an answer in time, the plan as it is, asked again at the next write."""
+        if self._holder is None or all(beat.holds for beat in plan.beats):
             return plan
+        plan = plan.model_copy(update={"shots": _with_takes(plan.shots)})
         try:
-            held = await self._with_holds(plan)
-            await self._store.set_plan(document_id, held)
-            return held
+            async with asyncio.timeout(HOLD_TIMEOUT_SECONDS):
+                held = await self._with_holds(plan)
+                await self._store.set_plan(document_id, held)
+                return held
         except Exception as error:
-            logger.warning("hold model unavailable; no picture held error=%s", type(error).__name__)
+            logger.warning("hold model unavailable; no new holds error=%s", type(error).__name__)
             return plan
 
     async def _with_holds(self, plan: DraftPlan) -> DraftPlan:
-        """The same pictures, with the phrases that keep the one before them marked."""
+        """The whole narration is asked about; a beat answered before keeps its answer, since its
+        pictures were cut from it."""
         parts = [(beat.beat, [phrase.text for phrase in beat.phrases]) for beat in plan.beats]
-        answers = await asyncio.wait_for(
-            self._holder.ask(parts),  # type: ignore[union-attr]
-            HOLD_TIMEOUT_SECONDS,
-        )
+        answers = await self._holder.ask(parts)  # type: ignore[union-attr]
         beats = [
-            beat.model_copy(
+            beat
+            if beat.holds
+            else beat.model_copy(
                 update={
                     "phrases": [
                         phrase.model_copy(update={"hold": hold})
                         for phrase, hold in zip(beat.phrases, answer, strict=True)
-                    ]
+                    ],
+                    "holds": True,
                 }
             )
             for beat, answer in zip(plan.beats, answers, strict=True)
         ]
         logger.info("planner holds phrases=%d", sum(map(sum, answers)))
-        return plan.model_copy(
-            update={"beats": beats, "shots": _with_takes(plan.shots), "holds": True}
-        )
+        return plan.model_copy(update={"beats": beats})
 
     async def _plan(
         self,
@@ -181,7 +183,9 @@ class Planner:
             old = kept.get(voice.beat)
             if old is not None and old.words_key == key:
                 phrases = reuse_picks(old, ranges, voice.words)
-                reused[voice.beat] = BeatPlan(beat=voice.beat, words_key=key, phrases=phrases)
+                reused[voice.beat] = BeatPlan(
+                    beat=voice.beat, words_key=key, phrases=phrases, holds=old.holds
+                )
             else:
                 fresh.append(voice)
         # A beat the caller left out (hand-edited, not re-cut) keeps what was stored for it.
