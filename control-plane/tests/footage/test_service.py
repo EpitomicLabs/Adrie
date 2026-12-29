@@ -1569,6 +1569,210 @@ def _searched(search: Search) -> set[str]:
     return {query for platform, query in search.calls if platform == "tiktok"}
 
 
+def _angles() -> Any:
+    from adrie_control_plane.footage.context import RelatedEvent
+
+    card = _card()
+    card.related = [
+        RelatedEvent(event="An earlier show", query="Mutant show", link="Earlier work"),
+        RelatedEvent(event="Basketball", query="Densu basket", kind="person", link="His career"),
+    ]
+    return card
+
+
+async def test_angles_filter_both_rounds_and_keep_the_first_search(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    first, second = _angles(), _angles()
+    second.related[0].query = "Mutant tour"
+    second.queries = ["Mutant today", "Mutant yesterday"]
+    search = Search()
+    await _builder(store, search=search, card=Cards(first, second), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    assert _searched(search) == {*first.queries[:2], "Mutant show", "Mutant tour", "Mutant today"}
+    assert [a["query"] for a in store.run("wf_a").context["related"]] == [
+        "Mutant show",
+        "Mutant tour",
+    ]
+
+
+def test_angles_person_needs_its_search_and_its_second_word(store: FootageStore) -> None:
+    gate = _builder(store)._off_story
+    old = "2025-03-01T00:00:00Z"
+    main, card = _report(), _angles()
+    assert not gate("Densu basket", old, main, card, query="Densu basket")
+    assert gate("Densu basket", old, main, card, query="Mutant show")
+    assert gate("Densu", old, main, card, query="Densu basket")
+    assert gate("Densu basket", old, main, card)
+    # A clip that names the subject keeps today's rule, whichever search found it.
+    assert not gate(SHOWN, old, main, card, query="Densu basket")
+
+
+async def test_angles_accusation_closes_an_already_scored_search(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    save = store.set_context
+
+    def checkpoint(workflow: str, context: dict[str, Any]) -> None:
+        if context.get("refined"):
+            (row,) = store.candidates(workflow)
+            assert row.story_score is not None and row.reason == "story"
+        save(workflow, context)
+
+    monkeypatch.setattr(store, "set_context", checkpoint)
+    first, second = _angles(), _angles()
+    second.people[0].role = "tersangka"
+    search = Search(_hits(_video(1, caption="Densu basket"), query="Densu basket"))
+    inputs = replace(_inputs(tmp_path), subject=1, additional_subjects=(2,))
+    await _builder(store, search=search, card=Cards(first, second), context_enabled=True).build(
+        inputs
+    )
+    assert store.candidates("wf_a")[0].reason == "story"
+
+
+@pytest.mark.parametrize("accused", [False, True])
+async def test_angles_file_and_remember_a_shared_hit(
+    store: FootageStore, tmp_path: Path, accused: bool
+) -> None:
+    _in_workspace(store, "ws1", "wf_a")
+    card = _angles()
+    if accused:
+        card.people[0].role = "tersangka"
+    video = _video(1, caption="Mutant show")
+    search = Search({**_hits(video, query=card.queries[0]), **_hits(video, query="Mutant show")})
+    await _builder(store, search=search, card=Cards(card), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    (row,) = store.admitted("wf_a")
+    (clip,) = store.library("ws1", ["mutant"], datetime(2025, 1, 1, tzinfo=UTC), NOW)
+    if accused:
+        assert row.query == card.queries[0] and row.description == "A flooded street."
+        assert "densu" in clip.names and clip.event == f"{card.event} {card.place}"
+        assert "Densu basket" in _searched(search)
+    else:
+        assert row.query == "Mutant show"
+        assert row.description == "Another moment, not the event: A flooded street."
+        assert clip.names == ["mutant"] and clip.event == "An earlier show"
+
+
+async def test_angles_old_event_hit_uses_its_month_and_caption(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    _in_workspace(store, "ws1", "wf_a")
+    video = _video(1, caption="Mutant show").model_copy(
+        update={"published_at": "2025-03-01T00:00:00Z"}
+    )
+    search = Search(_hits(video, query=_card().queries[0]))
+    await _builder(store, search=search, card=Cards(_card()), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    (row,) = store.admitted("wf_a")
+    assert row.description == "Another moment, not the event (March 2025): A flooded street."
+    (clip,) = store.library("ws1", ["mutant"], datetime(2025, 1, 1, tzinfo=UTC), NOW)
+    assert clip.event == video.caption
+
+
+@pytest.mark.parametrize(("retry", "accused"), [(False, False), (True, False), (False, True)])
+async def test_angles_event_waits_then_fills_the_remaining_places(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retry: bool, accused: bool
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    store.start_run("wf_a", [])
+    card = _angles()
+    if accused:
+        card.people[0].role = "tersangka"
+    rows = [_view(url=str(i), query=card.queries[0], caption=SHOWN) for i in range(9)]
+    rows.append(_view(url="angle", query="Mutant show", caption="Mutant show"))
+    if retry:
+        rows[:2] = [
+            _view(url=str(i), query="Mutant show", caption=SHOWN, status="admitted")
+            for i in range(2)
+        ]
+    monkeypatch.setattr(store, "candidates", lambda workflow: rows)
+    order = []
+
+    async def check(workflow: str, root: Path, clip: Any, *args: Any) -> bool:
+        order.append(clip.url)
+        return True
+
+    builder = _builder(store)
+    builder._concurrency = 1
+    monkeypatch.setattr(builder, "_timed", check)
+    inputs = _inputs(tmp_path)
+    await builder._check_all(
+        inputs,
+        inputs.report,
+        time.monotonic(),
+        _Build(card=card),
+        [*card.queries[:2], "Mutant show"],
+        {},
+        finalize=False,
+    )
+    assert order.index("angle") <= (0 if retry else 2)
+    assert retry or order[0] == "0"  # the event is never left to the last turn
+    if accused:
+        assert order == ["0", "angle", "1"]
+    else:
+        assert len(order) == (6 if retry else 8)
+
+
+async def test_angles_a_clip_of_the_mains_own_scene_is_not_another_moment(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    class Same(Judge):
+        async def judge(self, *args: Any, **kwargs: Any) -> FootageAnswer:
+            return FootageAnswer(kind="footage", shows_object="yes", same_event="yes")
+
+    card, video = _angles(), _video(1, caption="Mutant show")
+    card.people[0].accounts = [video.owner_handle]  # only an original may show the main's scene
+    search = Search(_hits(video, query="Mutant show"))
+    await _builder(
+        store, search=search, judge=Same(), card=Cards(card), context_enabled=True
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    (row,) = store.admitted("wf_a")
+    assert row.relation == "same_event" and "Another moment" not in (row.description or "")
+
+
+async def test_angles_titles_never_lift_the_posts_own_accusation(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.footage.context import ContextCard, wide_story
+
+    first, second = _angles(), _angles()
+    first.people[0].role = "terduga pelaku"
+    search = Search(_hits(_video(1, caption="Mutant show"), query="Mutant show"))
+    await _builder(store, search=search, card=Cards(first, second), context_enabled=True).build(
+        _inputs(tmp_path)
+    )
+    stored = {k: v for k, v in store.run("wf_a").context.items() if k != "refined"}
+    assert not wide_story(ContextCard.model_validate(stored))
+    assert all("Another moment" not in (c.description or "") for c in store.admitted("wf_a"))
+
+
+async def test_angles_library_takes_two_and_marks_a_different_event(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    _in_workspace(store, "ws1", "wf_a", "wf_b")
+    await _run_a(store, tmp_path)
+    (clip,) = store.library("ws1", ["mutant"], datetime(2025, 1, 1, tzinfo=UTC), NOW)
+    clips = [
+        replace(clip, url=str(_video(i).canonical_url), event="Another show") for i in range(3)
+    ]
+    monkeypatch.setattr(store, "library", lambda *args: clips)
+    await _builder(
+        store, card=Cards(_card()), library_media=Media(tmp_path), context_enabled=True
+    ).build(_inputs_b(tmp_path))
+    rows = store.admitted("wf_b")
+    assert len(rows) == 2
+    assert all(c.description == "Another moment, not the event: Another show" for c in rows)
+
+
 async def test_the_context_path_searches_people_queries(
     store: FootageStore, tmp_path: Path
 ) -> None:
@@ -3870,10 +4074,13 @@ async def test_commentary_event_clips_skip_the_commentators_face(
 async def test_an_incident_card_still_checks_the_subjects_face(
     store: FootageStore, tmp_path: Path
 ) -> None:
+    card = _ffi(main_kind="incident")
+    for angle in card.related:
+        angle.link = "The speaker explains the criticism of the ceremony."
     await _builder(
         store,
         search=_ffi_search(),
-        card=Cards(_ffi(main_kind="incident")),
+        card=Cards(card),
         faces=Faces(set()),
         context_enabled=True,
     ).build(_face_inputs(tmp_path, _video_main(tmp_path)))

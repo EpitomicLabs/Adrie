@@ -50,7 +50,7 @@ from adrie_control_plane.attribution.candidates import (
 from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import AttributionError, Frame, Transcriber
-from adrie_control_plane.domain.prompts import BACKGROUND_NOTE
+from adrie_control_plane.domain.prompts import BACKGROUND_NOTE, OTHER_MOMENT_NOTE
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.embedder import cosine
 from adrie_control_plane.footage.adapters.photos import PhotoError
@@ -66,6 +66,7 @@ from adrie_control_plane.footage.context import (
     CardModel,
     ContextCard,
     account_ref,
+    angle_of,
     background_report,
     card_material,
     card_names,
@@ -83,13 +84,20 @@ from adrie_control_plane.footage.context import (
     keep_story,
     lists_accused,
     named_suspect,
+    names_angle_person,
     names_discussed_with_context,
     names_subject,
     names_subject_with_context,
+    planned_angles,
     related_terms,
     same_event,
+    shares_event,
     strip_names,
     subject_names,
+    tells_event,
+    wide_story,
+    with_accused,
+    with_first_angles,
 )
 from adrie_control_plane.footage.creator import (
     CREATOR_LISTING,
@@ -215,6 +223,22 @@ LIBRARY = "library"  # the query library clips are counted under
 # Long-video sections have a quota of their own: under their parent's query, the search clips
 # that query found filled it first and the discussion was never screened (live wf_a91d3f0f).
 SECTIONS = "sections"
+# Clips of the post's own event share one queue, whichever search found them (spec 2026-12-29, 6).
+EVENT = "\0event"  # no search holds a control character (`_storable`)
+MONTHS = (  # never the machine's locale
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 # A YouTube video past 3 minutes is cut at its moments; one past MAX_SECONDS has no plain clip
 # (spec 2026-11-27 ocr video credit, 3.5).
 LONG_SECTION_SECONDS = 180.0
@@ -400,6 +424,11 @@ class FootageInputs:
     additional_subjects: tuple[Any, ...] = ()
 
 
+def _several(inputs: FootageInputs) -> bool:
+    """The operator chose two faces or more: the story is about several people."""
+    return inputs.subject is not None and bool(inputs.additional_subjects)
+
+
 def main_report(inputs: FootageInputs) -> SourceReport:
     """The main assembly uses (5a A2): the original when attribution replaced the post."""
     verdict = inputs.attribution.verdict if inputs.attribution is not None else "none"
@@ -477,6 +506,13 @@ def quota_key(candidate: CandidateView) -> str:
     if candidate.source == "section":
         return SECTIONS
     return candidate.query
+
+
+def _label_moment(description: str, published_at: str | None) -> str:
+    """What the planner and the script read of a clip that is not the event."""
+    when = _when(published_at)
+    date = f" ({MONTHS[when.month - 1]} {when.year})" if when else ""
+    return f"{OTHER_MOMENT_NOTE}{date}: {description}"[:300]
 
 
 def _spread(items: list[T], most: int) -> list[T]:
@@ -792,6 +828,7 @@ class FootageBuilder:
                 run.context or {},
                 inputs.attribution,
                 state.reposter,
+                several=_several(inputs),
             )
             current = await asyncio.to_thread(self._store.run, workflow)
             if current is not None and current.context:
@@ -1040,6 +1077,7 @@ class FootageBuilder:
         if card is None or not card_names(card):
             logger.warning("footage context card unavailable; object queries")
             return None
+        card = planned_angles(card, several=_several(inputs))
         objects = [o for o in card_objects(card) if _storable(o)]
         if not objects:
             logger.warning("footage context card has no queries; object queries")
@@ -1058,8 +1096,11 @@ class FootageBuilder:
         card: ContextCard,
         reposter: str = "",
         owner: str = "",
+        query: str = "",
     ) -> bool:
-        return self._off_story_at(text, published_at, main.post.published_at, card, reposter, owner)
+        return self._off_story_at(
+            text, published_at, main.post.published_at, card, reposter, owner, query
+        )
 
     def _off_story_at(
         self,
@@ -1069,9 +1110,13 @@ class FootageBuilder:
         card: ContextCard,
         reposter: str = "",
         owner: str = "",
+        query: str = "",
     ) -> bool:
         if lists_accused(text):
             return True
+        angle = angle_of(card, query) if query else None
+        if angle is not None and names_angle_person(text, card, query):
+            return not in_window(published_at, main_published, self._clock(), before=PERSON_WINDOW)
         # The subject's account name is no word of the caption: alone it let through a song and a
         # bare hashtag of theirs (wf_0c3bcd46), so such an upload must also say the story.
         if card.main_kind == "commentary" or has_context_word(norm(text), card):
@@ -1105,7 +1150,7 @@ class FootageBuilder:
                 passing += 1
                 continue
             if self._off_story(
-                c.caption, c.published_at, main, card, reposter, owner=c.owner_handle
+                c.caption, c.published_at, main, card, reposter, owner=c.owner_handle, query=c.query
             ):
                 await asyncio.to_thread(self._store.reject, workflow, c.url, "story")
                 continue
@@ -1123,6 +1168,8 @@ class FootageBuilder:
         stored: dict[str, Any],
         attribution: SourceAttribution | None = None,
         reposter: str = "",
+        *,
+        several: bool = False,
     ) -> None:
         """Round one's gate, then round two: the titles teach the card aliases and details,
         its new queries are searched, and round one's story rejects are judged again."""
@@ -1168,7 +1215,22 @@ class FootageBuilder:
             return
         run = await asyncio.to_thread(self._store.run, workflow)
         known = {norm(o.query) for o in (run.objects if run is not None else [])}
-        fresh = [q for q in refined.queries if norm(q) and norm(q) not in known][:REFINE_QUERIES]
+        closed: set[str] = set()
+        limit = REFINE_QUERIES
+        if follows_post(card) and not wide_story(card):
+            refined = with_accused(refined, card)
+        if wide_story(card) and wide_story(refined):
+            refined = with_first_angles(planned_angles(refined, several=several), card)
+            limit = 1
+        elif wide_story(card):
+            # A retry after set_context no longer has the first card to identify these searches.
+            for c in candidates:
+                angle = angle_of(card, c.query)
+                if c.source == "search" and angle and angle.kind == "person":
+                    closed.add(c.url)
+                    if c.status == "pending":
+                        await asyncio.to_thread(self._store.reject, workflow, c.url, "story")
+        fresh = [q for q in refined.queries if norm(q) and norm(q) not in known][:limit]
         related = [r for r in refined.related if norm(r.query) not in known][:REFINE_QUERIES]
         objects = [o for o in context_objects(refined, fresh, related) if _storable(o)]
         await asyncio.to_thread(
@@ -1180,9 +1242,17 @@ class FootageBuilder:
             if not failed:
                 await self._gate(workflow, identity, objects, hits, refined)
         for c in await asyncio.to_thread(self._store.candidates, workflow):
+            if c.url in closed:
+                continue
             story = c.status == "rejected" and c.reason == "story" and c.media_kind == "video"
             if story and not self._off_story(
-                c.caption, c.published_at, main, refined, reposter, owner=c.owner_handle
+                c.caption,
+                c.published_at,
+                main,
+                refined,
+                reposter,
+                owner=c.owner_handle,
+                query=c.query,
             ):
                 await asyncio.to_thread(self._store.reopen, workflow, c.url)
         await self._context_gate(workflow, main, refined, reposter)
@@ -1877,7 +1947,7 @@ class FootageBuilder:
             if c.status == "pending" and c.media_kind == "video" and c.url not in queued
         ]
         for c in sorted(joined, key=lambda c: c.story_score or 0.0):
-            queues.setdefault(quota_key(c), []).insert(0, c)
+            queues.setdefault(self._place(c, state), []).insert(0, c)
         for query in (SECTIONS, OCR_TRACED):
             queues[query] = _interleave_parents(queues.get(query, []))
         # A matched upload already waiting leaves its query, whose share may be used up.
@@ -2059,6 +2129,8 @@ class FootageBuilder:
     ) -> None:
         known = {c.url for c in await asyncio.to_thread(self._store.candidates, workflow)}
         new: list[NewCandidate] = []
+        if card and wide_story(card):
+            objects = sorted(objects, key=lambda obj: angle_of(card, obj.query) is None)
         for obj in objects:
             for platform, video in hits.get(obj.query, []):
                 url = str(video.canonical_url)
@@ -2136,16 +2208,20 @@ class FootageBuilder:
         candidates = await asyncio.to_thread(self._store.candidates, workflow)
         clips = [c for c in candidates if c.media_kind == "video"]  # photos are checked apart
         pending = [c for c in clips if c.status == "pending"]
-        admitted = Counter(quota_key(c) for c in clips if c.status == "admitted")
+        admitted = Counter(self._place(c, state) for c in clips if c.status == "admitted")
         used = [c.position for c in candidates if c.position is not None]
         state.positions = itertools.count(max(used, default=-1) + 1)
-        queues = {
-            query: sorted(
-                (c for c in pending if quota_key(c) == query),
-                key=lambda c: -(c.story_score or 0.0),
-            )
-            for query in [*queries, SECTIONS, OCR_TRACED]
+        # The event goes first: with many angles its turn could come after the last place.
+        event = [EVENT] if state.card is not None and wide_story(state.card) else []
+        queues: dict[str, list[CandidateView]] = {
+            q: [] for q in [*event, *queries, SECTIONS, OCR_TRACED]
         }
+        for c in pending:
+            key = self._place(c, state)
+            if key in queues:
+                queues[key].append(c)
+        for queue in queues.values():
+            queue.sort(key=lambda c: -(c.story_score or 0.0))
         # The store keeps rows by time and URL: the credited account's uploads before the post
         # go first, most played first (overlaid repost spec, goal 3).
         repost_time = parse_time(state.main_published)
@@ -2206,9 +2282,22 @@ class FootageBuilder:
                     tracing = bool(state.ocr_credits) and identity is not None
                     if time.monotonic() < deadline and not tracing:
                         free = self._concurrency - len(running)
-                        for c in select_batch(queues, admitted, total, free, per_query, attempted):
+                        batch = select_batch(queues, admitted, total, free, per_query, attempted)
+                        # A refusal in flight may give another angle its turn again.
+                        if (
+                            not batch
+                            and queues.get(EVENT)
+                            and (
+                                not running
+                                or not any(q for key, q in queues.items() if key != EVENT)
+                            )
+                        ):
+                            batch = select_batch(
+                                {EVENT: queues[EVENT]}, admitted, total, free, MAX_FOOTAGE
+                            )
+                        for c in batch:
                             # A running clip holds its place in both caps until it is refused.
-                            query = quota_key(c)
+                            query = self._place(c, state)
                             running[group.create_task(check(c))] = query
                             admitted[query] += 1
                             attempted[query] += 1
@@ -2597,10 +2686,13 @@ class FootageBuilder:
                 return False
             admitted_hashes.append(hashes)
             position = next(state.positions)
+            description = answer.description
+            if relation != "same_event" and self._other_moment(candidate, state):
+                description = _label_moment(description, candidate.published_at)
             clip = AdmittedClip(
                 kind=answer.kind,
                 shows_object=answer.shows_object,
-                description=answer.description,
+                description=description,
                 media_location=location.as_posix(),
                 media_checksum=_sha256(path),
                 media_bytes=path.stat().st_size,
@@ -2633,7 +2725,7 @@ class FootageBuilder:
                 state.same_event = _Recording(
                     candidate.url,
                     candidate.url.partition(SECTION_MARK)[0],
-                    quota_key(candidate),
+                    self._place(candidate, state),
                     [],
                     facts,
                     hashes,
@@ -2906,7 +2998,7 @@ class FootageBuilder:
         state.recordings[candidate.url] = _Recording(
             candidate.url,
             evidence.source,
-            quota_key(candidate),
+            self._place(candidate, state),
             evidence.features,
             evidence.facts,
             hashes,
@@ -2948,6 +3040,16 @@ class FootageBuilder:
     ) -> None:
         """A kept clip joins the workspace's library; a failure there never undoes the admit."""
         assert state.card is not None and state.workspace is not None
+        names = card_names(state.card)
+        event = f"{state.card.event} {state.card.place}".strip()
+        if clip.relation != "same_event" and self._other_moment(candidate, state):
+            # Whom the clip shows, not the whole card: a later run takes it for these names.
+            said = norm(candidate.caption)
+            names = [name for name in names if mentions(said, name)]
+            if not names:
+                return
+            angle = angle_of(state.card, candidate.query)
+            event = angle.event if angle else candidate.caption[:200]
         kept = LibraryClip(
             url=candidate.url,
             platform=candidate.platform,
@@ -2958,8 +3060,8 @@ class FootageBuilder:
             media_location=clip.media_location,
             media_checksum=clip.media_checksum,
             hashes=hashes,
-            names=card_names(state.card),
-            event=f"{state.card.event} {state.card.place}".strip(),
+            names=names,
+            event=event,
             ocr=clip.ocr,
             said=list(candidate.said),
             relation=clip.relation,
@@ -2998,7 +3100,7 @@ class FootageBuilder:
             if clip.url not in known
             and clip.relation == "related"
             and same_event(card, clip.event, clip.names)
-        ][:MAX_FOOTAGE]
+        ][: PER_QUERY if wide_story(card) else MAX_FOOTAGE]
         if not chosen:
             return
         # Never the main post as its own footage: by its address, then by its pictures.
@@ -3079,10 +3181,14 @@ class FootageBuilder:
                 path.unlink(missing_ok=True)
                 await asyncio.to_thread(self._store.reject, workflow, clip.url, "duplicate")
                 continue
+            description = clip.event[:500]
+            recent = in_window(clip.published_at, main.post.published_at, now)
+            if wide_story(card) and not (recent and shares_event(card, clip.event, clip.names)):
+                description = _label_moment(clip.event, clip.published_at)
             admitted = AdmittedClip(
                 kind="footage",
                 shows_object="yes",
-                description=clip.event[:500],
+                description=description,
                 media_location=location.as_posix(),
                 media_checksum=_sha256(path),
                 media_bytes=path.stat().st_size,
@@ -3162,7 +3268,7 @@ class FootageBuilder:
             state.same_event = state.recordings.get(candidate.url) or _Recording(
                 candidate.url,
                 candidate.url.partition(SECTION_MARK)[0],
-                quota_key(candidate),
+                self._place(candidate, state),
                 [],
                 CopyFacts(
                     candidate.url,
@@ -3174,6 +3280,33 @@ class FootageBuilder:
             )
         if self._old(candidate, state):
             state.old.add(candidate.url)
+
+    def _other_moment(self, candidate: CandidateView, state: _Build) -> bool:
+        """A wide story's clip that does not tell the event: an older one never does (spec
+        2026-12-29, 4)."""
+        card = state.card
+        return (
+            card is not None
+            and wide_story(card)
+            and (
+                self._old(candidate, state)
+                or (
+                    candidate.source in ("search", "section")
+                    and not tells_event(candidate.caption, card, candidate.query)
+                )
+            )
+        )
+
+    def _place(self, candidate: CandidateView, state: _Build) -> str:
+        """The queue and the share a clip is counted under, also when a retry rebuilds them."""
+        if (
+            candidate.source == "search"
+            and state.card
+            and wide_story(state.card)
+            and not self._other_moment(candidate, state)
+        ):
+            return EVENT
+        return quota_key(candidate)
 
     def _old(self, candidate: CandidateView, state: _Build) -> bool:
         """Older than 30 days on a card's run: the object path keeps its own window and no cap
@@ -3190,7 +3323,7 @@ class FootageBuilder:
         state.recordings[candidate.url] = _Recording(
             candidate.url,
             candidate.url.partition(SECTION_MARK)[0],
-            quota_key(candidate),
+            self._place(candidate, state),
             features,
             await self._copy_facts(candidate, frames, state),
             hashes,

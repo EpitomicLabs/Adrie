@@ -251,6 +251,22 @@ def wide_story(card: ContextCard) -> bool:
     )
 
 
+def with_accused(refined: ContextCard, first: ContextCard) -> ContextCard:
+    """Whoever the post accuses stays accused in round two: titles that only name the person must
+    not open the story to clips beside it."""
+    people = list(refined.people)
+    for person in first.people:
+        if not ACCUSED.search(person.role):
+            continue
+        own = set(_names(person))
+        at = next((i for i, p in enumerate(people) if own & set(_names(p))), None)
+        if at is None:
+            people.append(person)
+        elif not ACCUSED.search(people[at].role):
+            people[at] = people[at].model_copy(update={"role": person.role})
+    return refined.model_copy(update={"people": people})
+
+
 def planned_angles(card: ContextCard, *, several: bool) -> ContextCard:
     """The angles a wide story searches: each says why it belongs, and the other people have their
     own only when the operator chose `several` faces (spec 2026-12-29, 1-2)."""
@@ -912,8 +928,11 @@ def same_event(card: ContextCard, event: str, names: Sequence[str]) -> bool:
     people = sum(1 for person in card.people if stored & set(_names(person)))
     if people >= 2:
         return True
-    if people == 0:
-        return False
+    return people == 1 and shares_event(card, event, names)
+
+
+def shares_event(card: ContextCard, event: str, names: Sequence[str]) -> bool:
+    """Whether a stored clip's event has two distinctive words of the card's, names aside."""
     words = {word for name in [*card_names(card), *names] for word in name.split()}
     now = set(event_terms(card)) - words
     then = set(event_terms(ContextCard(event=event))) - words
