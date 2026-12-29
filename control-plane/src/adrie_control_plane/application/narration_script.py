@@ -228,11 +228,50 @@ def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> 
     return [line for line in lines if line]
 
 
+_HEARSAY = re.compile(r"\b(?:dikabarkan|kabarnya|konon|rumornya|diisukan)\b", re.IGNORECASE)
+
+
+def second_look(opening: str, facts: ScriptFacts) -> str | None:
+    """What to ask the checker again about an opening it let through, or None.
+
+    Both faults came back from the checker in the trial of 2026-12-29. "Terduga pelaku curi
+    tiket" marks the person and not the act; a crime named as a noun belongs to the person's
+    mark ("terduga pelaku pencurian")."""
+    if re.search(
+        r"\bterduga \w+\W+(?!(?:pe\w+an|kekerasan|korupsi)\b)\w", opening, re.IGNORECASE
+    ) and not re.search(
+        r"\b(?:diduga|dugaan|dituduh|dituding|disebut|dilaporkan)\b", opening, re.IGNORECASE
+    ):
+        return (
+            "this sentence marks the person as accused and tells the act as certain. Unless the "
+            'act is what police or a court did, put "diduga" before it.'
+        )
+    told = _HEARSAY.search(f"{facts.title} {facts.description}")
+    if told and not re.search(r"\b(?:di)?kabar|\bkonon\b|\brumor|\bisu|\bdiisukan", opening, re.I):
+        return (
+            f'the facts tell part of this story as hearsay ("{told.group()}"). If the sentence '
+            f'tells that part, keep the doubt in it, as in "{told.group().lower()}".'
+        )
+    return None
+
+
+def says_the_same(first: str, second: str) -> bool:
+    """At least 80% of the second opening's words of four letters or more are in the first: the
+    two pairs of 20 that both raters called the same news, and none of the other 18."""
+    known, words = ([w for w in folded(t).split() if len(w) > 3] for t in (first, second))
+    shared = sum(any(w in k or k in w for k in known) for w in words)
+    return shared >= 0.8 * len(words)
+
+
 def opening_check_request(
-    sentence: str, facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
+    sentence: str,
+    facts: ScriptFacts,
+    transcript: Sequence[TranscriptSegment],
+    again: str | None = None,
 ) -> tuple[str, str]:
     system = f"{CHECK_SYSTEM}\n\n{ACCUSED_RULE}\n\n{CHECK_CONTRACT}"
-    return system, f"Sentence: {sentence}\n\nFacts:\n" + "\n".join(_fact_lines(facts, transcript))
+    user = f"Sentence: {sentence}\n\nFacts:\n" + "\n".join(_fact_lines(facts, transcript))
+    return system, f"{user}\n\nCheck again: {again}" if again else user
 
 
 def other_opening_request(
@@ -244,7 +283,9 @@ def other_opening_request(
         *_fact_lines(facts, transcript),
         OPENING,
         f"First opening: {opening}",
-        "Write one different opening from another angle on the same facts.",
+        "Write one other opening, built on a different fact than the first one: another person, "
+        "consequence, number, demand or question the facts hold. The same news in other words is "
+        "no other opening. It still says on its own who or what the story is about.",
     ]
     return system, "\n".join(user)
 

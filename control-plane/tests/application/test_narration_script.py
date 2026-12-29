@@ -836,3 +836,65 @@ def test_basis_matches_the_continuous_transcript_and_caps_quotes() -> None:
 def test_an_opening_holds_no_space_before_its_punctuation() -> None:
     assert clean_opening("KRL penuh ?") == "KRL penuh?"
     assert clean_opening("KRL penuh .") == "KRL penuh"
+
+
+@pytest.mark.parametrize(
+    ("opening", "certain"),
+    [
+        ("Terduga pelaku curi tiket pakai KTP palsu", True),
+        ("Terduga pelaku B.C. pasang spycam", True),
+        ("Terduga penipu bawa kabur uang", True),
+        ("Terduga pelaku diduga curi tiket", False),
+        ("Terduga pelaku dituduh menipu", False),
+        ("Warga cari terduga pelaku", False),
+        ("Mahasiswi rekam terduga pelaku pelecehan", False),
+        ("Terduga pelaku pencurian tiket diminta dipenjara", False),
+        ("Terduga pelaku paku kucing di pohon", True),
+        ("Warga Jogja bertanya", False),
+    ],
+)
+def test_marking_the_person_does_not_mark_the_act(opening: str, certain: bool) -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    assert bool(second_look(opening, ScriptFacts(title="Kasus"))) is certain
+
+
+def test_hearsay_told_as_fact_gets_a_second_look() -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    rumour = ScriptFacts(description="Keempat tersangka dikabarkan minta pulang.")
+    assert "hearsay" in (second_look("Empat tersangka minta pulang", rumour) or "")
+    assert second_look("Empat tersangka dikabarkan minta pulang", rumour) is None
+    assert second_look("Kabarnya empat tersangka minta pulang", rumour) is None
+    assert second_look("Empat tersangka minta pulang", ScriptFacts(title="Minta pulang")) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        (
+            "Tersangka penipuan tiket Coldplay berhasil ditangkap",
+            "Tersangka penipuan tiket Coldplay ditangkap",
+            True,
+        ),
+        (
+            "Timnas Australia keliling Melbourne setelah menang",
+            "Timnas Australia di Melbourne usai kemenangan",
+            True,
+        ),
+        (
+            "Ada terduga pelaku diduga intip kamar mandi pakai spycam",
+            "Terduga pelaku diduga mengintip kamar mandi dan minta maaf",
+            False,
+        ),
+        (
+            "Rocky Gerung disebut penjilat nasional oleh warga",
+            "Warga minta Rocky Gerung tetap konsisten",
+            False,
+        ),
+    ],
+)
+def test_a_second_opening_must_say_something_else(first: str, second: str, same: bool) -> None:
+    from adrie_control_plane.application.narration_script import says_the_same
+
+    assert says_the_same(first, second) is same

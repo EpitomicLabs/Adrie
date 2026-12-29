@@ -1038,3 +1038,82 @@ def test_the_beats_own_first_sentence_replaces_an_opening_too_long_to_show() -> 
     script = seen["store"].script
     assert script.opening == "Ikan hilang di pasar" and not script.opening_choices[0].checked
     assert script.beats[0].text == "Ikan hilang di pasar. Ada kabar baru."
+
+
+def test_an_opening_that_tells_an_accused_act_as_certain_is_checked_again() -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku curi ikan"}
+    built, seen = styled_ports()
+    asked: list[str] = []
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user:
+            raise RuntimeError
+        asked.append(user)
+        again = "Check again:" in user
+        return {"opening": "Terduga pelaku diduga curi ikan" if again else answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert len(asked) == 2 and script.opening == "Terduga pelaku diduga curi ikan"
+    assert script.opening_choices[0].checked
+
+
+def test_a_failed_second_look_keeps_the_first_check() -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku ditangkap polisi"}
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user or "Check again:" in user:
+            raise RuntimeError
+        return {"opening": answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Terduga pelaku ditangkap polisi"
+    assert script.opening_choices[0].checked
+
+
+def test_an_alternative_that_repeats_the_opening_is_not_offered() -> None:
+    answer = _long_answer(150) | {"opening": "Ikan hilang di pasar kota"}
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        other = "Write one other opening" in user or user.startswith("Sentence: Ikan di")
+        return {"opening": "Ikan di pasar kota hilang" if other else answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert [c.text for c in seen["store"].script.opening_choices] == ["Ikan hilang di pasar kota"]
+
+
+def test_a_second_look_that_runs_out_of_time_keeps_the_first_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku ditangkap polisi"}
+    built, seen = styled_ports()
+    monkeypatch.setattr("adrie_control_plane.activities.narration.OPENING_TIMEOUT", 0.2)
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user:
+            raise RuntimeError
+        if "Check again:" in user:
+            await asyncio.sleep(30)
+        return {"opening": answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen["store"].script.opening_choices[0].checked

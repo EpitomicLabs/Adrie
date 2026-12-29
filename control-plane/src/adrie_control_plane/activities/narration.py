@@ -34,6 +34,8 @@ from adrie_control_plane.application.narration_script import (
     other_opening_request,
     parse_opening_check,
     parse_script,
+    says_the_same,
+    second_look,
     supported_headline,
     unsupported_tokens,
 )
@@ -66,7 +68,6 @@ from adrie_control_plane.domain.narration import (
     VoiceRef,
     estimate_voice,
     first_sentence,
-    folded,
     with_opening,
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
@@ -233,7 +234,10 @@ async def _spoken_title(
         {"opening": first_sentence(script.beats[0].text)}
     )
 
-    async def check(other: bool) -> OpeningChoice | None:
+    #: Kept as soon as known, so a second look that fails or runs late loses nothing.
+    found: dict[bool, OpeningChoice | None] = {}
+
+    async def check(other: bool) -> None:
         try:
             line = sentence
             if other:
@@ -243,14 +247,18 @@ async def _spoken_title(
                 line = clean_opening(alt.get("opening")) if isinstance(alt, dict) else ""
             if line:
                 result = await complete(*opening_check_request(line, facts, transcript))
-                return parse_opening_check(result, facts, transcript)
+                choice = found[other] = parse_opening_check(result, facts, transcript)
+                if choice and (again := second_look(choice.text, facts)):
+                    result = await complete(
+                        *opening_check_request(choice.text, facts, transcript, again)
+                    )
+                    found[other] = parse_opening_check(result, facts, transcript) or choice
         except Exception as error:
             logger.warning("opening check failed other=%s: %s", other, type(error).__name__)
-        return None
 
     tasks = [asyncio.create_task(check(other)) for other in (False, True)]
     try:
-        done, pending = await asyncio.wait(tasks, timeout=OPENING_TIMEOUT)
+        _, pending = await asyncio.wait(tasks, timeout=OPENING_TIMEOUT)
         if pending:
             logger.warning("opening check timed out pending=%d", len(pending))
     finally:
@@ -258,9 +266,7 @@ async def _spoken_title(
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-    checked, other = [
-        task.result() if task in done and not task.cancelled() else None for task in tasks
-    ]
+    checked, other = found.get(False), found.get(True)
     choice = checked or draft or other
     if choice:
         # A corrected sentence must replace the original claim where the beat already says it.
@@ -268,7 +274,7 @@ async def _spoken_title(
         updated = with_opening(base, choice.text, choice.accent)
         if len(updated.beats[0].text) <= 2000:
             choices = [choice]
-            if other and folded(other.text) != folded(choice.text):
+            if other and not says_the_same(choice.text, other.text):
                 choices.append(other)
             script = updated.model_copy(update={"opening_choices": choices})
     if not script.opening:

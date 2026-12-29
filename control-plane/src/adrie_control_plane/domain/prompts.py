@@ -129,7 +129,12 @@ ACCUSED_RULE = (
     "Someone accused of a crime or other wrongdoing is only accused: say so each time you mention "
     'them or the act (in Indonesian "terduga pelaku", "diduga menipu"), also in a headline or a '
     "card, even when the post, a photo or a comment calls them guilty or quotes a confession. "
-    "Only a court's conviction stated in the facts makes it certain. Never write the name of a "
+    "Only a court's conviction stated in the facts makes it certain. Marking the person does not "
+    'mark the act: "terduga pelaku mencuri tiket" still says they stole, so write "terduga pelaku '
+    'diduga mencuri tiket". What police or a court did (arrested, charged) needs no mark. Who '
+    "someone is (a job, a school) is only claimed as well until the facts confirm it: "
+    '"terduga pelaku, yang diduga mahasiswa", never "terduga mahasiswa". '
+    "Never write the name of a "
     'private person who is only accused: write "terduga pelaku" with the initials of the name '
     'when the facts give it ("terduga pelaku B.C."), else "terduga pelaku" alone. A public '
     "figure or an official may be named."
