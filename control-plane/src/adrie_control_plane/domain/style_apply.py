@@ -428,6 +428,7 @@ def style_operations(
     # Every beat's sentence ends: the main video runs under several beats.
     all_ends = sorted({frame for ends in (sentence_ends or {}).values() for frame in ends})
     tracks = {track.track_id: track for track in document.tracks}
+    main_tracks = {t.track_id for t in document.tracks if t.kind == "main_video"}
 
     for span in beat_spans(document, roles_by_item):
         if recut is not None and span.beat not in recut:
@@ -487,6 +488,25 @@ def style_operations(
         by_track: dict[str, list[TimelineVideoClip]] = {}
         for clip in sorted((c for c in pictures if c.position is None), key=lambda c: c.from_frame):
             by_track.setdefault(clip.track_id, []).append(clip)
+        # With no main video under it, a beat cut again is filled from its first frame to its last,
+        # also when this plan places less than the one before (2026-12-30).
+        beat_end = span.start_frame + span.duration_in_frames
+        bare = plan is not None and not any(
+            c.track_id in main_tracks and c.from_frame < beat_end and span.start_frame < c.end_frame
+            for c in document.clips
+            if isinstance(c, TimelineVideoClip) and not c.hidden
+        )
+        if bare and b_roll_track is not None and b_roll_track not in by_track:
+            before = [
+                c
+                for c in document.clips
+                if isinstance(c, TimelineVideoClip)
+                and c.clip_id in gone
+                and c.position is None
+                and planner_beat(c.clip_id) == span.beat
+            ]
+            if before:
+                by_track[b_roll_track] = sorted(before, key=lambda c: c.from_frame)
         for track_id, group in by_track.items():
             track = tracks[track_id]
             if track.locked:
@@ -509,10 +529,13 @@ def style_operations(
                 )
             start = min(c.from_frame for c in group)
             end = max(c.from_frame + c.duration_in_frames for c in group)
+            if bare and track_id == b_roll_track:
+                start, end = min(start, span.start_frame), max(end, beat_end)
             scene_id = group[0].scene_id
             operations.extend(
                 RemoveClip(kind="remove_clip", operation_id=operation_id(), clip_id=c.clip_id)
                 for c in group
+                if c.clip_id not in gone
             )
             # Kept clips (hidden or locked here, anything on a main track) are built around.
             group_ids = {c.clip_id for c in group}

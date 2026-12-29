@@ -29,6 +29,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
     VolumeKeyframe,
 )
 from adrie_control_plane.domain.narration import NarrationPreset, SfxCue
+from adrie_control_plane.domain.story_beats import beat_spans
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
 from adrie_control_plane.voice.ports import WordTiming
 
@@ -1326,6 +1327,40 @@ def test_every_context_window_keeps_a_label_including_cursor_gaps() -> None:
         *(frames(c) for c in result.clips if getattr(c, "heading", None) == "Kejadian lain")
     )
     assert shown and shown == labelled
+
+
+def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
+    """A beat without the main video under it was filled only as far as the old cut's own clips
+    reached: three of nine stored drafts ended in or held 1 to 5 s of nothing (2026-12-30)."""
+
+    def written(document: EditDocumentV2, shots: list[tuple[float, float]], voice: str) -> Any:
+        spoken = replace(voiced("footage", 5.0, PHRASED), asset=audio(voice, 5.0))
+        voices = [*VOICES, spoken]
+        plan = _cutaway_plan(voices)
+        plan.beats[0].beat = "footage"
+        base = plan.shots[0]
+        plan.shots = [
+            base.model_copy(update={"shot_id": f"S{i}", "start_seconds": a, "end_seconds": b})
+            for i, (a, b) in enumerate(shots)
+        ]
+        for i, phrase in enumerate(plan.beats[0].phrases):
+            phrase.base = [f"S{i}"] if i < len(shots) else []
+        style = BUILT_IN_STYLES["style_a"]
+        return narrate_document(document, voices, [], PRESET, ROLES, style=style, plan=plan)
+
+    def blank(document: EditDocumentV2) -> int:
+        span = next(s for s in beat_spans(document, ROLES) if s.beat == "footage")
+        frames = set(range(span.start_frame, span.start_frame + span.duration_in_frames))
+        for clip in document.clips:
+            if isinstance(clip, TimelineVideoClip) and not clip.hidden:
+                frames -= set(range(clip.from_frame, clip.end_frame))
+        return len(frames)
+
+    full = [(i * 2.0, i * 2.0 + 2.0) for i in range(6)]
+    for shots in (full[:1], full[:2], []):
+        first = written(draft(), full, "asset_voice_one")
+        assert blank(first) == 0
+        assert blank(written(first, shots, "asset_voice_two")) == 0
 
 
 def test_context_without_a_credit_gets_a_label_even_without_a_planner() -> None:
