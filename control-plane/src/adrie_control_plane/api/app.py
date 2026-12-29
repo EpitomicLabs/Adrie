@@ -326,11 +326,15 @@ def _narration_service(app: FastAPI, settings: Settings, gateway: Any) -> Narrat
             return {}
         return {item.item_id: item.role for item in inventory.items if item.role}
 
+    async def materials(project_id: str, document_id: str) -> Any:
+        return await app.state.workflow_studio_service.materials(project_id, document_id)
+
     return NarrationService(
         store=NarrationStore(database.get_secret_value()) if database is not None else None,
         documents=app.state.edit_document_service,
         source_run=source_run,
         roles=roles,
+        materials=materials,
         preferences=app.state.prompt_proposal_service,
         gateway=gateway,
         styles=getattr(app.state, "style_templates", None),

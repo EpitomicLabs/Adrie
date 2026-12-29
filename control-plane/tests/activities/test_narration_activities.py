@@ -1191,3 +1191,154 @@ async def test_a_phone_gallery_screen_reaches_the_planner_as_its_photo(
     assert len(stored) == cut
     if cut:
         assert Image.open(found[0]).size == (430, 430)
+
+
+def _again_ports(monkeypatch: pytest.MonkeyPatch, **answers: Any):  # type: ignore[no-untyped-def]
+    """A styled draft whose footage holds one earlier incident; each call answers by its kind."""
+    from adrie_control_plane.application.narration_script import EarlierIncident, ScriptFacts
+
+    facts = ScriptFacts(
+        title=answers.pop("title", "Taksi hijau pukul warga di Margonda"),
+        incidents=["Separate incident (Harbor): Taksi hijau diduga tabrak pagar"],
+        earlier=[EarlierIncident(place="Harbor", caption="Taksi hijau diduga tabrak pagar")],
+    )
+    monkeypatch.setattr(
+        "adrie_control_plane.activities.narration.facts_from_materials", lambda *a, **kw: facts
+    )
+    said = {
+        "side": {"side": "accused", "words": "diduga tabrak pagar", "names": ["Biru"]},
+        "again": {"opening": AGAIN, "accent": "lagi"},
+        "check": {"opening": AGAIN},
+        "opening": "Sopir taksi diduga pukul warga",
+    } | answers
+    built, seen = styled_ports()
+    seen["asked"] = []
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return _long_answer(150) | {"opening": said["opening"]}
+        if "Write one other opening" in user:
+            raise RuntimeError
+        kind = (
+            "side"
+            if "Earlier caption:" in user
+            else "again"
+            if "Write the opening that says it happened again" in user
+            else "check"
+            if user.startswith(f"Sentence: {AGAIN}")
+            else "plain"
+        )
+        seen["asked"].append(kind)
+        if kind == "plain":
+            return said.get("plain") or {"opening": said["opening"]}
+        if isinstance(said[kind], Exception):
+            raise said[kind]
+        return said[kind]
+
+    built.provider.complete_json = respond
+    return built, seen
+
+
+AGAIN = "Taksi hijau diduga berulah lagi, kali ini di Margonda"
+
+
+def test_an_earlier_incident_of_the_same_side_offers_the_again_opening_last(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built, seen = _again_ports(monkeypatch)
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Sopir taksi diduga pukul warga"  # never the preset one
+    assert [c.text for c in script.opening_choices] == [script.opening, AGAIN]
+    offered = script.opening_choices[-1]
+    assert offered.checked and offered.accent == "lagi"
+    assert offered.basis[0] == "Kejadian sebelumnya (Harbor): diduga tabrak pagar"
+    assert sorted(seen["asked"]) == ["again", "check", "plain", "side"]
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"side": {"side": "other", "words": "diduga tabrak pagar"}},
+        {"side": {"side": "unclear", "words": ""}},
+        {"side": RuntimeError()},
+        {"side": {"side": "accused", "words": "diduga tabrak pagar", "names": ["Taksi hijau"]}},
+        {"again": {"opening": "Taksi hijau berulah lagi di Margonda"}},
+        {"again": RuntimeError()},
+        {"check": {"opening": "Taksi hijau diduga berulah di Margonda"}},
+        {"check": {"opening": "Taksi hijau berulah lagi di Margonda"}},
+        {"check": RuntimeError()},
+    ],
+)
+def test_the_again_opening_is_absent_when_any_condition_fails(
+    monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]
+) -> None:
+    built, seen = _again_ports(monkeypatch, **answers)
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert result.code is None
+    assert [c.text for c in script.opening_choices] == ["Sopir taksi diduga pukul warga"]
+
+
+def test_the_again_opening_is_not_offered_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The post says so itself, and the usual opening came out the same.
+    built, seen = _again_ports(monkeypatch, title="Taksi hijau berulah lagi", opening=AGAIN)
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert [c.text for c in seen["store"].script.opening_choices] == [AGAIN]
+
+
+def test_an_ordinary_opening_may_not_say_again_without_the_posts_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    line = "Taksi hijau berulah lagi di Margonda"
+    built, seen = _again_ports(monkeypatch, opening=line, side={"side": "unclear", "words": ""})
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert seen["asked"].count("plain") == 2  # asked once more, then dropped
+    assert script.opening != line
+    assert line not in [c.text for c in script.opening_choices]
+
+
+def test_a_dropped_opening_leaves_the_voice_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    line = "Taksi hijau berulah lagi di Margonda"
+    built, seen = _again_ports(monkeypatch, opening=line, side=RuntimeError())
+    respond = built.provider.complete_json
+
+    async def spoken(**kwargs: Any) -> dict[str, Any]:
+        answer = await respond(**kwargs)
+        if "Beats to write" in kwargs["user"]:
+            answer["beats"][0]["text"] = f"{line}. Sopir diduga pukul warga. Ini ceritanya."
+            answer["sfx_cues"] = []
+        return answer
+
+    built.provider.complete_json = spoken
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    # The beat's next sentence opens instead, unchecked and said so.
+    assert script.beats[0].text == "Sopir diduga pukul warga. Ini ceritanya."
+    assert script.opening == "Sopir diduga pukul warga"
+    assert [c.checked for c in script.opening_choices] == [False]
+
+
+def test_a_dropped_opening_that_is_the_whole_beat_gives_way_to_the_other_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    line = "Taksi hijau berulah lagi di Margonda"
+    other = "Polisi menyelidiki pukulan di Margonda"
+    built, seen = _again_ports(monkeypatch, opening=line, side=RuntimeError())
+    respond = built.provider.complete_json
+
+    async def spoken(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Write one other opening" in user or user.startswith(f"Sentence: {other}"):
+            return {"opening": other}
+        answer = await respond(**kwargs)
+        if "Beats to write" in user:
+            answer["beats"][0]["text"] = f"{line}."
+        return answer
+
+    built.provider.complete_json = spoken
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert (script.opening, script.beats[0].text) == (other, f"{other}.")

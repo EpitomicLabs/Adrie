@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Offer an "it happened again" opening on conditions
+
+- Branch `feat/footage-roles`. The operator chose the middle way for their own example, "taksi hijau berulah lagi": allowed on conditions, built up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md), last section).
+- **Now** the approval offers one more opening, last and never preset, when the cut holds an incident that surely came earlier and accuses the same side. It must say "diduga", and no habit, count or date. When a condition or a call fails, the approval shows what it showed before.
+- **Earlier** is decided in code: the clip was posted on a day before the event. **The same side** is decided by a model that must copy the caption's words; code checks that they are there, tell a wrong, and are neither harm done to someone nor a denial.
+- An ordinary opening that says "again" while the post does not is checked once more, then dropped. None of 213 stored openings is touched by this.
+- Choosing the sentence after its clip was hidden, removed or switched to "Satu cerita" is refused, and the approval screen now says why. Before, a refused approval showed nothing.
+- A separate incident whose clip is not in the cut is no longer told in the script.
+- **Two reviews by Codex** found real gaps, each closed with a test that failed first: an old day in a caption passed for proof although the caption also told a later one; a quote such as "di Tebet" passed; "lagi" before a noun was missed; brand names, "kedua kalinya" and "tiap Senin" were let through; a dropped sentence stayed in the voice; another clip with the same words kept the approval open; a hidden track counted as shown. The second found quotes that deny or tell harm ("tidak menabrak warga", "sopir taksi tewas"), and "tidak kapok berulah lagi" and "kembali pukul" missed as "again".
+- **Stored Margonda captions** (free, no model): 16 pass as context; 14 are earlier, and the 2 from the same day are not. Two agents labelled 31 captions blind for who is blamed and agreed on 28. Of the 14, both say the taxi's side is accused in 6 and somebody else in 1.
+- **Quotes:** the rule for them keeps 29 of the 31 quotes the two labellers took from captions that blame the taxi. It cannot tell who a quote blames: "menabrak ... sopir taksi", with the driver as the victim, passes when the model misreads it.
+- **Checks:** 6,581 Python tests passed and 274 skipped; Ruff clean; 2,319 dashboard tests, types, lint and build. Seventeen deliberate breaks, at least one per condition, were each caught, and the unbroken control passed.
+- **Known limit:** the word rules are lists. A post that says "kembali" about something else ("kembali berjualan") still opens "again" to an ordinary opening; the fact check and the person who approves are what is left then.
+- **Not checked:** whether the model tells the accused side from the victim, and how the sentence reads. Both need a paid test. Also whether a new Margonda run keeps an earlier clip: the stored draft holds only the same-day one, so it cannot offer this opening.
+- **Rollback:** nothing new is stored.
+- **Next steps:** the paid test of this opening; then one script on the Margonda story, and a voice only once the opening is among its choices (operator, 2026-12-29); then push, pull request and deploy, each with its own yes.
+
 ## 2026-12-29 - Give footage two roles: this story, or context
 
 - Branch `feat/footage-roles`, on top of `feat/carousel-photos`. Approved by the operator to build up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md)). Split between Claude (search, gate, Threads posts, joining), Codex (cut, script, stored choice) and Antigravity (Materials).

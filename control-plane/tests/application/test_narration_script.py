@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from adrie_control_plane.application.narration_script import (
@@ -971,7 +973,7 @@ def test_the_two_openings_are_a_question_and_a_statement() -> None:
         ("Kenapa warga ini protes?", False),
         ("Anak-anak Kalimantan mandi di sungai", True),
         ("AS serang Iran Sabtu ini?", True),
-        ("Harga beras naik lagi tahun ini", True),
+        ("Harga beras naik tahun ini", True),
     ],
 )
 def test_an_opening_that_points_at_someone_unseen_gets_a_second_look(
@@ -1042,3 +1044,212 @@ def test_separate_incident_rules_and_caption_follow_the_choice() -> None:
     plain = request()
     assert "kejadian lain" not in plain and "Harbor" not in plain
     assert "happened before" in plain
+
+
+def _context_item(n: int, note: str, caption: str) -> Any:
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+    from adrie_control_plane.domain.studio_imports import StudioMaterial
+
+    return StudioMaterial(
+        item_id=f"creator_footage_{n:03d}",
+        role="creator_footage",
+        label="Clip",
+        media_kind="video",
+        disposition="attached",
+        asset_id=f"asset_{n}",
+        description=f"{CONTEXT_NOTE} ({note}): a taxi",
+        caption=caption,
+    )
+
+
+HARBOR = "Sopir taksi biru diduga tabrak pagar di Harbor"
+
+
+def test_only_an_earlier_incident_still_in_the_cut_can_be_told_as_again() -> None:
+    from adrie_control_plane.application.narration_script import facts_from_materials
+    from adrie_control_plane.domain.studio_imports import StudioMaterials
+
+    items = [_context_item(0, "Harbor; earlier", HARBOR), _context_item(1, "Tebet", "Taksi biru")]
+    materials = StudioMaterials(document_id="edoc_1", provenance_available=True, items=items)
+    facts = facts_from_materials(materials, None)
+    assert [(e.place, e.caption) for e in facts.earlier] == [("Harbor", HARBOR)]
+    # The mark is for the code: the writer reads the place alone.
+    assert facts.incidents[0] == f"Separate incident (Harbor): {HARBOR}"
+    # A clip that was hidden or taken out of the cut is told neither as another incident.
+    gone = facts_from_materials(materials, None, shown_assets={"asset_1"})
+    assert gone.earlier == [] and len(gone.incidents) == 1
+    items[0].footage_role = "story"
+    assert facts_from_materials(materials, None).earlier == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "accused"),
+    [
+        ({"side": "accused", "words": "diduga tabrak pagar", "names": []}, "diduga tabrak pagar"),
+        (
+            {"side": "accused", "words": "Diduga  tabrak pagar.", "names": ["Biru Laut"]},
+            "Diduga  tabrak pagar.",
+        ),
+        ({"side": "accused", "words": "diduga tabrak pagar"}, None),  # which brand to keep out?
+        ({"side": "accused", "words": "di Harbor", "names": []}, None),  # tells no wrong
+        ({"side": "accused", "words": "sopirnya mabuk", "names": []}, None),  # not in the caption
+        ({"side": "accused", "words": "pagar", "names": []}, None),  # one word shows nothing
+        ({"side": "accused", "words": "", "names": []}, None),
+        ({"side": "other", "words": "diduga tabrak pagar", "names": []}, None),
+        ({"side": "unclear", "words": ""}, None),
+        ({"side": "accused"}, None),
+        ("accused", None),
+    ],
+)
+def test_the_same_side_counts_only_with_the_captions_own_words(
+    answer: object, accused: str | None
+) -> None:
+    from adrie_control_plane.application.narration_script import (
+        EarlierIncident,
+        parse_side,
+        side_request,
+    )
+
+    incident = EarlierIncident(place="Harbor", caption=HARBOR)
+    found = parse_side(answer, incident)
+    assert (found and found[0]) == accused
+    system, user = side_request(ScriptFacts(title="Taksi biru pukul warga"), incident)
+    assert HARBOR in user and "Taksi biru pukul warga" in user
+    assert "victim" in system and "copy" in system
+
+
+@pytest.mark.parametrize(
+    ("caption", "words"),
+    [
+        ("Sopir taksi ditabrak motor di Tebet", "Sopir taksi ditabrak motor"),
+        ("Sopir taksi jadi korban tabrakan", "jadi korban tabrakan"),
+        ("Polisi: sopir tidak menabrak warga", "menabrak warga"),
+        ("Bukan sopir taksi yang diduga menabrak warga", "diduga menabrak warga"),
+        ("Sopir tidak menabrak warga", "tidak menabrak warga"),
+        ("Sopir taksi dilecehkan penumpang", "dilecehkan penumpang"),
+        ("Sopir taksi tewas di Tebet", "sopir taksi tewas"),
+        ("Sopir diduga ada di Tebet", "sopir diduga"),
+        (
+            "Sopir " + "melaju " * 25 + "menabrak warga",
+            "Sopir " + "melaju " * 25 + "menabrak warga",
+        ),
+    ],
+)
+def test_a_victim_a_denial_or_an_endless_quote_accuses_nobody(caption: str, words: str) -> None:
+    from adrie_control_plane.application.narration_script import EarlierIncident, parse_side
+
+    incident = EarlierIncident(place="Tebet", caption=caption)
+    assert parse_side({"side": "accused", "words": words, "names": []}, incident) is None
+
+
+@pytest.mark.parametrize(
+    ("line", "fits"),
+    [
+        ("Taksi hijau diduga berulah lagi, kali ini di Margonda", True),
+        ("Sopir taksi hijau lagi-lagi diduga pukul warga", True),
+        ("Taksi hijau berulah lagi, kali ini di Margonda", False),  # told as certain
+        ("Taksi hijau diduga berulah di Margonda", False),  # says nothing of before
+        ("Taksi hijau diduga sering berulah lagi", False),  # a habit
+        ("Taksi hijau diduga berulah lagi untuk ke-3 kalinya", False),  # a count
+        ("Taksi hijau diduga berulah lagi sejak April", False),  # a date
+        ("Sopir diduga menabrak lagi untuk kedua kalinya", False),
+        ("Sopir diduga berulah lagi tiap Senin", False),
+        ("Biru Laut diduga berulah lagi di Margonda", False),  # the company
+        ("Taksi birulaut diduga berulah lagi", False),
+    ],
+)
+def test_the_again_opening_keeps_its_conditions(line: str, fits: bool) -> None:
+    from adrie_control_plane.application.narration_script import again_fits
+
+    assert again_fits(line, ["Biru Laut"]) is fits
+
+
+@pytest.mark.parametrize(
+    ("line", "again"),
+    [
+        ("Taksi hijau berulah lagi di Margonda", True),
+        ("Sopir taksi pukul warga lagi?", True),
+        ("Lagi-lagi sopir taksi pukul warga", True),
+        ("Kejadian ini terulang di Margonda", True),
+        ("KRL kembali terlambat hari ini", True),
+        ("Tidak kapok, taksi hijau diduga berulah lagi", True),
+        ("Sopir tidak kapok berulah lagi", True),
+        ("Sopir taksi diduga kembali pukul warga", True),
+        ("Sopir taksi lagi menunggu penumpang", False),
+        ("Korban kembali ke rumah", False),
+        ("Sopir tidak ditahan dan berulah lagi", True),
+        ("Taksi hijau diduga tabrak lagi pejalan kaki", True),
+        ("Sopir kembali menuju kantor", False),
+        ("Kenapa ojol lagi ramai dibahas?", False),  # going on now
+        ("Uang korban nggak bisa kembali", False),
+        ("Korban nggak mau naik taksi lagi", False),  # no longer
+        ("KRL baru jalan dua minggu lagi, kata KAI", False),  # from now
+        ("Tarif naik, siapa lagi yang rugi?", False),
+        ("Konser bubar, dan masih banyak lagi", False),
+        ("Sopir taksi pukul warga di Margonda", False),
+    ],
+)
+def test_an_opening_that_says_again_needs_the_post_to_say_so(line: str, again: bool) -> None:
+    from adrie_control_plane.application.narration_script import unfounded_again
+
+    assert unfounded_again(line, ScriptFacts(title="Sopir taksi pukul warga")) is again
+    assert not unfounded_again(line, ScriptFacts(description="Taksi hijau berulah lagi!"))
+    # Another incident in the footage is no ground: that is the again opening's own path.
+    assert unfounded_again(line, ScriptFacts(incidents=["Separate incident: pukul lagi"])) is again
+
+
+def test_a_post_that_says_right_now_does_not_say_again() -> None:
+    from adrie_control_plane.application.narration_script import unfounded_again
+
+    line = "Taksi hijau berulah lagi di Margonda"
+    assert unfounded_again(line, ScriptFacts(title="Sopir lagi di jalan, pukul warga"))
+    assert unfounded_again(line, ScriptFacts(title="Sopir kini kembali bersama keluarga"))
+    assert not unfounded_again(line, ScriptFacts(title="Taksi hijau nabrak lagi di Depok"))
+
+
+def test_a_beat_that_says_again_without_ground_is_marked_for_the_reader() -> None:
+    from adrie_control_plane.application.narration_script import unsupported_tokens
+
+    script = NarrationScript(
+        beats=[
+            ScriptBeat(beat="hook", text="Lagi-lagi taksi berulah. Warga lagi ramai."),
+            ScriptBeat(beat="main", text="Taksi berulah lagi, kata warga."),
+            ScriptBeat(beat="outro", text="Sopir diduga tabrak lari lagi di pasar."),
+        ]
+    )
+    marked = unsupported_tokens(script, ScriptFacts(title="taksi berulah"), [])
+    assert marked == {"hook": ["Lagi-lagi"], "main": ["lagi"], "outro": ["lagi"]}
+    assert unsupported_tokens(script, ScriptFacts(title="Taksi berulah lagi"), []) == {}
+
+
+def test_a_hidden_incident_leaves_no_words_behind() -> None:
+    from types import SimpleNamespace
+
+    from adrie_control_plane.application.narration_script import facts_from_materials, shown_assets
+    from adrie_control_plane.domain.studio_imports import SpokenLine, StudioMaterials
+
+    item = _context_item(0, "Harbor; earlier", HARBOR)
+    item.said = [SpokenLine(text="kejadian di Harbor", start_seconds=0, end_seconds=1)]
+    materials = StudioMaterials(document_id="edoc_1", provenance_available=True, items=[item])
+
+    def facts(clip_hidden: bool, track_hidden: bool) -> ScriptFacts:
+        document = SimpleNamespace(
+            clips=[SimpleNamespace(hidden=clip_hidden, asset_id="asset_0", track_id="t")],
+            tracks=[SimpleNamespace(track_id="t", hidden=track_hidden)],
+        )
+        return facts_from_materials(materials, None, shown_assets=shown_assets(document))
+
+    assert facts(False, False).earlier and facts(False, False).footage_talk
+    for hidden in ((True, False), (False, True)):
+        assert not facts(*hidden).earlier and not facts(*hidden).footage_talk
+
+
+def test_the_again_request_holds_the_earlier_incident_and_its_limits() -> None:
+    from adrie_control_plane.application.narration_script import EarlierIncident, again_request
+
+    incident = EarlierIncident(place="Harbor", caption=HARBOR)
+    system, user = again_request(
+        ScriptFacts(title="Taksi biru pukul warga"), incident, TRANSCRIPT, "id"
+    )
+    assert HARBOR in user and "diduga" in user and "Do not claim it happened before" not in user
+    assert '"opening"' in system

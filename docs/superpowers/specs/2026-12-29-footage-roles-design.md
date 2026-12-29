@@ -33,7 +33,8 @@ so a story can grow into "it has happened before". The viewer must never take on
 ## Non-goals and anti-goals
 
 - No month or year on screen (operator, 2026-12-29).
-- No claim that a company or a person has a habit. The script tells separate events.
+- No claim that a company or a person has a habit. The script tells separate events. One opening may
+  say "diduga berulah lagi" on conditions: see the last section.
 - No change to commentary cards.
 - It fails if a viewer thinks the context clip shows the accused person.
 
@@ -110,3 +111,41 @@ incidents, 241 neither. The rule's author had read many of the captions before.
 - **The operator's choice** is kept with the draft, not with the run, and wins over the note.
 - **"Kejadian lain"** opens the clip's credit line ("Kejadian lain · @account"). The renderer does
   not change.
+
+## The "again" opening (operator, 2026-12-29)
+
+The operator's own example, "taksi hijau berulah lagi", was refused by the non-goal above. They chose
+the middle way: it may be said, on conditions. Everything else stays as designed.
+
+**Approaches**
+
+- **A. Never.** Safest; the angle the operator asked for is lost.
+- **B. On conditions (chosen).** "Taksi hijau diduga berulah lagi, kali ini di Margonda."
+- **C. Freely.** Sharpest. Of the 16 context captions above, one has the taxi driver as the victim and
+  one tells a fight between two drivers, so it would accuse wrongly.
+
+**Conditions**, each checked before the sentence is offered:
+
+1. *Earlier.* The clip was posted on a day before the event. The card's day decides; without one there
+   is no such opening. A day named in the caption proves nothing: the same caption may tell a later one
+   (review). Code, in the footage run; it travels as "; earlier" in the clip's note.
+2. *The same side is accused*, in both incidents. A model reads this story and the earlier caption and
+   must copy the caption's words that say so. Code checks that the words are there, tell a wrong, and
+   are neither harm done to someone nor right after a denial. Victim, both, a statement or unclear: no
+   such opening. Who a sentence blames stays the model's reading.
+3. *"Diduga".* Code drops the sentence when the word is missing.
+4. *A person approves.* It is one more choice beside the usual openings, never the preset one, and
+   shows the earlier incident's words. The usual openings do not change.
+
+- When any condition fails, or a call does, the approval shows what it shows today.
+- An ordinary opening that says "again" without the post saying so is checked once more, then dropped,
+  from the voice too. In the rest of the script such a word is underlined for the person who approves.
+- When the clip is hidden, removed or switched to "Satu cerita" before approval, choosing the sentence
+  is refused with the reason. What the operator types is theirs. After the voice is made nothing
+  warns: a removed clip then needs a new script.
+- No company name, count, habit or date in the sentence. The model lists the brand names, code
+  refuses them.
+- One to four short model calls more per script, only when a story has an earlier incident.
+- No new stored field. The first source of the offered sentence opens with "Kejadian sebelumnya", and
+  that is how the approval finds the clip it rests on.
+- A separate incident whose clip is not in the cut is no longer told in the script either.

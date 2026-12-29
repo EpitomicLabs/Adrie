@@ -151,6 +151,8 @@ OTHER_MOMENT_NOTE = "Another moment, not the event"
 #: followed by "(<its place or date, as its caption gives it>):", then what Vision saw. The clip
 #: is context: it plays only in the footage part, and the script says that it is another event.
 CONTEXT_NOTE = "Another incident, not this story"
+#: Ends the brackets when that event surely came first: only then may an opening say "again".
+EARLIER_MARK = "; earlier"
 #: The same for one line that Story Assist rewrites, short enough to leave room for the prompt.
 ACCUSED_LINE_RULE = (
     'Someone accused of wrongdoing is only accused: keep or add "terduga" or "diduga", and give a '

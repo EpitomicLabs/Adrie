@@ -6090,6 +6090,29 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
     assert {clip.url for _, _, clip in library} == {_url(1)}
 
 
+async def test_a_context_clip_posted_before_the_event_says_it_is_earlier(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+
+    old = _video(2, caption=ALIKE).model_copy(update={"published_at": "2026-10-05T03:00:00Z"})
+    # An old day in the caption proves nothing: the clip may tell a later one as well.
+    same_day = _video(4, caption="Taksi Biru Laut terbakar di Tebet, 1 Mei 2026").model_copy(
+        update={"published_at": "2026-10-12T03:00:00Z"}
+    )
+    await _builder(
+        store,
+        search=_alike_hits(old, same_day),
+        card=Cards(_taxi()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    notes = {c.url: (c.description or "").split(":")[0] for c in store.admitted("wf_a")}
+    assert notes == {
+        _url(2): f"{CONTEXT_NOTE} (Bekasi Timur; earlier)",
+        _url(4): f"{CONTEXT_NOTE} (Tebet)",
+    }
+
+
 async def test_a_context_clip_that_shows_the_posts_own_event_is_refused(
     store: FootageStore, tmp_path: Path
 ) -> None:

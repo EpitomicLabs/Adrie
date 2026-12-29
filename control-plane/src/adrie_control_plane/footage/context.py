@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from pydantic import ConfigDict, Field, field_validator
@@ -889,7 +889,7 @@ def event_day(card: ContextCard) -> date | None:
 def before_event(published_at: str | None, card: ContextCard) -> bool:
     """Whether a post went up on a day before the event, so it cannot tell it."""
     when, day = _when(published_at), event_day(card)
-    return when is not None and day is not None and (when + WIB).date() < day
+    return when is not None and day is not None and (when.astimezone(UTC) + WIB).date() < day
 
 
 def own_report(

@@ -1182,6 +1182,9 @@ def test_a_clip_from_before_the_event_does_not_tell_it() -> None:
     assert before_event("2026-12-20T03:00:00Z", card)
     assert not before_event("2026-12-28T13:20:00Z", card)
     assert not before_event(None, card)
+    # One moment is one day, however its zone is written: 28 December in Jakarta.
+    assert not before_event("2026-12-27T20:00:00Z", card)
+    assert not before_event("2026-12-27T12:00:00-08:00", card)
     assert not before_event("2026-12-20T03:00:00Z", TAXI)  # the card gives no day
 
 

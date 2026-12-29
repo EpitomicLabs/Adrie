@@ -168,6 +168,26 @@ def _said(opening: str) -> str:
     return opening if re.search(rf"[.!?\u2026][{_CLOSING}]*$", opening) else f"{opening}."
 
 
+def without_sentence(script: NarrationScript, sentence: str) -> NarrationScript:
+    """`script` without this sentence at its start; the same script when nothing else is said."""
+    first = script.beats[0]
+    rest = after_sentence(first.text.strip(), sentence)
+    if not rest or rest == first.text.strip():
+        return script
+    gone = len(strip_audio_tags(first.text).split()) - len(strip_audio_tags(rest).split())
+    return script.model_copy(
+        update={
+            "beats": [first.model_copy(update={"text": rest}), *script.beats[1:]],
+            "sfx_cues": [
+                cue.model_copy(update={"word_index": max(cue.word_index - gone, 0)})
+                if cue.beat == first.beat and cue.word_index is not None
+                else cue
+                for cue in script.sfx_cues
+            ],
+        }
+    )
+
+
 def with_opening(
     script: NarrationScript, opening: str, accent: str | None = None
 ) -> NarrationScript:

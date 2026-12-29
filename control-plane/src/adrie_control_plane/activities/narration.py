@@ -25,11 +25,15 @@ from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.narration_script import (
     STAGE,
+    EarlierIncident,
     ScriptFacts,
     ScriptInvalid,
+    again_fits,
+    again_request,
     build_script_request,
     clean_opening,
     disputed_numbers,
+    earlier_basis,
     facts_from_materials,
     only_tone_differs,
     opening_check_request,
@@ -37,9 +41,13 @@ from adrie_control_plane.application.narration_script import (
     other_opening_request,
     parse_opening_check,
     parse_script,
+    parse_side,
     says_the_same,
     second_look,
+    shown_assets,
+    side_request,
     supported_headline,
+    unfounded_again,
     unsupported_tokens,
 )
 from adrie_control_plane.application.prompt_lab import resolve_style_prompt
@@ -72,7 +80,9 @@ from adrie_control_plane.domain.narration import (
     VoiceRef,
     estimate_voice,
     first_sentence,
+    folded,
     with_opening,
+    without_sentence,
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
@@ -241,6 +251,10 @@ async def _spoken_title(
 
     #: Kept as soon as known, so a second look that fails or runs late loses nothing.
     found: dict[bool, OpeningChoice | None] = {}
+    again: list[OpeningChoice] = []
+
+    def unfounded(line: str) -> bool:
+        return unfounded_again(line, facts, transcript)
 
     async def check(other: bool) -> None:
         try:
@@ -255,15 +269,51 @@ async def _spoken_title(
                 choice = found[other] = parse_opening_check(result, facts, transcript)
                 if choice and len(line) <= OPENING_MAX and only_tone_differs(line, choice.text):
                     choice.text = line
-                if choice and (again := second_look(choice.text, facts)):
+                if choice and (fault := second_look(choice.text, facts, transcript)):
                     result = await complete(
-                        *opening_check_request(choice.text, facts, transcript, again)
+                        *opening_check_request(choice.text, facts, transcript, fault)
                     )
                     found[other] = parse_opening_check(result, facts, transcript) or choice
         except Exception as error:
             logger.warning("opening check failed other=%s: %s", other, type(error).__name__)
 
+    async def side(incident: EarlierIncident) -> tuple[EarlierIncident, str, list[str]] | None:
+        try:
+            told = parse_side(await complete(*side_request(facts, incident)), incident)
+        except Exception as error:
+            logger.warning("earlier incident check failed: %s", type(error).__name__)
+            return None
+        return (incident, *told) if told else None
+
+    async def say_again() -> None:
+        """One more opening, "it happened again", when every condition holds (operator,
+        2026-12-29); anything that fails leaves the usual openings as they are."""
+        accused = [a for a in await asyncio.gather(*map(side, facts.earlier)) if a]
+        if not accused:
+            return
+        incident, words, names = accused[0]
+        try:
+            line = opening_draft(
+                await complete(*again_request(facts, incident, transcript, language))
+            )
+            if line is None or not again_fits(line.text, names):
+                return
+            told = facts.model_copy(update={"again": incident})
+            result = await complete(*opening_check_request(line.text, told, transcript))
+            choice = parse_opening_check(result, told, transcript)
+        except Exception as error:
+            logger.warning("again opening failed: %s", type(error).__name__)
+            return
+        if choice is None or not again_fits(choice.text, names):
+            return
+        if choice.accent is None and choice.text == line.text:
+            choice.accent = line.accent
+        choice.basis = [earlier_basis(incident, words, language), *choice.basis[:5]]
+        again.append(choice)
+
     tasks = [asyncio.create_task(check(other)) for other in (False, True)]
+    if facts.earlier:
+        tasks.append(asyncio.create_task(say_again()))
     try:
         _, pending = await asyncio.wait(tasks, timeout=OPENING_TIMEOUT)
         if pending:
@@ -273,8 +323,21 @@ async def _spoken_title(
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-    checked, other = found.get(False), found.get(True)
-    choice = checked or draft or other
+    checked, other = (
+        None if choice and unfounded(choice.text) else choice
+        for choice in (found.get(False), found.get(True))
+    )
+    if draft and unfounded(draft.text) and not checked:
+        # Dropped from the voice as well; the beat's next sentence may open instead. A beat of
+        # that sentence alone keeps it, underlined at approval, unless another one replaces it.
+        script = with_opening(script, draft.text) if other else without_sentence(script, draft.text)
+        following = first_sentence(script.beats[0].text)
+        draft = (
+            None if not following or unfounded(following) else opening_draft({"opening": following})
+        )
+        choice = other or draft
+    else:
+        choice = checked or draft or other
     if choice:
         # A corrected sentence must replace the original claim where the beat already says it.
         base = with_opening(script, sentence) if sentence and checked else script
@@ -283,6 +346,7 @@ async def _spoken_title(
             choices = [choice]
             if other and not says_the_same(choice.text, other.text):
                 choices.append(other)
+            choices += [a for a in again if folded(a.text) != folded(choice.text)]
             script = updated.model_copy(update={"opening_choices": choices})
     if not script.opening:
         logger.warning("no usable opening, keeping the draft title")
@@ -352,7 +416,10 @@ class NarrationActivities:
             # A voice quoting a comment nobody can see reads as made up, so only cards on screen.
             shown = {c.clip_id.removeprefix("clip_") for c in document.clips if not c.hidden}
             facts = facts_from_materials(
-                materials, context, [text for item, text in comments.items() if item in shown]
+                materials,
+                context,
+                [text for item, text in comments.items() if item in shown],
+                shown_assets=shown_assets(document),
             )
             present = {span.beat for span in beat_spans(document, _roles(materials))}
             beats = [beat for beat in BEAT_ORDER if beat in present] or ["main"]

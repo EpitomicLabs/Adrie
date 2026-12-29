@@ -141,7 +141,12 @@ class Preferences:
 
 
 def build(
-    store: Store, gateway: Gateway, *, run: str | None = "wf_run_1", configured: bool = True
+    store: Store,
+    gateway: Gateway,
+    *,
+    run: str | None = "wf_run_1",
+    configured: bool = True,
+    materials: Any = None,
 ) -> httpx.AsyncClient:
     repository = MemoryEditDocumentRepository()
     repository.documents[("project_001", "edoc_abc123")] = EditDocumentV2.model_validate(
@@ -163,6 +168,7 @@ def build(
         source_run=source_run,
         preferences=Preferences(configured),
         gateway=gateway,
+        materials=materials,
     )
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
@@ -569,3 +575,69 @@ async def test_an_opening_comes_back_after_an_edit_too_long_for_a_title(
     assert (await store.set_beat_text("doc", "main", "x" * 73)).opening is None
     saved = await store.set_beat_text("doc", "main", "Judul baru. Halo")
     assert saved.opening == saved.headline == "Judul baru"
+
+
+async def test_the_again_opening_is_refused_once_its_clip_is_no_longer_context() -> None:
+    from adrie_control_plane.domain.narration import OpeningChoice
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+    from adrie_control_plane.domain.studio_imports import StudioMaterial, StudioMaterials
+
+    line = "Taksi hijau diduga berulah lagi"
+    basis = "Kejadian sebelumnya (Harbor): diduga tabrak pagar"
+    waiting = NarrationState(
+        document_id="edoc_abc123",
+        workflow_id="narration/edoc_abc123/1",
+        status="awaiting_approval",
+        script=NarrationScript(
+            beats=[ScriptBeat(beat="main", text="Old. Hello")],
+            opening="Old",
+            headline="Old",
+            opening_choices=[OpeningChoice(text="Old"), OpeningChoice(text=line, basis=[basis])],
+        ),
+    )
+    document = EditDocumentV2.model_validate(document_with_every_clip_kind())
+    clip = next(c for c in document.clips if getattr(c, "asset_id", None) and not c.hidden)
+    item = StudioMaterial(
+        item_id="creator_footage_000",
+        role="creator_footage",
+        label="Clip",
+        media_kind="video",
+        disposition="attached",
+        asset_id=clip.asset_id,
+        description=f"{CONTEXT_NOTE} (Harbor; earlier): a taxi",
+        caption="Sopir taksi hijau diduga tabrak pagar di Harbor",
+    )
+    path = f"{DOC}/narration/decision"
+
+    async def decide(found: Any, body: dict[str, Any]) -> tuple[httpx.Response, Gateway]:
+        store, gateway = Store(), Gateway()
+        store.state = waiting
+
+        async def materials(_project: str, _document: str) -> StudioMaterials:
+            if isinstance(found, Exception):
+                raise found
+            return StudioMaterials(
+                document_id="edoc_abc123", provenance_available=True, items=[found]
+            )
+
+        async with build(store, gateway, materials=materials) as api:
+            return await api.post(path, json={"decision": "approve", **body}, headers=AUTH), gateway
+
+    kept, gateway = await decide(item, {"opening": line})
+    assert kept.status_code == 202 and gateway.decisions
+    for gone in (
+        item.model_copy(update={"footage_role": "story"}),
+        item.model_copy(update={"asset_id": "asset_not_in_the_cut"}),
+        item.model_copy(update={"caption": "Another caption"}),
+        item.model_copy(update={"caption": "Sopir taksi hijau tidak diduga tabrak pagar"}),
+        # The same words told of another place are another incident.
+        item.model_copy(update={"description": f"{CONTEXT_NOTE} (Tebet; earlier): a taxi"}),
+    ):
+        refused, gateway = await decide(gone, {"opening": line})
+        assert (refused.status_code, code(refused)) == (409, "earlier_incident_gone")
+        assert not gateway.decisions
+    unread, gateway = await decide(RuntimeError(), {"opening": line})
+    assert unread.status_code == 503 and not gateway.decisions
+    # The usual opening, what the operator types and a rejection need no earlier clip.
+    for body in ({}, {"opening": "Taksi hijau berulah lagi"}, {"decision": "reject"}):
+        assert (await decide(RuntimeError(), body))[0].status_code == 202

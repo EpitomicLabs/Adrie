@@ -70,6 +70,7 @@ export const EXPLAINED_REFUSALS = new Set([
   "narration_exists",
   "narration_preset_conflict",
   "revoice_failed",
+  "earlier_incident_gone",
 ]);
 
 export function NarrationStatus({ client, projectId, documentId, state, variant, onChange, onOpenScript, scriptOpen = false, onCloseScript, pollMs = 3000, onStarted }: Props) {

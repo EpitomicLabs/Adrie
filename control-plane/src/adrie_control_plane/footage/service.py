@@ -52,7 +52,12 @@ from adrie_control_plane.attribution.candidates import (
 from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import AttributionError, Frame, Transcriber
-from adrie_control_plane.domain.prompts import BACKGROUND_NOTE, CONTEXT_NOTE, OTHER_MOMENT_NOTE
+from adrie_control_plane.domain.prompts import (
+    BACKGROUND_NOTE,
+    CONTEXT_NOTE,
+    EARLIER_MARK,
+    OTHER_MOMENT_NOTE,
+)
 from adrie_control_plane.domain.studio_imports import footage_role
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.embedder import cosine
@@ -2691,7 +2696,11 @@ class FootageBuilder:
                     workflow, root, candidate, location, owned, "same_event", state, **seen
                 )
             # The note is the role (`footage_role`): the relation column takes no other value.
-            note = f"{CONTEXT_NOTE} ({separate}): {answer.description}".strip()[:300]
+            # Only the day it was posted proves the order; a day named in a caption may be of
+            # something else (review, 2026-12-29).
+            first = state.card is not None and before_event(candidate.published_at, state.card)
+            where = f"{separate}{EARLIER_MARK if first else ''}"
+            note = f"{CONTEXT_NOTE} ({where}): {answer.description}".strip()[:300]
             answer = answer.model_copy(update={"description": note})
         if not shown:
             # One clip may talk about the subject without showing them; never the incident.
