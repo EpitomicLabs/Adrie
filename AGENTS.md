@@ -85,6 +85,12 @@ Write the same next steps into that work's `CHANGELOG.md` entry and its active c
 ## Technical stack and build verification
 
 - **Stack:** the Python control plane (`control-plane/`: FastAPI, Temporal, uv, Ruff), the React 19 + TypeScript dashboard built with Bun (`dashboard/`), and the Remotion renderer (`renderer/`, `packages/`), deployed as the Stage 1 Docker stack. The Rust engine and Scout were retired on 2026-10-31.
+- **Look beyond the stack:** the operator set this on 2026-12-29. The stack above is what runs today, not a limit. Do not
+  settle on it only because it is there: agents are free to explore newer or better tools, libraries, models, languages
+  and services, and should do so when they design something, or when the present tool is what holds the result back.
+  Exploring needs no permission. Compare the candidate with what we have, by the rules in "Evidence before decisions",
+  and show the operator the gain, the cost and the way back before it replaces anything. Ponytail's order of
+  preference chooses between options that do the job equally well; it is no reason to leave a better one unmentioned.
 - **Task runner:** the root `Makefile`, run from WSL (`make help`): Python tests (`make test T=<path>`), ruff (`make lint`), dashboard tests and build, offline smokes, and the Stage 1 deploy (`make deploy`).
 - **Mandatory verification sequence after every feature update:**
   1. **Testing:** run the tests of every part the change touches: `make test` (Python; `T=<path>` while iterating, the full suite before reporting), `make lint`, and for `dashboard/` its tests, `tsc -b` and build. Fix any failures before proceeding.
