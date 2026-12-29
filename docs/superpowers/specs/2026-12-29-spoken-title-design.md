@@ -39,6 +39,30 @@ headline, because it is one: a single sentence, used by the voice and by the tit
 7. **Choice.** On for Style A and Style B. Off for a draft without a style and for the workspace's own
    templates, until one asks for it (a copy of Style A or B keeps it).
 
+## Second trial (2026-12-29)
+
+Bars written before any call. The product's own code ran on stored stories, old (ac00eefb) and new. Codex and
+Antigravity rated 70 shuffled sentences without knowing their origin. Good = both say it informs and not both say it
+goes beyond the facts.
+
+| Stories | First, old | First, new | Second, new | Guilt told as fact, old / new |
+| --- | --- | --- | --- | --- |
+| 8 news captions with an accused person, unseen | 6 of 8 | 6 of 8 | 6 of 8 | 0 / 0 |
+| 4 raw accusations, unseen | 3 of 4 | 3 of 4 | not asked | 1 / 0 |
+| 3 known failures, used while developing | 2 of 3 | 3 of 3 | 3 of 3 | 1 / 0 |
+| 10 other stories | 7 of 10 | 9 of 10 | 9 of 9 | 0 / 0 |
+
+- Bars: no guilt told as fact by the new code, met. Other stories not worse, met. Second wording at least 80% good,
+  met (15 of 17); never the first one again, missed in 2 of 17, so a repeat is now dropped (80% of its words of four
+  letters or more are in the first; the other rated pairs reach at most 75%).
+- Control: the old code was to fail at least twice on the eight news captions and failed on none. The raw accusations
+  were added for that reason, before rating.
+- Both raters called one rumour told as fact ("dikabarkan" left out). The second look now asks about that too; with
+  the last two calls it put the word back in both sentences. Its code came after the rating.
+- The raters were told that "terduga pelaku pencurian" is marked, so that reading is the author's, not theirs.
+- For the ten other stories and the three known ones, the old answers are those of the earlier test, whose
+  instructions were the same word for word.
+
 ## Limits
 
 - 55 characters are asked for, 72 accepted. The letters are 84 px, or as much smaller as three lines need,
@@ -46,7 +70,7 @@ headline, because it is one: a single sentence, used by the voice and by the tit
   Of 74 stored sentences 42 keep 84 px and the smallest is 58 px.
 - The accusation note comes from the words the script uses ("terduga", "diduga", "pelaku"), which the
   accusation rule already requires. On 19 stored stories it missed none of 7 and marked 2 others at times.
-- Not measured: the second wording's quality, and any opening heard with a new voice.
+- Not measured: whether viewers prefer the result. A rumour or an accusation can still slip past both looks.
 - New stored fields are written only when used. An older image cannot read a script or draft that uses
   them, so a rollback has to clear them first with
   `scripts/ops/spoken-title-rollback.sql`. Tried on 2026-12-29 with a real draft and the code of the
