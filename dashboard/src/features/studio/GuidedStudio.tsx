@@ -99,6 +99,7 @@ type Props = {
         | "cleanupRenderArtifacts"
         | "getStudioImportInventory"
         | "getStudioMaterials"
+        | "setFootageRole"
         | "attachStudioMaterial"
         | "resolveStudioImportItem"
         | "requestStoryAssist"
@@ -1183,6 +1184,17 @@ function Editor({ client, projectId, documentId, documentTitle, projectName, wor
                 openBeat={shownBeat}
                 onAddToOpenBeat={(itemId) => shownBeat && void dropMaterial(shownBeat.id, itemId)}
                 onShowUse={playFrom}
+                onSetFootageRole={
+                  client.setFootageRole
+                    ? async (itemId, role) => {
+                        const requestGeneration = generation.current;
+                        const updated = await client.setFootageRole!(projectId, documentId, itemId, role);
+                        if (requestGeneration === generation.current) setMaterials(updated);
+                      }
+                    : undefined
+                }
+                roleSwitchDisabled={narrationLocked}
+                hasNarration={Boolean(narration && (narration.status === "completed" || narration.script))}
               />
               )}
               </div>

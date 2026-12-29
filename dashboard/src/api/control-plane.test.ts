@@ -978,6 +978,54 @@ test("Story materials and a material's asset use their own routes", async () => 
   ]);
 });
 
+test("setFootageRole sends PUT with encoded ids and returns the fresh materials", async () => {
+  const calls: RecordedCall[] = [];
+  const fresh = {
+    document_id: "edoc / 1",
+    provenance_available: true,
+    items: [
+      {
+        item_id: "footage / 0",
+        role: "footage" as const,
+        footage_role: "context" as const,
+        label: "Clip",
+        media_kind: "video" as const,
+        disposition: "attached" as const,
+      },
+    ],
+    figures: [],
+  };
+  const client = importClient(calls, ok(fresh));
+
+  const result = await client.setFootageRole("project / 1", "edoc / 1", "footage / 0", "context");
+
+  expect(result).toEqual(fresh);
+  expect([calls[0]!.url, calls[0]!.init?.method]).toEqual([
+    "/api/v1/projects/project%20%2F%201/edit-documents/edoc%20%2F%201/materials/footage%20%2F%200/footage-role",
+    "PUT",
+  ]);
+  expect(new Headers(calls[0]!.init?.headers).get("Content-Type")).toBe("application/json");
+  expect(calls[0]!.init?.body).toBe(JSON.stringify({ role: "context" }));
+});
+
+test("setFootageRole maps 404, 422, and 409 failures to StudioImportRequestError without server text", async () => {
+  for (const [status, code] of [
+    [404, "material_not_found"],
+    [422, "material_not_footage"],
+    [409, "narration_in_progress"],
+  ] as const) {
+    const client = importClient([], () =>
+      new Response(JSON.stringify({ detail: { code }, message: "internal secret" }), { status }),
+    );
+    const err = await client
+      .setFootageRole("project_001", "edoc_001", "footage_000", "context")
+      .catch((error: unknown) => error);
+    expect(err).toBeInstanceOf(StudioImportRequestError);
+    expect(err).toMatchObject({ status, code });
+    expect(String(err)).not.toContain("secret");
+  }
+});
+
 test("Story Assist posts the beat to its own route", async () => {
   const calls: RecordedCall[] = [];
   const body = { base_revision: 3, beat: "hook" as const, clip_ids: ["clip_hook"] };

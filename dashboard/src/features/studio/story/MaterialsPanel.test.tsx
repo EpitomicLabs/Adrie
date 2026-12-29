@@ -1,9 +1,11 @@
 /// <reference types="bun-types" />
 
-import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, mock, test } from "bun:test";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 
-import type { EditorAsset, StudioMaterial, StudioMaterials } from "@/api/control-plane";
+import { StudioImportRequestError, type EditorAsset, type FootageRole, type StudioMaterial, type StudioMaterials } from "@/api/control-plane";
 import { render } from "@/test-render";
 
 import { MaterialsPanel } from "./MaterialsPanel";
@@ -239,4 +241,188 @@ test("a right click inside a material's open menu leaves it where it is", () => 
   fireEvent.contextMenu(row, { clientX: 5, clientY: 5 });
   fireEvent.contextMenu(screen.getAllByRole("menuitem")[0]!, { clientX: 300, clientY: 300 });
   expect(screen.getByRole("menu").style.left).toBe("5px");
+});
+
+// Spec 2026-12-29: footage role switch in Materials.
+test("items without footage_role render no role switch", () => {
+  mount();
+
+  expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+  expect(screen.queryByText("Shown only in the footage part, marked Another incident.")).toBeNull();
+});
+
+test("footage rows with footage_role show their role, context note, and Indonesian copy", () => {
+  const withRoles = materials({
+    items: [
+      material("main_000", "main", { label: "Main post" }),
+      material("footage_000", "footage", { label: "Cat rescue", footage_role: "story" }),
+      material("footage_001", "creator_footage", { label: "Traffic clip", footage_role: "context" }),
+    ],
+  });
+  mount(withRoles, "en");
+
+  const storyGroup = screen.getByRole("radiogroup", { name: "Role for Footage · Cat rescue" });
+  expect(within(storyGroup).getByRole("radio", { name: "This story" }).getAttribute("aria-checked")).toBe("true");
+  expect(within(storyGroup).getByRole("radio", { name: "Context" }).getAttribute("aria-checked")).toBe("false");
+  expect(within(storyGroup.closest("li")!).queryByText("Shown only in the footage part, marked Another incident.")).toBeNull();
+
+  const contextGroup = screen.getByRole("radiogroup", { name: "Role for Creator footage · Traffic clip" });
+  expect(within(contextGroup).getByRole("radio", { name: "Context" }).getAttribute("aria-checked")).toBe("true");
+  expect(within(contextGroup.closest("li")!).getByText("Shown only in the footage part, marked Another incident.")).toBeDefined();
+
+  // Only footage items with footage_role get the switch.
+  expect(screen.getAllByRole("radiogroup")).toHaveLength(2);
+
+  cleanup();
+  mount(withRoles, "id");
+  const idStory = screen.getByRole("radiogroup", { name: "Peran untuk Footage · Cat rescue" });
+  expect(within(idStory).getByRole("radio", { name: "Satu cerita" }).getAttribute("aria-checked")).toBe("true");
+  expect(within(idStory).getByRole("radio", { name: "Konteks" }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText("Hanya tampil di bagian footage, dengan tulisan Kejadian lain.")).toBeDefined();
+});
+
+test("switching a footage role works by keyboard, shows saving, and updates on resolve", async () => {
+  let finish!: () => void;
+  const calls: [string, FootageRole][] = [];
+  function Harness() {
+    const [current, setCurrent] = useState<StudioMaterials>(() =>
+      materials({
+        items: [material("footage_000", "footage", { label: "Cat rescue", footage_role: "story" })],
+      }),
+    );
+    return (
+      <MaterialsPanel
+        materials={current}
+        uploads={[]}
+        beats={beats}
+        document={storyDocument()}
+        previews={{}}
+        onSetFootageRole={async (itemId, role) => {
+          calls.push([itemId, role]);
+          await new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+          setCurrent((prev) => ({
+            ...prev,
+            items: prev.items.map((entry) => (entry.item_id === itemId ? { ...entry, footage_role: role } : entry)),
+          }));
+        }}
+      />
+    );
+  }
+  render(<Harness />);
+  const user = userEvent.setup();
+  const roleGroup = screen.getByRole("radiogroup", { name: "Role for Footage · Cat rescue" });
+  const storyRadio = within(roleGroup).getByRole("radio", { name: "This story" });
+  storyRadio.focus();
+  await user.keyboard("{ArrowRight}");
+
+  expect(calls).toEqual([["footage_000", "context"]]);
+  expect(roleGroup.getAttribute("aria-busy")).toBe("true");
+  expect(roleGroup.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("status").textContent).toContain("Saving");
+
+  await act(async () => {
+    finish();
+  });
+
+  expect(roleGroup.getAttribute("aria-busy")).toBeNull();
+  expect(within(roleGroup).getByRole("radio", { name: "Context" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText("Shown only in the footage part, marked Another incident.")).toBeDefined();
+  // No narration on this draft, so the rewrite note stays hidden.
+  expect(screen.queryByText("Takes effect when the script is written again.")).toBeNull();
+});
+
+test("after a switch on a narrated draft, tells the operator it applies when the script is rewritten", async () => {
+  function Harness() {
+    const [current, setCurrent] = useState<StudioMaterials>(() =>
+      materials({
+        items: [material("footage_000", "footage", { label: "Cat rescue", footage_role: "story" })],
+      }),
+    );
+    return (
+      <MaterialsPanel
+        materials={current}
+        uploads={[]}
+        beats={beats}
+        document={storyDocument()}
+        previews={{}}
+        hasNarration
+        onSetFootageRole={async (itemId, role) => {
+          setCurrent((prev) => ({
+            ...prev,
+            items: prev.items.map((entry) => (entry.item_id === itemId ? { ...entry, footage_role: role } : entry)),
+          }));
+        }}
+      />
+    );
+  }
+  render(<Harness />, { locale: "en" });
+  expect(screen.queryByText("Takes effect when the script is written again.")).toBeNull();
+  await userEvent.click(screen.getByRole("radio", { name: "Context" }));
+  expect(screen.getByText("Takes effect when the script is written again.")).toBeDefined();
+
+  cleanup();
+  render(<Harness />, { locale: "id" });
+  await userEvent.click(screen.getByRole("radio", { name: "Konteks" }));
+  expect(screen.getByText("Berlaku saat naskah dibuat ulang.")).toBeDefined();
+});
+
+test("on failure, keeps the old role and explains why in an alert", async () => {
+  const cases = [
+    [new StudioImportRequestError(409, "narration_in_progress"), /Narration is running/],
+    [new StudioImportRequestError(404, "material_not_found"), /not found/i],
+    [new StudioImportRequestError(422, "material_not_footage"), /Only footage/i],
+    [new StudioImportRequestError(null), /Offline/i],
+    [new Error("internal traceback"), /could not be saved/i],
+  ] as const;
+
+  for (const [error, expected] of cases) {
+    cleanup();
+    const initial = materials({
+      items: [material("footage_000", "footage", { label: "Cat rescue", footage_role: "story" })],
+    });
+    render(
+      <MaterialsPanel
+        materials={initial}
+        uploads={[]}
+        beats={beats}
+        document={storyDocument()}
+        previews={{}}
+        hasNarration
+        onSetFootageRole={async () => {
+          throw error;
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Context" }));
+    const roleGroup = screen.getByRole("radiogroup", { name: "Role for Footage · Cat rescue" });
+    expect(within(roleGroup).getByRole("radio", { name: "This story" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(roleGroup).getByRole("radio", { name: "Context" }).getAttribute("aria-checked")).toBe("false");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(expected);
+    expect(alert.textContent).not.toContain("traceback");
+    expect(screen.queryByText("Takes effect when the script is written again.")).toBeNull();
+  }
+});
+
+test("the role switch is disabled while a narration runs", async () => {
+  const onSetFootageRole = mock(async () => {});
+  render(
+    <MaterialsPanel
+      materials={materials({
+        items: [material("footage_000", "footage", { label: "Cat rescue", footage_role: "story" })],
+      })}
+      uploads={[]}
+      beats={beats}
+      document={storyDocument()}
+      previews={{}}
+      roleSwitchDisabled
+      onSetFootageRole={onSetFootageRole}
+    />,
+  );
+  const roleGroup = screen.getByRole("radiogroup", { name: "Role for Footage · Cat rescue" });
+  expect(roleGroup.getAttribute("aria-disabled")).toBe("true");
+  await userEvent.click(within(roleGroup).getByRole("radio", { name: "Context" }));
+  expect(onSetFootageRole).not.toHaveBeenCalled();
 });
