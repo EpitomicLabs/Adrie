@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from pydantic import ConfigDict, Field, field_validator
@@ -41,7 +41,8 @@ footage of this story's people and context on YouTube, TikTok and X. Return only
  "people": [{"name": str, "aliases": [str], "role": str, "accounts": [str]}],
  "event": str, "place": str, "when": str, "meme_or_joke": str,
  "queries": [str], "related": [{"event": str, "query": str, "link": str,
- "kind": "moment" | "person" | "place" | "after"}], "spoken": [str], "notes": str}
+ "kind": "moment" | "person" | "place" | "after" | "alike", "shares": [str]}],
+ "spoken": [str], "notes": str}
 Rules: main_kind is "incident" when the video shows an event, an interaction or a person doing
 something in person, and "commentary" when it is a person talking to camera (a monologue,
 reaction, opinion or explainer) about an outside event, controversy or other public figures.
@@ -73,6 +74,12 @@ incident, with people[0] in it. "after": what followed, or what others answered.
 in the language of the post, what this clip tells the viewer that the post does not. Leave out an
 angle that has no such link, and one that would show only a city, a crowd or an object. On any other
 post kind is "moment" and link may be "".
+On every "incident" post, accused or not, one entry of related may have kind "alike": ANOTHER
+incident, on another day or in another place, of the same company, institution or group, only when
+the material names that company, institution or group. shares: every way Indonesian viewers write
+that name (its real name, spellings, nickname), never only a kind of thing ("taksi") and never a
+person. query: that name with a word for such an incident, without this post's place, number or
+date. event: what such a clip shows, in general words. Leave it out when no such name is known.
 On a "commentary" post: read the entire transcript from start to finish, not only its opening.
 people[1:] lists every outside public figure named anywhere in the transcript or caption (not
 only the account replied to: also each minister or figure cited in the argument), and queries
@@ -150,15 +157,22 @@ class RelatedEvent(StrictModel):
 
     event: str = ""
     query: str = ""
-    kind: Literal["moment", "person", "place", "after"] = "moment"
+    kind: Literal["moment", "person", "place", "after", "alike"] = "moment"
     # Why the clip belongs to the story: the model's reasoning, never a fact for the script.
     link: str = ""
+    # `alike` only: the names of what both incidents share ("Biru Laut", "taksi biru").
+    shares: list[str] = Field(default_factory=list)
+
+    @field_validator("shares", mode="before")
+    @classmethod
+    def _shares(cls, value: object) -> list[str]:
+        return _texts([value] if isinstance(value, str) else value)
 
     @field_validator("kind", mode="before")
     @classmethod
     def _kind(cls, value: object) -> str:
         kind = _text(value).strip().lower()
-        return kind if kind in ("person", "place", "after") else "moment"
+        return kind if kind in ("person", "place", "after", "alike") else "moment"
 
     @field_validator("event", "query", "link", mode="before")
     @classmethod
@@ -275,11 +289,40 @@ def with_accused(refined: ContextCard, first: ContextCard) -> ContextCard:
 
 def planned_angles(card: ContextCard, *, several: bool) -> ContextCard:
     """The angles a wide story searches: each says why it belongs, and the other people have their
-    own only when the operator chose `several` faces (spec 2026-12-29, 1-2)."""
-    if not wide_story(card):
-        return card
-    angles = [r for r in card.related if r.link.strip() and (several or r.kind != "person")]
+    own only when the operator chose `several` faces (spec 2026-12-29, 1-2). Any incident keeps
+    one search for an alike event, a commentary none (spec footage roles, 1)."""
+    alike, wide = alike_event(card), wide_story(card)
+    angles = [
+        r
+        for r in card.related
+        if (
+            r is alike
+            if r.kind == "alike"
+            else not wide or (r.link.strip() and (several or r.kind != "person"))
+        )
+    ]
     return card.model_copy(update={"related": angles})
+
+
+def _share_forms(related: RelatedEvent) -> list[str]:
+    """The shared names as captions say them; one plain word ("taksi") names no company."""
+    return [norm(s) for s in related.shares if norm(s) and (" " in s.strip() or s != s.lower())]
+
+
+def alike_event(card: ContextCard) -> RelatedEvent | None:
+    """The card's search for another incident of the same company or group, if it has one."""
+    if card.main_kind == "commentary":
+        return None
+    return next((r for r in card.related if r.kind == "alike" and _share_forms(r)), None)
+
+
+def with_first_alike(refined: ContextCard, first: ContextCard) -> ContextCard:
+    """Round two's card with round one's alike search, by which its clips are judged."""
+    alike = alike_event(first) or alike_event(refined)
+    rest = [r for r in refined.related if r.kind != "alike"]
+    return refined.model_copy(
+        update={"related": [*([alike] if alike else []), *rest][:MAX_RELATED]}
+    )
 
 
 def with_first_angles(refined: ContextCard, first: ContextCard) -> ContextCard:
@@ -542,12 +585,40 @@ def _says(text: str, phrase: str) -> bool:
     return f" {phrase} " in f" {text} "
 
 
+# Said of any street, whatever happened on it.
+STREET_WORDS = frozenset({"lalu", "lintas", "raya", "lampu", "kondisi", "situasi", "arus", "saat"})
+
+
+def accused_event(card: ContextCard) -> bool:
+    return card.main_kind == "incident" and bool(
+        card.people and ACCUSED.search(card.people[0].role)
+    )
+
+
+def _says_event(said: str, card: ContextCard) -> bool:
+    """Whether normalised `said` says two of the event's distinctive words, names aside. When
+    somebody is accused and the words are only its place, two plain words of what happened must
+    stand beside them: the street alone passed 33 clips of other days, another fight among them
+    (2026-12-29)."""
+    named = _named_words(card)
+    matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
+    if not _event_match(matched, _terms(card.event) - named):
+        return False
+    place = _terms(card.place)
+    if not accused_event(card) or not matched <= place:
+        return True
+    words = content_words(f"{card.event} {' '.join(card.spoken)}")
+    words -= place | GENERIC_TERMS | STREET_WORDS
+    return sum(_says(said, word) for word in words if len(word) >= MIN_TERM) >= 2
+
+
 def angle_of(card: ContextCard, query: str) -> RelatedEvent | None:
     """The angle a search was made for; None for a search of the event itself."""
     if not wide_story(card):
         return None
     asked = norm(query)
-    return next((r for r in card.related if norm(r.query[:MAX_QUERY]) == asked), None)
+    found = (r for r in card.related if r.kind != "alike" and norm(r.query[:MAX_QUERY]) == asked)
+    return next(found, None)
 
 
 def _opening(text: str) -> set[str]:
@@ -607,7 +678,8 @@ def discussed_names(card: ContextCard) -> list[str]:
 
 
 def related_terms(card: ContextCard) -> set[str]:
-    return {term for r in card.related for term in _terms(r.event) | _terms(r.query)}
+    related = [r for r in card.related if r.kind != "alike"]  # another incident's words
+    return {term for r in related for term in _terms(r.event) | _terms(r.query)}
 
 
 def has_event_term(text: str, card: ContextCard) -> bool:
@@ -672,9 +744,7 @@ def names_subject(text: str, card: ContextCard, *, exclude_account: str = "") ->
         name.split()[0] not in DESCRIBED | JOBS or any(c.isdigit() for c in name) for name in said
     ):
         return True
-    named = _named_words(card)
-    told = {term for term in event_terms(card) if term not in named and _says(text, term)}
-    return bool(said) and _event_match(told, _terms(card.event) - named)
+    return bool(said) and _says_event(text, card)
 
 
 _ACCOUNT_URL = re.compile(
@@ -763,6 +833,128 @@ def _when(value: str | None) -> datetime | None:
         return stamp if stamp.tzinfo else None
     except ValueError:
         return None
+
+
+MONTHS = {
+    name: number
+    for number, names in enumerate(
+        (
+            ("januari", "jan"),
+            ("februari", "feb"),
+            ("maret", "mar"),
+            ("april", "apr"),
+            ("mei",),
+            ("juni", "jun"),
+            ("juli", "jul"),
+            ("agustus", "agu", "ags"),
+            ("september", "sep", "sept"),
+            ("oktober", "okt"),
+            ("november", "nov"),
+            ("desember", "des", "dec"),
+        ),
+        1,
+    )
+    for name in names
+}
+_DATE = re.compile(
+    rf"\b(\d{{1,2}})\s+({'|'.join(MONTHS)})\b\.?(?:\s+(\d{{4}}))?|\b(\d{{1,2}})/(\d{{1,2}})/(\d{{4}})\b",
+    re.IGNORECASE,
+)
+WIB = timedelta(hours=7)
+REPORT_DAYS = 3  # reports of one event give days this close
+
+
+def _dates(text: str, year: int | None = None) -> list[tuple[date, str]]:
+    """The days a text names and how it writes them; one without a year takes `year`."""
+    found: list[tuple[date, str]] = []
+    for match in _DATE.finditer(text):
+        day, month, own, d, m, y = match.groups()
+        full = y or own or year
+        if full is None:
+            continue
+        try:
+            at = date(int(full), int(m) if m else MONTHS[month.lower()], int(d or day))
+        except ValueError:
+            continue
+        found.append((at, " ".join(match.group(0).split())))
+    return found
+
+
+def event_day(card: ContextCard) -> date | None:
+    """The day the card gives for its event; None for a month or a year alone."""
+    days = _dates(card.when)
+    return days[0][0] if days else None
+
+
+def before_event(published_at: str | None, card: ContextCard) -> bool:
+    """Whether a post went up on a day before the event, so it cannot tell it."""
+    when, day = _when(published_at), event_day(card)
+    return when is not None and day is not None and (when + WIB).date() < day
+
+
+def own_report(
+    text: str, published_at: str | None, main_published: str | None, card: ContextCard
+) -> bool:
+    """Whether the poster's own post, close to the main one, tells its event in the words people
+    use for it, naming nobody and no place (spec footage roles, 3)."""
+    when, main = _when(published_at), _when(main_published)
+    if card.main_kind == "commentary" or when is None or main is None:
+        return False
+    said = norm(text)
+    return (
+        abs(when - main) <= timedelta(days=REPORT_DAYS)
+        and not before_event(published_at, card)
+        and sum(_says(said, word) for word in set(card.spoken)) >= 2
+    )
+
+
+# Something went wrong, not an advert or a ride along.
+INCIDENT_WORDS = re.compile(
+    r"\b(?:insiden|kecelakaan|laka|tabrakan|(?:di|ter)?tabrak|(?:me)?nabrak|(?:ter|me)?serempet"
+    r"|(?:me)?nyerempet|terguling|terbalik|terbakar|kebakaran|tewas|korban|ugal(?:\s*-?\s*ugalan)"
+    r"|(?:me)?nyerobot|melawan arah|lawan arah|membahayakan|berbahaya|mabuk|(?:di|me)?pukul"
+    r"|(?:me)?mukul|pemukulan|(?:me)?nonjok|penganiayaan|(?:di|meng)aniaya|pengeroyokan"
+    r"|(?:di|menge)royok|cekcok|adu mulut|keributan|ribut|ngamuk|mengamuk|pelecehan"
+    r"|(?:di|me)lecehkan|pencurian|penipuan|(?:di|me|ter)?tipu|menipu|protes|keluhan|dikeluhkan"
+    r"|mengeluh(?:kan)?|komplain|berulah)\b",
+    re.IGNORECASE,
+)
+_PLACE = re.compile(
+    r"\b(?i:di|dekat)\s+"
+    r"(?:(?i:kawasan|daerah|wilayah|sekitar|depan|dekat|jalan|jln?\.?|tol|perempatan|simpang|area"
+    r"|stasiun|kota|kabupaten|kecamatan)\s+)*"
+    r"([A-Z][\w']*(?:[ -][A-Z][\w']*){0,3})"
+)
+NO_PLACE = frozenset(
+    {"threads", "tiktok", "instagram", "facebook", "twitter", "youtube", "indonesia", "media"}
+    | {"video", "sini", "sana", "mana", "internet", "medsos", "jalan", "tol"}
+)
+
+
+def separate_event(text: str, card: ContextCard) -> str | None:
+    """Where, or else when, a clip's own incident happened, if its caption tells another one of
+    the company or group the card shares (spec footage roles, 2). None when the caption gives
+    neither, or could be telling this event."""
+    alike = alike_event(card)
+    if alike is None or lists_accused(text) or INCIDENT_WORDS.search(text) is None:
+        return None
+    said = norm(text)
+    if names_subject(said, card) or not any(
+        _says(said, form) or _says(said, form.replace(" ", "")) for form in _share_forms(alike)
+    ):
+        return None
+    day, here = event_day(card), set(event_terms(card)) - _named_words(card)
+    dates = _dates(text, day.year if day else None)
+    if day is not None and any(at == day for at, _ in dates):
+        return None
+    if not any(_says(said, term) for term in here):
+        for place in _PLACE.findall(text):
+            words = set(norm(place).split())
+            if not words & NO_PLACE:
+                return " ".join(place.split())
+    if day is None:
+        return None
+    return next((label for at, label in dates if abs((at - day).days) > REPORT_DAYS), None)
 
 
 def in_window(
@@ -911,9 +1103,7 @@ def context_reason(
     signals = _topic_signals(card) if commentary else set()
     named = _named_words(card)
     matched = {term for term in event_terms(card) if term not in named and _says(said, term)}
-    if _event_match(matched, _terms(card.event) - named) and _commentary_event_ok(
-        said, matched, signals
-    ):
+    if _says_event(said, card) and _commentary_event_ok(said, matched, signals):
         return None
     if commentary:
         for related in card.related:

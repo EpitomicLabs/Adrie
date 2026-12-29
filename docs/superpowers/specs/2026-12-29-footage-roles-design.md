@@ -80,9 +80,10 @@ so a story can grow into "it has happened before". The viewer must never take on
 
 ## Decisions made while planning
 
-- **How the role travels.** `relation = "context"` is stored with the candidate. Beyond footage it
-  travels as the opening of the description (`CONTEXT_NOTE`), as "Background" and "Another moment"
-  do. A stored content set has a checksum and an older image refuses unknown fields, so a new field
+- **How the role travels.** As the opening of the description (`CONTEXT_NOTE`), as "Background" and
+  "Another moment" do. Approach A was wrong about the column: `relation` has a CHECK with four values
+  (`migrations/editor/0035_footage_relation.sql`), so PostgreSQL would refuse `context`, while the
+  SQLite tests took it. The relation keeps its old values and no migration is needed. A stored content set has a checksum and an older image refuses unknown fields, so a new field
   there would need a rollback of run data. `footage_role()` reads the note in one place, and code
   enforces the footage part from it.
 - **The operator's choice** is kept with the draft, not with the run, and wins over the note.

@@ -20,6 +20,7 @@ from adrie_control_plane.footage.context import (
     angle_of,
     another_event,
     background_report,
+    before_event,
     card_material,
     card_names,
     card_objects,
@@ -34,8 +35,10 @@ from adrie_control_plane.footage.context import (
     names_discussed_with_context,
     names_subject,
     norm,
+    own_report,
     planned_angles,
     same_event,
+    separate_event,
     strip_names,
     subject_names,
     tells_event,
@@ -1156,3 +1159,88 @@ def test_a_job_still_names_a_person_nobody_accuses() -> None:
         event="Pedagang membawa barang dagangan di KRL",
     )
     assert names_subject(norm("Suasana KRL jadi pasar, pedagang menuju Jakarta"), trader)
+
+
+def test_the_street_of_an_accused_story_is_not_its_event() -> None:
+    # 2026-12-29: "Depok" and "Margonda" alone passed 33 clips of that street as the event, among
+    # them another fight and another accident.
+    for other in (
+        "Pagi hari di Jalan Margonda, Depok. Lalu lintas mulai ramai",
+        "Pemotor serobot trotoar di Margonda, Depok, lalu memprotes warga",
+    ):
+        assert context_reason(other, TAXI) == "story"
+    assert context_reason("Tabrakan taksi di Margonda Depok, sopir pukul warga", TAXI) is None
+
+
+def test_a_street_still_tells_a_story_that_accuses_nobody() -> None:
+    flood = ContextCard(event="Banjir di Jalan Margonda, Depok", place="Jalan Margonda, Depok")
+    assert context_reason("Jalan Margonda Depok tergenang", flood) is None
+
+
+def test_a_clip_from_before_the_event_does_not_tell_it() -> None:
+    card = TAXI.model_copy(update={"when": "Rabu, 28 Desember 2026, pukul 20.02"})
+    assert before_event("2026-12-20T03:00:00Z", card)
+    assert not before_event("2026-12-28T13:20:00Z", card)
+    assert not before_event(None, card)
+    assert not before_event("2026-12-20T03:00:00Z", TAXI)  # the card gives no day
+
+
+ALIKE = TAXI.model_copy(
+    update={
+        "when": "Rabu, 28 Desember 2026, pukul 20.02",
+        "related": [
+            RelatedEvent(
+                kind="alike",
+                event="Insiden lain",
+                query="taksi biru laut viral",
+                shares="Biru Laut",
+            )
+        ],
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("caption", "label"),
+    [
+        ("Taksi Biru Laut tertabrak kereta di Bekasi Timur", "Bekasi Timur"),
+        (
+            "Aksi sopir taksi #birulaut ugal-ugalan di kawasan Gelora Bung Karno",
+            "Gelora Bung Karno",
+        ),
+        ("Insiden taksi Biru Laut pada 27 April 2026 jadi sorotan", "27 April 2026"),
+        # The same street on another day is another event; on no day at all nobody can tell.
+        ("Taksi Biru Laut menabrak pagar di Margonda, 3 Mei 2026", "3 Mei 2026"),
+        ("Taksi Biru Laut menabrak mobil di Margonda", None),
+        ("Taksi Biru Laut menabrak mobil 28 Desember 2026", None),
+        ("Taksi Biru Laut menabrak mobil, viral di media sosial", None),
+        ("Promo taksi Biru Laut di Bekasi Timur", None),
+        ("Taksi kuning tertabrak kereta di Bekasi Timur", None),
+        ("Daftar nama penipu taksi Biru Laut, insiden di Bekasi", None),
+        ("Sopir Taksi Biru Laut Mabuk Bikin Ribut Di Jalan. Viral", None),
+    ],
+)
+def test_an_alike_event_is_context_only_when_it_says_where_or_when(
+    caption: str, label: str | None
+) -> None:
+    assert separate_event(caption, ALIKE) == label
+
+
+def test_a_card_without_an_alike_search_has_no_context() -> None:
+    assert separate_event("Taksi Biru Laut tertabrak kereta di Bekasi Timur", TAXI) is None
+
+
+def test_the_card_prompt_asks_for_an_alike_event() -> None:
+    for word in ('"alike"', '"shares"'):
+        assert word in CARD_PROMPT, word
+
+
+def test_an_own_post_about_the_event_needs_no_name() -> None:
+    # The poster's first post named neither taxi nor street, only what was done (2026-12-29).
+    card = TAXI.model_copy(update={"spoken": ["taksi", "nabrak", "nonjok"]})
+    main = "2026-12-29T04:54:00Z"
+    words = "KELAKUAN SUPIR KAYAK PREMAN. DIA YG NABRAK, DIA YG NONJOK!"
+    assert own_report(words, "2026-12-28T13:20:00Z", main, card)
+    assert not own_report(words, "2026-12-20T13:20:00Z", main, card)  # too long before
+    assert not own_report(words, None, main, card)
+    assert not own_report("Survived the flight marathon", "2026-12-28T13:20:00Z", main, card)

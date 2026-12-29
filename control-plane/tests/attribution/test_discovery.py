@@ -470,3 +470,11 @@ async def test_a_proxy_failure_reports_the_leased_proxy() -> None:
     lease = AccountLease("a", "tiktok", PROXIED, datetime(2026, 10, 14, tzinfo=UTC), "p-1")
     await StoreLeases(store).release(lease, "proxy_failed", "auth_failed")  # type: ignore[arg-type]
     assert store.extra == {"proxy_result": "auth_failed", "proxy_id": "p-1"}
+
+
+async def test_a_short_threads_listing_spends_no_account() -> None:
+    # A signed-out Threads profile shows only its latest posts; only a refusal is worth a lease.
+    fake, leases = FakeDiscovery(_result(_videos(2)), _result([])), FakeLeases("fallback")
+    discoverer = ProfileDiscoverer({"threads": fake.factory}, leases=leases)  # type: ignore[arg-type]
+    listing = await discoverer.creator("threads", SOURCE, 30)
+    assert len(listing.videos) == 2 and fake.built_with == [None]

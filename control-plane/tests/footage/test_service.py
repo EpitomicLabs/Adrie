@@ -6011,3 +6011,149 @@ async def test_a_stuck_comparison_does_not_hold_the_run(
         _shown_build(store, tmp_path, monkeypatch, clip, recordings=[clip], downloader=Stuck()), 10
     )
     assert rows["perekam"].reason == "story"
+
+
+# Footage roles: another incident is context, the poster's own posts are the story (2026-12-29).
+
+
+def _taxi() -> Any:
+    from adrie_control_plane.footage.context import CardPerson, ContextCard
+
+    return ContextCard(
+        people=[CardPerson(name="supir taksi zz5570", role="terduga")],
+        event="Tabrakan dan pemukulan oleh supir taksi ZZ5570 di Kemang Raya",
+        place="Kemang Raya",
+        when="12 Oktober 2026",
+        spoken=["nabrak", "nonjok"],
+        queries=["supir taksi zz5570 kemang"],
+        related=[
+            {  # type: ignore[list-item]
+                "kind": "alike",
+                "event": "Insiden taksi lain",
+                "query": "taksi Biru Laut insiden",
+                "shares": ["Biru Laut"],
+            }
+        ],
+    )
+
+
+def _alike_hits(*videos: DiscoveredVideo) -> Search:
+    return Search(_hits(*videos, query="taksi Biru Laut insiden"))
+
+
+ALIKE = "Taksi Biru Laut tertabrak kereta di Bekasi Timur"
+
+
+async def test_another_incident_is_kept_as_context_twice_at_most(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    from adrie_control_plane.domain.prompts import CONTEXT_NOTE
+    from adrie_control_plane.domain.studio_imports import footage_role
+
+    judge = Judge()
+    library: list[Any] = []
+    store.add_library = lambda *a: library.append(a)  # type: ignore[method-assign]
+    store.workspace_of = lambda _workflow: "ws"  # type: ignore[method-assign]
+    own = _video(1, caption="Supir taksi zz5570 nabrak mobil di Kemang Raya")
+    rest = [
+        _video(2, caption=ALIKE),
+        _video(3, caption="Sopir taksi Biru Laut ugal-ugalan di Senayan"),
+        _video(4, caption="Taksi Biru Laut terbakar di Tebet"),
+        _video(5, caption="Taksi Biru Laut nabrak mobil, viral"),  # says neither where nor when
+    ]
+    search = Search(
+        {
+            ("tiktok", "supir taksi zz5570 kemang"): [own],
+            ("tiktok", "taksi Biru Laut insiden"): rest[:2] + rest[3:],
+            ("youtube", "supir taksi zz5570 kemang"): [rest[2]],
+        }
+    )
+    await _builder(
+        store,
+        search=search,
+        judge=judge,
+        card=Cards(_taxi()),
+        faces=Faces({_url(1)}),  # nobody else shows the driver's face
+        context_enabled=True,
+    ).build(_face_inputs(tmp_path))
+    rows = {c.url: c for c in store.candidates("wf_a")}
+    admitted = store.admitted("wf_a")
+    context = [c for c in admitted if footage_role(c.description) == "context"]
+    assert rows[_url(1)].status == "admitted" and rows[_url(1)] not in context
+    # What PostgreSQL's check takes (0035); SQLite would store anything.
+    assert {c.relation for c in admitted} <= {"related", "same_event", "discusses", "unknown"}
+    assert len(context) == 2 and len(admitted) == 3
+    assert all((c.description or "").startswith(f"{CONTEXT_NOTE} (") for c in context)
+    assert (rows[_url(5)].status, rows[_url(5)].reason) == ("rejected", "story")
+    # It is asked for as the other incident, and never filed under this story's names.
+    assert "Insiden taksi lain" in judge.calls
+    assert {clip.url for _, _, clip in library} == {_url(1)}
+
+
+async def test_a_context_clip_that_shows_the_posts_own_event_is_refused(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    same = FootageAnswer(
+        kind="footage", shows_object="yes", description="A taxi.", same_event="yes"
+    )
+    await _builder(
+        store,
+        search=_alike_hits(_video(2, caption=ALIKE)),
+        judge=Judge({"Insiden taksi lain": same}),
+        card=Cards(_taxi()),
+        context_enabled=True,
+    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    assert {c.url: c.reason for c in store.candidates("wf_a")}[_url(2)] == "same_event"
+
+
+async def test_round_two_keeps_the_first_alike_search(store: FootageStore, tmp_path: Path) -> None:
+    from adrie_control_plane.domain.studio_imports import footage_role
+    from adrie_control_plane.footage.service import _Build
+
+    refined = _taxi().model_copy(update={"related": []})
+    await _builder(
+        store,
+        search=_alike_hits(_video(2, caption=ALIKE)),
+        card=Cards(_taxi(), refined),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    (row,) = store.candidates("wf_a")
+    assert row.status == "admitted" and footage_role(row.description) == "context"
+    # A retry counts it again, so the cap holds.
+    state = _Build()
+    _builder(store)._recount(row, [], state)
+    assert state.context == {row.url}
+
+
+def _taxi_post(n: int, caption: str, published: str, images: int) -> DiscoveredPhoto:
+    return DiscoveredPhoto(
+        post_id=f"POST{n}",
+        owner_handle="akun",
+        canonical_url=f"https://www.threads.com/@akun/post/POST{n}",
+        caption=caption,
+        published_at=published,
+        image_urls=[f"https://cdn.example/{n}-{i}.jpeg" for i in range(1, images + 1)],
+    )
+
+
+async def test_the_posters_own_threads_photos_of_the_event_are_the_story(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    report = _report(slides=1, platform="threads")
+    day = "2026-10-12T14:00:00Z"
+    report = report.model_copy(
+        update={"post": report.post.model_copy(update={"published_at": "2026-10-13T04:00:00Z"})}
+    )
+    card = _taxi()
+    told = _taxi_post(1, "DIA YG NABRAK, DIA YG NONJOK!", day, images=4)
+    other = _taxi_post(2, "Survived the flight marathon", day, images=1)
+    ports = _creator(CreatorListing(videos=[], photos=[other, told]))
+    await _builder(store, card=Cards(card), context_enabled=True, **ports).build(
+        _inputs(tmp_path, report)
+    )
+    assert ports["creator"].calls == [("threads", "akun", 24)]
+    images = store.admitted("wf_a", "image")
+    assert [c.url for c in images] == [f"{told.canonical_url}#photo={n}" for n in (1, 2, 3)]
+    assert ports["photos"].calls == [f"https://cdn.example/1-{n}.jpeg" for n in (1, 2, 3)]
+    rows = {c.url: c.reason for c in store.candidates("wf_a")}
+    assert rows[str(other.canonical_url)] == "story"
