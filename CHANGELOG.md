@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Say the title as the first sentence
+
+- Branch `feat/spoken-title`, on top of `feat/wider-footage`. The operator approved the design and work up to a local commit on 2026-12-29 ([design](docs/superpowers/specs/2026-12-29-spoken-title-design.md)). Split between Claude (stored fields, integration, rollback), Codex (script and timeline) and Antigravity (drawing and approval screen).
+- **Now**, in Style A and Style B, the script writes one opening sentence. The voice says it first and the top of the video shows it word by word as it is said, with one word in amber. A second request checks it against the facts.
+- **Approval** shows the sentence, the words of the source behind it, one other wording and a field for the operator's own. A story that speaks of an accusation asks for a careful read. The voice is made only after that, from the approved text.
+- **Why a person decides:** no model tried met the bar for checking an opening alone. On 28 hard stories the check raised the usable sentences from 14 to 21, but 7 still said more than the facts; the four other setups gave 19 to 21 usable ones (measurements in the design).
+- The old still title is hidden while the spoken one is there, and stays when a person wrote or locked it, or when the voice's words do not match the sentence.
+- **Found while joining the parts:** a sentence of 55 characters took five lines at 84 px, so the size now follows the font's own letter widths (three lines; 42 of 74 stored sentences keep 84 px). Drafts on an older revision of a built-in style would have lost Studio's live preview.
+- **Independent reviews.** Codex (front end, rollback) gave 6 findings, 4 fixed: an edited title was not drawn, Tab changed the chosen opening, a typed opening outlived a refusal, the price ignored the choice. Antigravity (back end) gave 11, 9 fixed: a sentence said twice or cut at "Dr." and "...", a black start after the title was deleted, a person's lock, hide or move undone by a new voice, a checked alternative thrown away. Each fix has a test that failed first. Replayed on 118 stored beats, no word was lost or doubled.
+- **Kept:** an emoji counts as two of the 72 characters in the field; one word of 72 wide letters takes four lines; a main title that was only moved is still replaced; a typed opening that makes a beat pass 2,000 characters is refused with the wrong reason. A kinetic caption whose text is edited in Studio still draws the old words, as before this change.
+- **Rollback:** an older image refuses data that used the spoken title. Run `scripts/ops/spoken-title-rollback.sql` first. Tried with a stored draft and the code of the deployed `1d8addbe`: draft, script, earlier script and style were refused before it and read after it.
+- **Checks:** Python 6,406 passed and 271 skipped, 249 on PostgreSQL, dashboard 2,306, composition 51; types, build, ruff and lint without errors. The 26 renderer tests that need ffmpeg fail on Windows with and without this branch and pass in the renderer image. The first 15 s of a stored draft were rendered with its old voice.
+- **Not checked:** a new voice reading an opening, the quality of the other wording, and whether viewers prefer the result. The operator chose the look on two stored drafts.
+- **Also on the VPS** since 2026-12-29 05:52 UTC: `1d8addbe` (`feat/wider-footage`), database 0044.
+- **Next steps** — Push, pull request, deploy (with the rollback script at hand) and one new run on the operator's link, each with their yes. Merge after #224, #225 and #226.
+
 ## 2026-12-29 - Look beside the event for footage of people
 
 - Branch `feat/wider-footage`. Design and work up to a local commit approved by the operator on 2026-12-29 ([design](docs/superpowers/specs/2026-12-29-wider-footage-design.md)). Split between Claude (card rules), Codex (queues and library) and Antigravity (script).
