@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,6 +18,7 @@ from adrie_control_plane.footage.context import (
     CardPerson,
     ContextCard,
     RelatedEvent,
+    alike_event,
     angle_of,
     another_event,
     background_report,
@@ -31,6 +33,7 @@ from adrie_control_plane.footage.context import (
     has_event_term,
     in_window,
     lists_accused,
+    named_company,
     names_angle_person,
     names_discussed_with_context,
     names_subject,
@@ -1212,6 +1215,13 @@ ALIKE = TAXI.model_copy(
             "Gelora Bung Karno",
         ),
         ("Kecelakaan taksi Biru Laut pada 27 April 2026 jadi sorotan", "27 April 2026"),
+        # The town behind an estate's name comes before a place the caption recalls.
+        (
+            "Taksi Biru Laut kecelakaan di kawasan Metland Cyber City, Tangerang, Banten. Mei lalu"
+            " taksinya tertabrak kereta di Bekasi Timur",
+            "Tangerang",
+        ),
+        ("Taksi Biru Laut kecelakaan di Rumah Tersangka, Korban Selamat", None),
         # An incident of no told kind may be another kind of case (operator, 2026-12-30).
         ("Insiden taksi Biru Laut pada 27 April 2026 jadi sorotan", None),
         # The same street on another day is another event; on no day at all nobody can tell.
@@ -1441,3 +1451,82 @@ def test_a_theft_or_a_snatching_is_no_robbery(told: str) -> None:
     card = ContextCard(event="Pria merampok gerai Biru Laut", related=[alike])
     assert separate_event(f"{told} Biru Laut di Bekasi", card) is None
     assert separate_event("Biru Laut dirampok di Bekasi", card) == "Bekasi"
+
+
+def _shared(own: list[str], *others: dict[str, Any], **card: Any) -> ContextCard:
+    alike = {"kind": "alike", "event": "Insiden serupa", "query": "supir taksi arogan"}
+    return ContextCard.model_validate(
+        {
+            "event": "Tabrakan dan pemukulan oleh supir taksi ZZ5570 di Jalan Margonda, Depok",
+            "place": "Jalan Margonda, Depok",
+            "related": [{**alike, "shares": own}, *others],
+            **card,
+        }
+    )
+
+
+PROFILE = {
+    "kind": "person",
+    "event": "Profil layanan taksi Birulaut Indonesia",
+    "query": "layanan taksi birulaut",
+    "shares": ["birulaut", "birulautindonesia"],
+}
+
+
+def test_a_kind_of_thing_is_no_company_and_its_neighbour_names_it() -> None:
+    # wf_8b4d1954: the alike search shared "armada taksi", the company stood one line below, and
+    # ten clips of the company's other accidents were refused.
+    alike = alike_event(_shared(["taksi", "armada taksi"], PROFILE))
+    assert alike is not None and alike.shares == ["Birulaut"]
+    assert alike.query == "Birulaut supir taksi arogan"  # a search without the name finds others
+
+
+def test_an_alike_search_that_names_its_company_stays_as_it_is() -> None:
+    card = _shared(["taksi", "Kopi Senja", "taksi biru"], PROFILE)
+    alike = alike_event(card)
+    assert alike is not None and alike.shares == ["Kopi Senja", "taksi biru"]
+    assert alike.query == "Kopi Senja supir taksi arogan"
+    assert ContextCard.model_validate(card.model_dump()) == card  # read back unchanged
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {**PROFILE, "shares": ["armada taksi listrik", "Taksi Listrik"]},
+        {**PROFILE, "shares": ["supir"]},  # a plain word no text of the card writes as a name
+        {**PROFILE, "shares": ["Polres Depok"]},  # stands in the news of any case
+        {**PROFILE, "shares": ["Budi Santoso"]},  # one of the people
+    ],
+)
+def test_a_neighbour_that_names_no_company_lends_nothing(other: dict[str, Any]) -> None:
+    people = [{"name": "Budi Santoso", "role": "korban"}]
+    card = _shared(["armada taksi"], other, people=people)
+    assert alike_event(card) is None
+    assert separate_event("Taksi Biru Laut tertabrak kereta di Bekasi Timur", card) is None
+
+
+@pytest.mark.parametrize(
+    "written", ["Biru Laut", "#birulaut", "BiruLaut", "biru_laut", "Biru-Laut"]
+)
+def test_a_company_is_found_however_its_name_is_spaced(written: str) -> None:
+    for name in ("Biru Laut", "Birulaut"):
+        card = _shared([name])
+        assert separate_event(f"Taksi {written} tertabrak kereta di Tebet", card) == "Tebet"
+        assert separate_event(f"Taksi tertabrak kereta di {written} Tebet", card) == "Tebet"
+        assert separate_event("Taksi biru di laut tertabrak kereta di Tebet", card) is None
+
+
+@pytest.mark.parametrize(
+    ("material", "kept"),
+    [
+        ('{"caption": "Taksi ini ugal\\nBirulaut lagi"}', True),
+        ('{"caption": "tolong @id.birulaut"}', True),
+        ('{"caption": "Taksi ini ugal di jalan"}', False),
+        ('{"caption": "Kampung Birulautan"}', False),
+    ],
+)
+def test_a_company_the_post_never_names_is_searched_for_nothing(material: str, kept: bool) -> None:
+    card = _shared(["Birulaut", "Biru Laut Taxi"], PROFILE)
+    named = named_company(card, material)
+    assert (alike_event(named) is not None) is kept
+    assert [r for r in named.related if r.kind != "alike"] == [card.related[1]]

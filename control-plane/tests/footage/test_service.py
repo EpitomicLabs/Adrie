@@ -6055,6 +6055,15 @@ def _alike_hits(*videos: DiscoveredVideo) -> Search:
 ALIKE = "Taksi Biru Laut tertabrak kereta di Bekasi Timur"
 
 
+def _tagged(inputs: FootageInputs) -> FootageInputs:
+    """The post names the company, as a card may only then search for its other incidents."""
+    from dataclasses import replace
+
+    post = inputs.report.post
+    post = post.model_copy(update={"text": f"{post.text} @id.birulaut"})
+    return replace(inputs, report=inputs.report.model_copy(update={"post": post}))
+
+
 async def test_another_incident_is_kept_as_context_twice_at_most(
     store: FootageStore, tmp_path: Path
 ) -> None:
@@ -6087,7 +6096,7 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
         faces=Faces({_url(1)}),  # nobody else shows the driver's face
         reader=Reader(Kemang="story", Biru="alike"),
         context_enabled=True,
-    ).build(_face_inputs(tmp_path))
+    ).build(_tagged(_face_inputs(tmp_path)))
     rows = {c.url: c for c in store.candidates("wf_a")}
     admitted = store.admitted("wf_a")
     context = [c for c in admitted if footage_role(c.description) == "context"]
@@ -6124,7 +6133,7 @@ async def test_a_searched_clip_must_tell_the_story_to_the_reader(
         card=Cards(_taxi()),
         reader=reader,
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_tagged(_inputs(tmp_path)))
     rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
     assert rows[_url(1)][0] == "admitted"
     assert rows[_url(2)] == ("rejected", "story")
@@ -6193,7 +6202,7 @@ async def test_another_incident_needs_the_words_and_the_reader(
         card=Cards(_taxi()),
         reader=reader,
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_tagged(_inputs(tmp_path)))
     (row,) = store.candidates("wf_a")
     if kept:
         assert row.status == "admitted"
@@ -6219,7 +6228,7 @@ async def test_a_context_clip_posted_before_the_event_says_it_is_earlier(
         card=Cards(_taxi()),
         reader=Reader(Biru="alike"),
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_tagged(_inputs(tmp_path)))
     notes = {c.url: (c.description or "").split(":")[0] for c in store.admitted("wf_a")}
     assert notes == {
         _url(2): f"{CONTEXT_NOTE} (Bekasi Timur; earlier)",
@@ -6240,7 +6249,7 @@ async def test_a_context_clip_that_shows_the_posts_own_event_is_refused(
         card=Cards(_taxi()),
         reader=Reader(Biru="alike"),
         context_enabled=True,
-    ).build(_inputs(tmp_path, _video_main(tmp_path)))
+    ).build(_tagged(_inputs(tmp_path, _video_main(tmp_path))))
     assert {c.url: c.reason for c in store.candidates("wf_a")}[_url(2)] == "same_event"
 
 
@@ -6255,13 +6264,31 @@ async def test_round_two_keeps_the_first_alike_search(store: FootageStore, tmp_p
         card=Cards(_taxi(), refined),
         reader=Reader(Biru="alike"),
         context_enabled=True,
-    ).build(_inputs(tmp_path))
+    ).build(_tagged(_inputs(tmp_path)))
     (row,) = store.candidates("wf_a")
     assert row.status == "admitted" and footage_role(row.description) == "context"
     # A retry counts it again, so the cap holds.
     state = _Build()
     _builder(store)._recount(row, [], state)
     assert state.context == {row.url}
+
+
+@pytest.mark.parametrize("refined", [False, True])
+async def test_a_company_nobody_names_brings_no_other_incidents(
+    store: FootageStore, tmp_path: Path, refined: bool
+) -> None:
+    # The model may only name a company from the post, or later from titles on this story.
+    first = _taxi().model_copy(update={"related": []}) if refined else _taxi()
+    search = _alike_hits(_video(2, caption=ALIKE))
+    await _builder(
+        store,
+        search=search,
+        card=Cards(first, _taxi() if refined else None),
+        reader=Reader(Biru="alike"),
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    assert store.admitted("wf_a") == []
+    assert "taksi Biru Laut insiden" not in _searched(search)
 
 
 def _taxi_post(n: int, caption: str, published: str, images: int) -> DiscoveredPhoto:

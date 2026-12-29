@@ -95,6 +95,7 @@ from adrie_control_plane.footage.context import (
     in_window,
     keep_story,
     lists_accused,
+    named_company,
     named_suspect,
     names_angle_person,
     names_discussed_with_context,
@@ -1130,7 +1131,7 @@ class FootageBuilder:
                 # A commentary is a person who talks in a video. A written opinion read as one let
                 # suspects of other cases into its story (wf_800b34e3).
                 card = card.model_copy(update={"main_kind": "incident"})
-            card = _repost_card(card, inputs.attribution, reposter)
+            card = named_company(_repost_card(card, inputs.attribution, reposter), material)
         if card is None or not card_names(card):
             logger.warning("footage context card unavailable; object queries")
             return None
@@ -1321,6 +1322,8 @@ class FootageBuilder:
             ]
             refined = grounded_card(keep_story(refined, card, named_by), card, named_by)
             refined = _repost_card(refined, attribution, reposter)
+            first = f"{card.event} {card.place} {card.notes}"
+            refined = named_company(refined, "\n".join([first, *named_by]))
         if refined is None or not card_names(refined):
             await asyncio.to_thread(
                 self._store.set_context, workflow, {**card.model_dump(), REFINED: True}
