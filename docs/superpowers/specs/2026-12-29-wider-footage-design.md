@@ -93,7 +93,9 @@ is filed under the angle first, then tested by section 4.
 A clip from an angle's search counts as the **event** when its caption names `people[0]` and another
 person of the card, or says a word of the event that is not in the place, the names or that angle's
 own words. A clip from an event search is the event. Either way, a clip published more than 30 days
-before the post is never the event: it is another moment.
+before the post is never the event: it is another moment. Two cases were settled while building: an
+account's own upload, found by no search, is the event only when its caption tells it; and a clip that
+Vision says shows the main video's own scene gets no note, whatever its date.
 
 The caption part was replayed on the 121 passing clips of the last two runs and agreed with a check
 by hand-written words on 119. Both runs tell one story, so other stories are not checked.

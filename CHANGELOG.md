@@ -12,7 +12,9 @@ All notable changes to this project will be documented in this changelog.
 - The library stores such a clip under the names its caption says, not under everyone on the card, and gives a wide story 2 clips at most.
 - A person the post accuses stays accused when round two's titles leave the accusation out. Accused and commentary stories keep the searches and rules they had.
 - **Replay on stored clips:** the test for "this is the event" agreed with a check by hand on 119 of 121 clips, all of one story. The rules would apply to 20 of the 44 stored runs.
-- **Checks:** the tests failed first. Python 6,346 passed and 270 skipped, ruff clean. **Not checked:** what a real model writes as angles and links, and whether viewers find the edit better.
+- **Independent review** (Antigravity) gave seven findings. Five were confirmed and fixed: the capital that opens the event ("Pertemuan ...", 10 of 20 stored cards) no longer makes a clip the event; an account's own upload is judged by its caption; a reused library clip of a short event is no longer called another moment; groups of three letters and groups written into an alias count; a carousel's retry gives its place back.
+- Kept on purpose: an older clip that Vision says shows the main video's own scene gets no note. Deferred: the library picks its 2 clips before checking them, so two refused ones leave none.
+- **Checks:** the tests failed first. Python 6,353 passed and 270 skipped, ruff clean. **Not checked:** what a real model writes as angles and links, and whether viewers find the edit better.
 - **Next steps** — Push, deploy and one new run on the operator's link, each with their yes; then compare the clips with the last run. Merge after #224 and #225.
 
 ## 2026-12-29 - Judge the next clip as soon as a slot is free
