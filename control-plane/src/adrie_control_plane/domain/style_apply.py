@@ -180,8 +180,17 @@ def style_operations(
                 )
             )
 
+    title_ends = {
+        beats[c.clip_id]: c.end_frame
+        for c in document.clips
+        if isinstance(c, TimelineCaptionClip)
+        and c.style_slot == "title_build"
+        and c.clip_id in beats
+        and not c.hidden
+    }
+
     def card(beat: BeatId, text: str, start: int, duration: int) -> None:
-        if text_track is None:
+        if text_track is None or duration <= 0:
             return
         operations.append(
             AddTextClip(
@@ -455,6 +464,7 @@ def style_operations(
             bool(line)
             and spoken is None
             and span.beat != "hook"
+            and span.beat not in title_ends
             and template.cuts.card_between_facts
             and not template.cuts.planned
             and text_track is not None
@@ -607,7 +617,8 @@ def style_operations(
                 )
                 if starts:
                     at = max(span.start_frame, min(starts[min(2, len(starts) - 1)], end - length))
-            card(span.beat, line, at, length)
+            at = max(at, title_ends.get(span.beat, 0))
+            card(span.beat, line, at, min(length, end - at))
 
         if look.heading_place is not None:
             operations.extend(
@@ -632,7 +643,9 @@ def style_operations(
             style_slot=template.captions.style,
         )
         for clip in document.clips
-        if isinstance(clip, TimelineCaptionClip) and not clip.locked
+        if isinstance(clip, TimelineCaptionClip)
+        and not clip.locked
+        and clip.style_slot != "title_build"
     )
     operations.append(
         SetDocumentStyle(

@@ -1089,3 +1089,92 @@ def test_footage_with_no_main_video_under_it_still_ducks() -> None:
     footage = clip(document, "clip_footage_000")
     assert footage.volume_keyframes != MUTED
     assert PRESET.duck_volume in {key.volume for key in footage.volume_keyframes}
+
+
+def test_spoken_title_takes_only_the_opening_words() -> None:
+    voice = voiced("hook", 4, "“Naik 1.200… naik!” Lalu")
+    result = narrate_document(
+        draft(), [voice], [], PRESET, ROLES, opening="[curious] naik 1.200 naik", accent="NAIK"
+    )
+    title = clip(result, "clip_title_narration_hook")
+    assert (title.from_frame, title.end_frame, title.style_slot) == (6, 96, "title_build")
+    assert (title.ownership, title.source_role) == ("ai_managed", "hook")
+    (cue,) = title.cues
+    assert (cue.from_frame, cue.duration_in_frames) == (0, 90)
+    assert [(word.from_frame, word.text, word.accent) for word in cue.words] == [
+        (0, "“Naik", True),
+        (30, "1.200…", False),
+        (60, "naik!”", False),
+    ]
+    captions = clip(result, "clip_caption_narration_hook")
+    assert captions.track_id == title.track_id
+    assert captions.from_frame + captions.cues[0].from_frame == title.end_frame
+    assert captions.cues[0].text == "Lalu"
+
+
+def test_opening_alone_and_unchanged_voice_keep_the_title_correction() -> None:
+    voice = voiced("main", 2, "Satu dua.")
+    preset = NarrationPreset(lead_in_seconds=0.1)
+    result = narrate_document(draft(), [voice], [], preset, ROLES, opening="Satu dua")
+    title = clip(result, "clip_title_narration_main")
+    assert title.end_frame == clip(result, "clip_narration_main").end_frame
+    assert title.from_frame == clip(result, "clip_hook").end_frame + 3
+    assert all(c.clip_id != "clip_caption_narration_main" for c in result.clips)
+    # A title carries no full stop; the voice still reads one.
+    assert (title.cues[0].text, title.cues[0].words[-1].text) == ("Satu dua", "dua")
+    title.cues[0].text = "Corrected"
+    again = narrate_document(result, [voice], [], preset, ROLES, opening="Satu dua")
+    assert clip(again, title.clip_id).cues == title.cues
+
+
+def test_title_transitions_use_the_previous_lead_and_repage_the_same_voice() -> None:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(source_role="main")
+    result = draft(data)
+    for opening in (None, "satu dua", "satu dua", None, None):
+        result = narrate_document(
+            result, VOICES, [], PRESET, ROLES, headline="News", opening=opening
+        )
+        lead = 6 if opening else LEAD_IN
+        hook = clip(result, "clip_hook")
+        assert (hook.from_frame, hook.end_frame) == (0, lead + 60)
+        main = clip(result, "clip_001")
+        assert (main.heading, main.hidden) == ("News", bool(opening))
+        assert (
+            clip(result, "clip_caption_narration_hook")
+            .cues[0]
+            .text.startswith("tiga" if opening else "satu")
+        )
+        assert sum(c.clip_id.startswith("clip_title_narration_") for c in result.clips) == int(
+            bool(opening)
+        )
+
+
+@pytest.mark.parametrize(
+    "case", ["mismatch", "edited", "hook", "too_many", "too_long", "no_time", "hidden", "truncated"]
+)
+def test_spoken_title_falls_back_to_the_original_cut(case: str) -> None:
+    data = payload()
+    main = next(c for c in data["clips"] if c["clip_id"] == "clip_001")
+    main.update(source_role="main", hidden=case == "hidden")
+    if case == "edited":
+        main.update(ownership="user_edited")
+    if case == "hook":
+        next(c for c in data["clips"] if c["clip_id"] == "clip_hook").update(
+            ownership="user_edited"
+        )
+    text = {"too_many": "a " * 41, "too_long": "a" + "!" * 300}.get(case, "satu dua")
+    voice = voiced("hook", 2, text)
+    if case == "no_time":
+        voice.words[1].start_seconds = 0
+    if case == "truncated":
+        voice.words[1].start_seconds = voice.duration_seconds
+    opening = {"mismatch": "dua", "too_long": "a", "no_time": "satu", "truncated": "satu"}.get(
+        case, text
+    )
+    normal = narrate_document(draft(data), [voice], [], PRESET, ROLES, headline="News")
+    assert (
+        narrate_document(draft(data), [voice], [], PRESET, ROLES, headline="News", opening=opening)
+        == normal
+    )
+    assert clip(normal, "clip_001").hidden == (case == "hidden")

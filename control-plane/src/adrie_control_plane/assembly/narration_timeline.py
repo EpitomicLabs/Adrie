@@ -36,7 +36,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
     VolumeKeyframe,
     frames_left,
 )
-from adrie_control_plane.domain.narration import BEAT_ORDER, BeatId, NarrationPreset, SfxCue
+from adrie_control_plane.domain.narration import BEAT_ORDER, BeatId, NarrationPreset, SfxCue, folded
 from adrie_control_plane.domain.planner import (
     MAX_PHRASE_SECONDS,
     MIN_PHRASE_SECONDS,
@@ -48,6 +48,7 @@ from adrie_control_plane.domain.planner_assign import BeatAssignment, assign_bea
 from adrie_control_plane.domain.story_beats import beat_spans, clip_beats
 from adrie_control_plane.domain.style_apply import (
     PLANNER_CLIP,
+    STYLE_CARD,
     b_roll_overlaps,
     beat_fingerprints,
     style_operations,
@@ -59,10 +60,11 @@ logger = logging.getLogger(__name__)
 NARRATION_PREFIX = "clip_narration_"
 CAPTION_PREFIX = "clip_caption_narration_"
 SFX_PREFIX = "clip_sfx_"
-_LAYER_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, SFX_PREFIX)
+TITLE_PREFIX = "clip_title_narration_"
+_LAYER_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX, SFX_PREFIX)
 #: Rebuilt from the voices on every narration; SFX clips are placed once, then belong to
 #: the operator like any other clip.
-_REBUILT_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX)
+_REBUILT_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX)
 #: The beats the main video plays under.
 BACKGROUND_BEATS: frozenset[str] = frozenset({"hook", "main", "evidence", "reactions"})
 #: A beat's clips carry a role Story mode maps back to the same beat.
@@ -119,14 +121,16 @@ def narrate_document(
     recreated); False keeps the draft's SFX as the operator left them (a re-voice). None
     places them only on a draft that has no narration yet. `headline`, the script's, becomes
     the main title unless a person wrote that title (operator, 2026-11-12)."""
-    if headline:
-        document = _with_headline(document, roles_by_item, headline)
     fps = document.canvas.fps
     lead = math.ceil(preset.lead_in_seconds * fps)
+    short_lead = math.ceil(min(preset.lead_in_seconds, 0.2) * fps)
+    had_title = any(c.clip_id.startswith(TITLE_PREFIX) for c in document.clips)
     voices = {voice.beat: voice for voice in voiced}
     main_tracks = {track.track_id for track in document.tracks if track.kind == "main_video"}
 
-    old_windows = _old_windows(document, lead, main_tracks, roles_by_item)
+    old_windows = _old_windows(
+        document, short_lead if had_title else lead, main_tracks, roles_by_item
+    )
     beats = clip_beats(document, roles_by_item)
     narrated = any(clip.clip_id.startswith(NARRATION_PREFIX) for clip in document.clips)
     previous = {
@@ -152,6 +156,20 @@ def narrate_document(
     new_windows: dict[str, Window] = {}
     cursor = 0
     first_voice = next((beat for beat in present if beat in voices), None)
+    main_title = _main_title(document, beats)
+    title = None
+    # Without an old spoken title, a hidden heading was hidden by the operator.
+    protected = main_title is not None and (
+        main_title.ownership == "user_edited" or (main_title.hidden and not had_title)
+    )
+    if opening and first_voice and not protected:
+        title = _title_cue(voices[first_voice], opening, accent, fps)
+    if title:
+        lead = short_lead
+    elif opening:
+        logger.warning(
+            "spoken title unavailable or main title edited document=%s", document.document_id
+        )
     for beat in present:
         if beat in voices:
             length = math.ceil(voices[beat].duration_seconds * fps)
@@ -210,9 +228,52 @@ def narrate_document(
         if clip.source_role is None and beat is not None:
             # The beat may come only from a scene this change removes: keep it as a role.
             clip = clip.model_copy(update={"source_role": BEAT_ROLE[beat]})
+        if main_title and clip.clip_id == main_title.clip_id:
+            if headline and clip.ownership != "user_edited":
+                clip = clip.model_copy(update={"heading": headline})
+            if title or had_title:
+                clip = clip.model_copy(update={"hidden": bool(title)})
         clips.append(
             _retime(clip, window, assets, voiced_frames, keep_scene.clip_ids, first=not narrated)
         )
+
+    if title and first_voice:
+        # A text clip can move into or out of the opening when the beat is retimed.
+        start = new_windows[first_voice][0] + lead
+        end = start + title.duration_in_frames
+        if any(
+            isinstance(c, TimelineTextClip)
+            and not c.hidden
+            and c.ownership == "user_edited"
+            and c.style_slot not in ("credit", "card")
+            and c.from_frame < end
+            and start < c.end_frame
+            for c in clips
+        ):
+            logger.warning("spoken title overlaps edited text document=%s", document.document_id)
+            return narrate_document(
+                document,
+                voiced,
+                sfx,
+                preset,
+                roles_by_item,
+                place_sfx=place_sfx,
+                intro_frames=intro_frames,
+                style=style,
+                card_lines=card_lines,
+                headline=headline,
+                plan=plan,
+            )
+        # A re-voice can keep a previous card without running the style again.
+        for c in clips:
+            match = STYLE_CARD.fullmatch(c.clip_id)
+            if match and match.group(1) == first_voice and c.from_frame < end:
+                remaining = new_windows[first_voice][1] - end
+                if remaining > 0:
+                    c.from_frame = end
+                    c.duration_in_frames = min(c.duration_in_frames, remaining)
+                else:
+                    c.hidden = True
 
     tracks = {track.track_id: track for track in document.tracks}
     narration_track = _track(tracks, "narration", "Narration")
@@ -260,10 +321,40 @@ def narrate_document(
                 fade_out_frames=fade_out,
             )
         )
+        opening_cue = title if beat == first_voice else None
+        old_title = previous.get(f"{TITLE_PREFIX}{beat}")
+        unchanged = (
+            isinstance(before, TimelineAudioClip) and before.asset_id == voice.asset.asset_id
+        )
+        words = voice.words
+        if opening_cue:
+            words = words[len(opening_cue.words) :]
+            if (
+                unchanged
+                and isinstance(old_title, TimelineCaptionClip)
+                and old_title.duration_in_frames == opening_cue.duration_in_frames
+            ):
+                title_cues = old_title.cues
+            else:
+                title_cues = [opening_cue]
+            clips.append(
+                TimelineCaptionClip(
+                    kind="caption",
+                    clip_id=f"{TITLE_PREFIX}{beat}",
+                    track_id=caption_track,
+                    from_frame=start,
+                    duration_in_frames=opening_cue.duration_in_frames,
+                    ownership="ai_managed",
+                    source_role=role,  # type: ignore[arg-type]
+                    style_slot="title_build",
+                    cues=title_cues,
+                )
+            )
         caption_before = previous.get(f"{CAPTION_PREFIX}{beat}")
         same_voice = (
-            isinstance(before, TimelineAudioClip)
-            and before.asset_id == voice.asset.asset_id
+            unchanged
+            and (old_title.duration_in_frames if old_title else 0)
+            == (opening_cue.duration_in_frames if opening_cue else 0)
             and isinstance(caption_before, TimelineCaptionClip)
             and caption_before.duration_in_frames == length
         )
@@ -272,7 +363,7 @@ def narrate_document(
         cues = (
             caption_before.cues  # type: ignore[union-attr]
             if same_voice
-            else _pages(voice.words, fps, length, page_words)
+            else _pages(words, fps, length, page_words)
         )
         caption_style = (
             caption_before.style_slot
@@ -835,13 +926,59 @@ def _speech(words: Sequence[WordTiming], start: int, length: int, fps: float) ->
     return windows
 
 
-def _with_headline(
-    document: EditDocumentV2, roles_by_item: dict[str, str] | None, headline: str
-) -> EditDocumentV2:
-    """The main title, the first heading of the main beat, reads `headline`; a title a person
-    edited stays theirs."""
-    beats = clip_beats(document, roles_by_item)
-    title = next(
+def _title_cue(
+    voice: VoicedBeat, opening: str, accent: str | None, fps: float
+) -> CaptionCue | None:
+    """Match only whole timed words. The renderer keeps each word after its onset."""
+    wanted = folded(opening)
+    if not wanted:
+        return None
+    length = math.ceil(voice.duration_seconds * fps)
+    length = min(length, voice.asset.duration_in_frames or length)
+    text = ""
+    for count in range(1, min(len(voice.words), 40) + 1):
+        token = voice.words[count - 1].text.strip()
+        text = f"{text} {token}".strip()
+        if not token or len(text) > 300:
+            return None
+        if folded(text) == wanted:
+            break
+    else:
+        return None
+    if count < len(voice.words):
+        next_start = round(voice.words[count].start_seconds * fps)
+        if next_start >= length:  # No frame remains for the next caption.
+            return None
+        length = next_start
+    highlight = folded(accent or "")
+    timed = []
+    for word in voice.words[:count]:
+        start = round(word.start_seconds * fps)
+        if not 0 <= start < length:
+            return None
+        _, end = _word_frames(word, fps, length)
+        marked = bool(highlight) and folded(word.text) == highlight
+        if marked:
+            highlight = ""
+        timed.append(
+            CaptionWord(
+                from_frame=start,
+                duration_in_frames=end - start,
+                text=word.text.strip(),
+                accent=marked,
+            )
+        )
+    last = timed[-1]
+    if last.text.endswith(".") and not last.text.endswith("..") and len(last.text) > 1:
+        # The voice reads a full stop; a title shows none.
+        timed[-1] = last.model_copy(update={"text": last.text[:-1]})
+        text = text[:-1]
+    return CaptionCue(from_frame=0, duration_in_frames=length, text=text, words=timed)
+
+
+def _main_title(document: EditDocumentV2, beats: Mapping[str, str]) -> TimelineTextClip | None:
+    """The first heading of the main beat."""
+    return next(
         (
             clip
             for clip in sorted(document.clips, key=lambda clip: clip.from_frame)
@@ -850,16 +987,6 @@ def _with_headline(
             and clip.style_slot not in ("credit", "card")
         ),
         None,
-    )
-    if title is None or title.ownership == "user_edited" or title.heading == headline:
-        return document
-    return document.model_copy(
-        update={
-            "clips": [
-                clip.model_copy(update={"heading": headline}) if clip is title else clip
-                for clip in document.clips
-            ]
-        }
     )
 
 
