@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Judge the next clip as soon as a slot is free
+
+- Branch `feat/wider-footage`. Work up to a local commit approved by the operator on 2026-12-29; written by Codex, reviewed and trimmed by Claude.
+- **Fault:** clips were judged three at a time and the next three waited for the slowest. In `wf_eb3a615eb1a6b5c0c8aa22a1` 19% of the slot time was idle for that reason, in about 540 s of judging.
+- **Now** a finished check starts the next clip at once. A running clip holds its place in both caps until it is refused. While a burned-in credit waits to be traced no new clip starts, because tracing rewrites the queues. What a clip is judged by did not change.
+- **Not done, with the evidence:** stopping the text read at the first subtitle. The unread frames can still clear it: on 5,111 generated clips whose first frames read "subtitle", 821 full reads disagreed, and the caption check cleared 2 of 4 recorded cases. A credit may also stand on an unread frame.
+- **Also not done:** taking all frames in one pass saved 2 to 3 s on each of three stored clips, but the text read differed on 17 of 24 frames (verdicts the same on 2 of 2 clips). Too little gain for that.
+- **Checks:** three of the four new tests failed on the old loop; the fourth pins the parent's cancellation, which already held. Python 6,316 passed and 270 skipped, ruff clean. The gain on a real run is not measured yet.
+- **Next steps** — Approval of the wider footage design (`docs/superpowers/specs/2026-12-29-wider-footage-design.md`), then build it; push, deploy and a new run each need the operator's yes.
+
 ## 2026-12-29 - Leave fan edits out of the footage
 
 - Branch `feat/wider-footage`, on top of `feat/several-subjects`. The operator decided on 2026-12-29 that fan edits are refused.
