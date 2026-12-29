@@ -15,9 +15,12 @@ All notable changes to this project will be documented in this changelog.
 - **Quotes:** the rule for them keeps 29 of the 31 quotes the two labellers took from captions that blame the taxi. It cannot tell who a quote blames: "menabrak ... sopir taksi", with the driver as the victim, passes when the model misreads it.
 - **Checks:** 6,581 Python tests passed and 274 skipped; Ruff clean; 2,319 dashboard tests, types, lint and build. Seventeen deliberate breaks, at least one per condition, were each caught, and the unbroken control passed.
 - **Known limit:** the word rules are lists. A post that says "kembali" about something else ("kembali berjualan") still opens "again" to an ordinary opening; the fact check and the person who approves are what is left then.
-- **Not checked:** whether the model tells the accused side from the victim, and how the sentence reads. Both need a paid test. Also whether a new Margonda run keeps an earlier clip: the stored draft holds only the same-day one, so it cannot offer this opening.
+- **Paid test** (operator approved; 86 calls, USD 0.0096, bar written before the first call): of 14 captions both labellers call other or unclear, none was accepted as accused, in two rounds; of 14 both call taxi, 11 were, and the quote rule refused the other 3. All 6 captions that are earlier context and blame the taxi were accepted. All 12 openings kept every limit after the check.
+- **Open after the test:** every draft said "taksi hijau", but the fact check cut "hijau" from 9 of 12. The Margonda facts never say it; the word came from the example in the prompt. The operator decides how the side is named.
+- The real post says "saya suapin lagi" (told once more), which passed as ground for "again". A bare "lagi" at the end of a phrase in the post no longer counts.
+- **Not checked:** whether a new Margonda run keeps an earlier clip: the stored draft holds only the same-day one, so it cannot offer this opening. Also how the sentence reads to the operator.
 - **Rollback:** nothing new is stored.
-- **Next steps:** the paid test of this opening; then one script on the Margonda story, and a voice only once the opening is among its choices (operator, 2026-12-29); then push, pull request and deploy, each with its own yes.
+- **Next steps:** the operator's choice of the sentence; then one script on the Margonda story, and a voice only once the opening is among its choices (operator, 2026-12-29); then push, pull request and deploy, each with its own yes.
 
 ## 2026-12-29 - Give footage two roles: this story, or context
 

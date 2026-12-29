@@ -373,8 +373,7 @@ _POINTS = re.compile(
 _AGAIN = re.compile(
     r"\blagi-lagi\b|\b(?:ber|ter)ulang\b|\bkesekian\b|\bagain\b"
     r"|\bkembali (?!menuju|bersama|bersatu|berkumpul|bertemu)(?:ber|ter|di|me)\w+"
-    r"|\b(?:\w*(?:tabrak(?: lari)?|nabrak|pukul|mukul|jadi|ulah|muncul)|viral|kena) lagi\b"
-    r"|\blagi\b(?=\s*(?:$|[,.?!:;]))",
+    r"|\b(?:\w*(?:tabrak(?: lari)?|nabrak|pukul|mukul|jadi|ulah|muncul)|viral|kena) lagi\b",
     re.IGNORECASE,
 )
 #: An opening's own "lagi" and "kembali" are read more strictly, except right before what is

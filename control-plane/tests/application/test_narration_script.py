@@ -1204,6 +1204,8 @@ def test_a_post_that_says_right_now_does_not_say_again() -> None:
     line = "Taksi hijau berulah lagi di Margonda"
     assert unfounded_again(line, ScriptFacts(title="Sopir lagi di jalan, pukul warga"))
     assert unfounded_again(line, ScriptFacts(title="Sopir kini kembali bersama keluarga"))
+    # The Margonda post itself (2026-12-29): told once more, not done once more.
+    assert unfounded_again(line, ScriptFacts(description="Nih saya suapin lagi, buat kalian"))
     assert not unfounded_again(line, ScriptFacts(title="Taksi hijau nabrak lagi di Depok"))
 
 
