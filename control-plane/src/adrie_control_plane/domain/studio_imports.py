@@ -12,6 +12,7 @@ from pydantic import AfterValidator, Field, model_validator
 
 from adrie_control_plane.domain.edit_documents import BodyText, ShortText
 from adrie_control_plane.domain.models import OpaqueId, ProjectId, StrictModel
+from adrie_control_plane.domain.prompts import CONTEXT_NOTE
 
 SourceRole: TypeAlias = Literal[
     "main",
@@ -239,6 +240,15 @@ class SpokenLine(StrictModel):
     end_seconds: float
 
 
+FootageRole = Literal["story", "context"]
+
+
+def footage_role(description: str | None, chosen: FootageRole | None = None) -> FootageRole:
+    """What a footage clip is for: the operator's choice, else what the run found (spec
+    2026-12-29 footage roles)."""
+    return chosen or ("context" if (description or "").startswith(CONTEXT_NOTE) else "story")
+
+
 class StudioMaterial(StrictModel):
     """One inventory item and, when the run's Content Set is readable, where it came from.
 
@@ -266,6 +276,8 @@ class StudioMaterial(StrictModel):
     # A footage item's source caption and what the vision check saw (spec 2026-11-26, 4.1).
     caption: str | None = None
     description: str | None = None
+    # A footage item only: this story, or a separate event (spec 2026-12-29 footage roles).
+    footage_role: FootageRole | None = None
     author: str | None = None
     verdict: Literal["original", "replaced", "unresolved", "none"] | None = None
     ocr_outcome: Literal["clean", "cover", "subtitle", "overlay"] | None = None

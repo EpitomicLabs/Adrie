@@ -1,8 +1,8 @@
 # Footage with two roles: this story, or context
 
 Date: 2026-12-29. Size: a project, in one branch (`feat/footage-roles`, on `feat/carousel-photos`).
-Status: the operator agreed to the two roles and to a small "Kejadian lain" on screen, without month
-or year. This written design waits for their yes.
+Status: approved by the operator on 2026-12-29 to build up to a local commit; push, deploy and a voice
+each need their own yes. On screen: a small "Kejadian lain", without month or year.
 
 ## Intent
 
@@ -77,3 +77,14 @@ so a story can grow into "it has happened before". The viewer must never take on
 - How Venimee marks another event: not found in the two comparison notes.
 - How an older image reads a content set with the new value. The rollback is written and rehearsed
   before any deploy.
+
+## Decisions made while planning
+
+- **How the role travels.** `relation = "context"` is stored with the candidate. Beyond footage it
+  travels as the opening of the description (`CONTEXT_NOTE`), as "Background" and "Another moment"
+  do. A stored content set has a checksum and an older image refuses unknown fields, so a new field
+  there would need a rollback of run data. `footage_role()` reads the note in one place, and code
+  enforces the footage part from it.
+- **The operator's choice** is kept with the draft, not with the run, and wins over the note.
+- **"Kejadian lain"** opens the clip's credit line ("Kejadian lain · @account"). The renderer does
+  not change.
