@@ -285,6 +285,112 @@ def _hits(
     return {("tiktok", query): list(videos)}
 
 
+async def test_rolling_slots_refill_before_the_slow_clip_finishes(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    inputs = _inputs(tmp_path)
+    builder = _builder(store)
+    builder._concurrency = 2
+    rows = [_view(url=str(i)) for i in range(6)]
+    monkeypatch.setattr(store, "candidates", lambda workflow: rows)
+    steps = _steps(monkeypatch)
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def check(workflow: str, root: Path, clip: Any, *args: Any) -> bool:
+        order.append(clip.url)
+        if clip.url == "0":
+            await asyncio.wait_for(release.wait(), 1)
+            order.append("released")
+            return False
+        if clip.url == "3":
+            release.set()
+        return int(clip.url) >= 3
+
+    monkeypatch.setattr(builder, "_timed", check)
+    await builder._check_all(
+        inputs, inputs.report, time.monotonic(), _Build(), ["q"], {}, finalize=False
+    )
+    # Clip 3 fills the second place. Only the slow refusal makes room for clip 4.
+    assert order == ["0", "1", "2", "3", "released", "4"]
+    assert steps == [(i, 6) for i in range(1, 6)]
+
+
+@pytest.mark.parametrize("cancel_parent", [True, False])
+async def test_rolling_cancellation_waits_for_siblings(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_parent: bool
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    inputs = _inputs(tmp_path)
+    builder = _builder(store)
+    rows = [_view(url=str(i)) for i in range(3)]
+    monkeypatch.setattr(store, "candidates", lambda workflow: rows)
+    entered, cleaned = asyncio.Event(), asyncio.Event()
+
+    async def check(workflow: str, root: Path, clip: Any, *args: Any) -> bool:
+        if clip.url == "1":
+            await entered.wait()
+            if not cancel_parent:
+                raise asyncio.CancelledError
+        try:
+            entered.set()
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0)
+            cleaned.set()
+        raise AssertionError("unreachable")
+
+    monkeypatch.setattr(builder, "_timed", check)
+    task = asyncio.create_task(
+        builder._check_all(inputs, inputs.report, time.monotonic(), _Build(), ["q"], {})
+    )
+    await asyncio.wait_for(entered.wait(), 2)
+    if cancel_parent:
+        task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, 1)
+    assert cleaned.is_set()
+
+
+async def test_rolling_displacement_frees_a_place_while_another_check_runs(
+    store: FootageStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adrie_control_plane.footage.service import _Build
+
+    inputs = _inputs(tmp_path)
+    builder = _builder(store)
+    builder._concurrency = 3
+    state = _Build()
+    store.start_run(inputs.workflow_id, [])
+    rows = [_view(url=f"kept{i}", query=str(i // 2), status="admitted") for i in range(6)]
+    rows.extend(_view(url=q, query=q) for q in ("slow", "clean", "0", "extra", "last"))
+    monkeypatch.setattr(store, "candidates", lambda workflow: rows)
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def check(workflow: str, root: Path, clip: Any, *args: Any) -> bool:
+        order.append(clip.url)
+        if clip.url == "slow":
+            await asyncio.wait_for(release.wait(), 1)
+            order.append("released")
+            return False
+        if clip.url == "clean":
+            await asyncio.sleep(0)
+            state.displaced.append("0")
+        if clip.url == "extra":
+            release.set()
+        return True
+
+    monkeypatch.setattr(builder, "_timed", check)
+    await builder._check_all(
+        inputs, inputs.report, time.monotonic(), state, ["slow", "clean", "0", "extra", "last"], {}
+    )
+    assert order == ["slow", "clean", "extra", "released", "last"]
+
+
 def test_select_batch_rounds_across_queries_and_respects_the_caps() -> None:
     from collections import Counter
 

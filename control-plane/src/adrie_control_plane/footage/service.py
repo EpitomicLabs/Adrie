@@ -2164,48 +2164,67 @@ class FootageBuilder:
         total = sum(admitted.values())
         screened = 0
         attempted: Counter[str] = Counter()
-        while total < MAX_FOOTAGE and time.monotonic() - started < self._deadline:
-            batch = select_batch(queues, admitted, total, self._concurrency, per_query, attempted)
-            if not batch:
-                break
-            # A failure (a missing tool) cancels the siblings, so none decides during a retry.
-            outcomes = await _together(
-                self._timed(
-                    workflow,
-                    root,
-                    c,
-                    carousel.get(c.url),
-                    main_hashes,
-                    admitted_hashes,
-                    state,
-                    c.query in people
-                    or c.source == "section"
-                    or (
-                        c.query == OCR_TRACED
-                        and state.card is not None
-                        and is_own_account(c.owner_handle, state.card)
-                    ),
-                )
-                for c in batch
+        deadline = started + self._deadline
+        running: dict[asyncio.Task[bool], str] = {}
+
+        def check(c: CandidateView) -> Coroutine[Any, Any, bool]:
+            return self._timed(
+                workflow,
+                root,
+                c,
+                carousel.get(c.url),
+                main_hashes,
+                admitted_hashes,
+                state,
+                c.query in people
+                or c.source == "section"
+                or (
+                    c.query == OCR_TRACED
+                    and state.card is not None
+                    and is_own_account(c.owner_handle, state.card)
+                ),
             )
-            for candidate, ok in zip(batch, outcomes, strict=True):
-                if ok:
-                    admitted[quota_key(candidate)] += 1
-                    total += 1
-                attempted[quota_key(candidate)] += 1
-                screened += 1
-                await progress.step("footage.screen_clips", n=screened, total=total_pending)
-            for query in state.displaced:  # a cleaner copy took its place (spec 9.4)
-                admitted[query] -= 1
-                total -= 1
-            state.displaced.clear()
-            if state.ocr_credits and (total >= MAX_FOOTAGE or time.monotonic() >= state.deadline):
-                state.origin_counts["budget_skips"] += len(state.ocr_credits)
-                state.ocr_credits.clear()
-            if state.ocr_credits and identity is not None:
-                total_pending += await self._trace_ocr_credits(
-                    workflow, main, identity, state, queues, queued
-                )
+
+        try:
+            # A failure (a missing tool) cancels the siblings, so none decides during a retry.
+            async with asyncio.TaskGroup() as group:
+                while True:
+                    for query in state.displaced:  # a cleaner copy took its place (spec 9.4)
+                        admitted[query] -= 1
+                        total -= 1
+                    state.displaced.clear()
+                    # Tracing can move pending uploads and promote kept recordings. Drain the
+                    # checks first so neither their store rows nor their copy facts change under it.
+                    if state.ocr_credits and not running:
+                        if total >= MAX_FOOTAGE or time.monotonic() >= state.deadline:
+                            state.origin_counts["budget_skips"] += len(state.ocr_credits)
+                            state.ocr_credits.clear()
+                        elif identity is not None:
+                            total_pending += await self._trace_ocr_credits(
+                                workflow, main, identity, state, queues, queued
+                            )
+                    tracing = bool(state.ocr_credits) and identity is not None
+                    if time.monotonic() < deadline and not tracing:
+                        free = self._concurrency - len(running)
+                        for c in select_batch(queues, admitted, total, free, per_query, attempted):
+                            # A running clip holds its place in both caps until it is refused.
+                            query = quota_key(c)
+                            running[group.create_task(check(c))] = query
+                            admitted[query] += 1
+                            attempted[query] += 1
+                            total += 1
+                    if not running:
+                        break
+                    done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+                    for task in done:
+                        query = running.pop(task)
+                        if not task.result():
+                            admitted[query] -= 1
+                            total -= 1
+                        screened += 1
+                        await progress.step("footage.screen_clips", n=screened, total=total_pending)
+        except BaseExceptionGroup as failed:
+            raise failed.exceptions[0] from None
         if carousel:
             await self._report_unused(workflow)
         photos = await asyncio.to_thread(self._store.admitted, workflow, "image")
