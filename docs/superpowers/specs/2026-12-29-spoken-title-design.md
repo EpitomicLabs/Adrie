@@ -41,9 +41,13 @@ headline, because it is one: a single sentence, used by the voice and by the tit
 
 ## Limits
 
-- 55 characters are asked for, 72 accepted; past 55 the letters get smaller, so three lines hold.
+- 55 characters are asked for, 72 accepted. The letters are 84 px, or as much smaller as three lines need,
+  counted with the font's own letter widths: a rendered sentence of 55 characters took five lines at 84 px.
+  Of 74 stored sentences 42 keep 84 px and the smallest is 58 px.
 - The accusation note comes from the words the script uses ("terduga", "diduga", "pelaku"), which the
   accusation rule already requires. On 19 stored stories it missed none of 7 and marked 2 others at times.
 - Not measured: the second wording's quality, and any opening heard with a new voice.
 - New stored fields are written only when used. An older image cannot read a script or draft that uses
-  them, so a rollback has to clear them first.
+  them, so a rollback has to clear them first with
+  `scripts/ops/spoken-title-rollback.sql`. Tried on 2026-12-29 with a real draft and the code of the
+  deployed 1d8addbe: draft, script, earlier script and style were refused before it and read after it.
