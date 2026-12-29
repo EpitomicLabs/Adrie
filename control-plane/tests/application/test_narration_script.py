@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -867,11 +868,38 @@ def test_a_story_arc_changes_only_what_it_asks_for() -> None:
     assert f"- footage: {ns.BEAT_GUIDE['footage']}" in user
     # Added at the end of the contract and before the language line; the last part's guide goes.
     assert arc_system == f"{system}\n\n{ns.ARC_CONTRACT}"
+    words = ns.script_words(NarrationPreset(), FACTS, TRANSCRIPT, story_arc=True)
+    assert words < 135
+    assert f"Length: about {words} words in total ({round(words / 3)} seconds)." in arc_user
+    arc_user = re.sub(r"Length: .*", "Length", arc_user)
+    user = re.sub(r"Length: .*", "Length", user)
     assert arc_user == user.replace(
         f"- footage: {ns.BEAT_GUIDE['footage']}\n", f"- footage: {ns.ARC_FOOTAGE}\n"
     ).replace("Language: ", f"{ns.STORY_ARC}\nLanguage: ", 1)
     # A last part with something of its own on screen keeps its guide.
     assert f"- reactions: {ns.BEAT_GUIDE['reactions']}" in request(["main", "reactions"], True)[1]
+
+
+def test_a_script_with_an_arc_is_as_long_as_its_facts() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    preset = NarrationPreset()  # 45 seconds at 3 words a second
+
+    def words(count: int, *, arc: bool = True, **more: Any) -> int:
+        told = ScriptFacts(title=" ".join(f"k{i}" for i in range(count)), **more)
+        return ns.script_words(preset, told, [], story_arc=arc)
+
+    assert words(2, arc=False) == 135
+    assert words(5) == 70  # never under what a short video needs
+    assert words(99) == 110  # "Title" and 99 words, a tenth more to tell them in
+    # Never over the style's own length.
+    short = NarrationPreset(target_seconds=20)
+    assert ns.script_words(short, ScriptFacts(title="satu dua"), [], story_arc=True) == 60
+    # A fact told twice is one fact, and a rule for the writer is none.
+    once = " ".join(f"k{i}" for i in range(80))
+    twice = ScriptFacts(title=once, description=once.upper())
+    assert ns.script_words(preset, twice, [], story_arc=True) == round((80 + 3) * 1.1)
+    assert words(80, background=True, other_moment=True, incidents=["satu"]) == words(80) + 1
 
 
 def test_a_story_arc_still_tells_a_separate_incident() -> None:

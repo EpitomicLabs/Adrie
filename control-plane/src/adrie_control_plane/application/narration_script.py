@@ -220,6 +220,7 @@ OTHER_MOMENT_LINE = (
 )
 #: How far past the target length an answer may run before it is refused.
 LENGTH_SLACK = 1.25
+ARC_MIN_WORDS = 70  # about 23 seconds of speech
 DESCRIPTION_LIMIT = 500
 COMMENT_LIMIT = 200
 COMMENTS_SHOWN = 10
@@ -398,6 +399,13 @@ def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> 
                 f"Post: {post}. Photo: {photo}. Which is correct is unknown. Say neither number."
             )
     return [line for line in lines if line]
+
+
+_WORD = re.compile(r"\w+")
+#: Lines among the facts that tell the writer what not to say: nothing to narrate.
+_WRITER_RULES = frozenset(
+    {CONTEXT_LINE, NOT_BEFORE_LINE, AGAIN_LINE, OTHER_MOMENT_LINE, BACKGROUND_LINE}
+)
 
 
 _HEARSAY = re.compile(r"\b(?:dikabarkan|kabarnya|konon|rumornya|diisukan)\b", re.IGNORECASE)
@@ -783,6 +791,24 @@ def parse_opening_check(
     return choice.model_copy(update={"checked": True})
 
 
+def script_words(
+    preset: NarrationPreset,
+    facts: ScriptFacts,
+    transcript: Sequence[TranscriptSegment],
+    *,
+    story_arc: bool,
+) -> int:
+    """How many words to ask for: the preset's length, and with an arc no more than the facts fill.
+
+    Asked for 135 words on a post that says 30, the writer invented the rest: a tense mood, a
+    roaring stadium (16 posts, 2026-12-30)."""
+    words = round(preset.target_seconds * preset.words_per_second)
+    if not story_arc:
+        return words
+    told = " ".join(line for line in _fact_lines(facts, transcript) if line not in _WRITER_RULES)
+    return min(words, max(ARC_MIN_WORDS, round(len(set(_WORD.findall(told.casefold()))) * 1.1)))
+
+
 def build_script_request(
     *,
     prompt: str,
@@ -803,7 +829,7 @@ def build_script_request(
 
     The workspace's skills follow the prompt and come before the fact rules and the contract,
     so no skill can loosen what the answer must hold (spec 2026-11-29, 4.3)."""
-    words = round(preset.target_seconds * preset.words_per_second)
+    words = script_words(preset, facts, transcript, story_arc=story_arc)
     guide = BEAT_GUIDE
     if facts.incidents:
         guide = {**guide, "footage": "tell the separate incident from the supplied facts."}
@@ -815,7 +841,7 @@ def build_script_request(
         *(f"- {beat}: {guide[beat]}" for beat in beats),
         STORY_ARC if story_arc else "",
         f"Language: {preset.language}. Length: about {words} words in total "
-        f"({preset.target_seconds} seconds).",
+        f"({round(words / preset.words_per_second)} seconds).",
         *_fact_lines(facts, transcript),
     ]
     if sfx:

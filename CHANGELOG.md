@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Ask for as many words as the facts fill
+
+- Branch `feat/fact-length`, on top of `feat/caption-reader` ([design](docs/superpowers/specs/2026-12-30-fact-length-design.md)).
+- **Why:** every script was asked for 135 words, and a shorter one was sent back to be made longer without a new fact. The writer filled the rest with moods, motives and causes the post does not give.
+- **Now**, with the story arc on, the length is the number of different words in the facts plus a tenth, between 70 and the style's own length. Without an arc nothing changes. No built-in style has the arc on yet.
+- **Measured** on 16 real posts, judged blind by two raters: statements without a basis 79 to 26, per 100 words 4.7 to 2.6, and the fitted script preferred in 16 of 16 by both.
+- **Not met:** the bar "no script under 60 words"; the shortest has 56. **Not covered:** posts with 64 to 122 different fact words, comments or speech.
+- **Checks:** 6,692 Python tests passed and 274 skipped, Ruff clean. 9 deliberate breaks each caught, 3 of them only after tests were added.
+- **Rollback:** leave the arc off, or the image before. No migration, nothing new is stored.
+- **Next steps:** the operator judges the arc and the shorter videos together.
+
 ## 2026-12-30 - Read a found clip's caption before it stands for the story
 
 - Branch `feat/caption-reader`, on top of `feat/story-arc` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md)).
