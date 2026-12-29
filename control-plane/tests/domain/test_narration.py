@@ -10,8 +10,11 @@ from adrie_control_plane.domain.narration import (
     NarrationPreset,
     NarrationScript,
     ScriptBeat,
+    SfxCue,
     VoiceEstimate,
     estimate_voice,
+    first_sentence,
+    with_opening,
 )
 
 
@@ -84,3 +87,61 @@ def test_the_estimate_names_the_model_it_counted_for() -> None:
     v2 = NarrationPreset(voice_model="eleven_multilingual_v2")
     assert estimate_voice(script, v2, {}).voice_model == "eleven_multilingual_v2"
     assert VoiceEstimate(characters=1, provider="elevenlabs", voice_id="v").voice_model is None
+
+
+def _opening_script(text: str = "Banyak yang protes.", index: int = 1) -> NarrationScript:
+    return NarrationScript(
+        beats=[
+            ScriptBeat(beat="main", text=text),
+            ScriptBeat(beat="outro", text="Menurut kamu gimana?"),
+        ],
+        sfx_cues=[SfxCue(sfx_id="whoosh", beat="main", moment="protes", word_index=index)],
+    )
+
+
+def test_the_opening_is_both_the_first_words_said_and_the_title() -> None:
+    script = with_opening(_opening_script(), "Barang dagangan di KRL dilarang?", "dilarang")
+    assert script.beats[0].text == "Barang dagangan di KRL dilarang? Banyak yang protes."
+    assert script.opening == script.headline == "Barang dagangan di KRL dilarang?"
+    assert script.accent == "dilarang"
+    assert script.sfx_cues[0].word_index == 6  # still "yang", five words later
+
+
+def test_another_opening_replaces_the_first_one() -> None:
+    first = with_opening(_opening_script(), "Barang dagangan di KRL dilarang?", "dilarang")
+    script = with_opening(first, "Penumpang KRL mengeluh.", "dilarang")
+    assert script.beats[0].text == "Penumpang KRL mengeluh. Banyak yang protes."
+    assert script.opening == "Penumpang KRL mengeluh"  # a title carries no full stop
+    assert script.accent is None  # the word is not in this sentence
+    assert script.sfx_cues[0].word_index == 4
+
+
+def test_a_beat_that_repeats_the_opening_says_it_once() -> None:
+    script = with_opening(
+        _opening_script("[curious] Penumpang KRL mengeluh! Banyak yang protes.", 4),
+        "Penumpang KRL mengeluh",
+    )
+    assert script.beats[0].text == "Penumpang KRL mengeluh. Banyak yang protes."
+    assert script.sfx_cues[0].word_index == 4
+
+
+@pytest.mark.parametrize(
+    ("text", "sentence"),
+    [
+        ("[curious] Penumpang KRL mengeluh. Lalu?", "Penumpang KRL mengeluh"),
+        (
+            "Dapat 1,7 juta pengikut dalam 3.5 minggu? Wah.",
+            "Dapat 1,7 juta pengikut dalam 3.5 minggu?",
+        ),
+        ("Tunggu... ternyata benar.", "Tunggu..."),
+        ("a" * 73 + ". Lalu?", None),
+        ("[curious]", None),
+    ],
+)
+def test_the_first_sentence_of_a_beat(text: str, sentence: str | None) -> None:
+    assert first_sentence(text) == sentence
+
+
+def test_a_script_without_an_opening_is_stored_as_before() -> None:
+    stored = _opening_script().model_dump(mode="json")
+    assert set(stored) == {"beats", "sfx_cues"}

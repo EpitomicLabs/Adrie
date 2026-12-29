@@ -112,6 +112,8 @@ def narrate_document(
     card_lines: Mapping[BeatId, str] | None = None,
     headline: str | None = None,
     plan: DraftPlan | None = None,
+    opening: str | None = None,
+    accent: str | None = None,
 ) -> EditDocumentV2:
     """`place_sfx`: True places `sfx` and replaces earlier placed SFX (a narration, first or
     recreated); False keeps the draft's SFX as the operator left them (a re-voice). None

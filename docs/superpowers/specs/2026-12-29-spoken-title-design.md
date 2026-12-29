@@ -1,0 +1,49 @@
+# Spoken title: the opening line is the title
+
+Date: 2026-12-29. Status: approved by the operator on 2026-12-29. The measurements behind it are on the
+research branch, in the file of the same name.
+
+## Intent
+
+The title is what the voice says first, and it builds up as it is said. The opening informs like a
+headline, because it is one: a single sentence, used by the voice and by the title.
+
+## What was measured
+
+- Openings written today inform in 13 to 14 of 32 stored scripts, headlines in 19 of 20 (two raters). No
+  instruction asks the first sentence to name the subject and the event.
+- Asked for one opening sentence, then checked against the facts by the same model, the sentence is good in
+  21 of 28 hard cases; unchecked in 14. No other model did better, so Gemma stays.
+- What still goes wrong is a word too many, and in accusation stories an allegation told as certain. So a
+  person confirms the opening, at the approval that already comes before any voice is paid for.
+- The operator preferred the word by word entrance on both stories shown, and refused a title that says
+  something else than the voice.
+
+## Design
+
+1. **One sentence.** On a style with `narration.spoken_title` the writer gives `opening` and `accent`
+   instead of `headline`. Code puts the opening before the first beat's text and stores the same sentence as
+   the title, so the two cannot differ.
+2. **Check and a second wording.** After the script, the opening is checked against the facts and corrected.
+   One other opening is asked for and checked the same way. Both steps share a deadline of 60 s and never
+   fail a script: without them the writer's sentence stands, marked as not checked. Quotes shown as the
+   sentence's basis are kept only when they really occur in the facts.
+3. **The person decides.** The approval screen shows the opening first, with its basis, the other wording,
+   and a field to write one's own. A script that speaks of an accusation carries a note to read with care.
+4. **Drawing.** Each word appears when it is said and keeps its place on a black box that grows with the
+   words; one word is amber. The small captions start after the opening. Today's title is hidden, not
+   removed. The title goes when the next sentence starts.
+5. **Start.** The voice starts after 0.2 s instead of 1.6 s on such a draft.
+6. **Fallback.** No opening, words that do not match the voice's timing, a title a person edited, or a hook
+   text a person placed: today's title.
+7. **Choice.** On for Style A and Style B. Off for a draft without a style and for the workspace's own
+   templates, until one asks for it (a copy of Style A or B keeps it).
+
+## Limits
+
+- 55 characters are asked for, 72 accepted; past 55 the letters get smaller, so three lines hold.
+- The accusation note comes from the words the script uses ("terduga", "diduga", "pelaku"), which the
+  accusation rule already requires. On 19 stored stories it missed none of 7 and marked 2 others at times.
+- Not measured: the second wording's quality, and any opening heard with a new voice.
+- New stored fields are written only when used. An older image cannot read a script or draft that uses
+  them, so a rollback has to clear them first.

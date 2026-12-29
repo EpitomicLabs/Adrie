@@ -2789,6 +2789,8 @@ export interface components {
          * @description One spoken word, timed relative to the start of its cue (word-highlight captions).
          */
         CaptionWord: {
+            /** Accent */
+            accent?: boolean;
             /** Duration In Frames */
             duration_in_frames: number;
             /** From Frame */
@@ -3863,6 +3865,8 @@ export interface components {
             decision: "approve" | "reject";
             /** Note */
             note?: string | null;
+            /** Opening */
+            opening?: string | null;
         };
         /**
          * NarrationPreset
@@ -3941,6 +3945,8 @@ export interface components {
             delivery?: components["schemas"]["DeliveryRules"];
             /** Max Sfx Cues */
             max_sfx_cues?: number | null;
+            /** Spoken Title */
+            spoken_title?: boolean;
             /** Starter */
             starter: string;
             /** Target Seconds */
@@ -3948,10 +3954,18 @@ export interface components {
         };
         /** NarrationScript */
         NarrationScript: {
+            /** Accent */
+            accent?: string | null;
+            /** Accusation */
+            accusation?: boolean;
             /** Beats */
             beats: components["schemas"]["ScriptBeat"][];
             /** Headline */
             headline?: string | null;
+            /** Opening */
+            opening?: string | null;
+            /** Opening Choices */
+            opening_choices?: components["schemas"]["OpeningChoice"][];
             /** Sfx Cues */
             sfx_cues?: components["schemas"]["SfxCue"][];
         };
@@ -3978,6 +3992,20 @@ export interface components {
             };
             /** Workflow Id */
             workflow_id: string;
+        };
+        /**
+         * OpeningChoice
+         * @description One opening sentence offered at approval, with the source's own words behind it.
+         */
+        OpeningChoice: {
+            /** Accent */
+            accent?: string | null;
+            /** Basis */
+            basis?: string[];
+            /** Checked */
+            checked?: boolean;
+            /** Text */
+            text: string;
         };
         /** OutputRequest */
         OutputRequest: {

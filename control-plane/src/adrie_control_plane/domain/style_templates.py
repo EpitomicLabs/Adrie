@@ -94,6 +94,9 @@ class NarrationRules(StrictModel):
     card_line_max_words: Annotated[int, Field(ge=1, le=12)] = 6
     card_seconds: Annotated[float, Field(gt=0.0, le=10.0)] = 2.0
     max_sfx_cues: Annotated[int, Field(ge=0, le=10)] | None = None
+    #: The voice opens on the sentence the top of the video shows, word by word (spec
+    #: 2026-12-29). Off unless a style asks for it; written only when on, for older images.
+    spoken_title: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: Its own copy of the default, so no two templates share one instance.
     delivery: DeliveryRules = Field(default_factory=DeliveryRules)
 

@@ -562,6 +562,8 @@ class NarrationActivities:
             style=style,
             card_lines=cards,
             headline=script.headline if script else None,
+            opening=script.opening if script else None,
+            accent=script.accent if script else None,
             plan=plan,
         )
         await ports.documents.write_derived_revision(
