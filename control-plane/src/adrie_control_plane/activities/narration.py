@@ -442,11 +442,14 @@ class NarrationActivities:
             comments = await ports.studio.story_comments(step.project_id, step.document_id)
             # A voice quoting a comment nobody can see reads as made up, so only cards on screen.
             shown = {c.clip_id.removeprefix("clip_") for c in document.clips if not c.hidden}
+            # The planner's cards carry names of their own: those are known by their picture.
+            on_screen = shown_assets(document)
+            shown |= {item.item_id for item in materials.items if item.asset_id in on_screen}
             facts = facts_from_materials(
                 materials,
                 context,
                 [text for item, text in comments.items() if item in shown],
-                shown_assets=shown_assets(document),
+                shown_assets=on_screen,
             )
             present = {span.beat for span in beat_spans(document, _roles(materials))}
             beats = [beat for beat in BEAT_ORDER if beat in present] or ["main"]
