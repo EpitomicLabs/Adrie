@@ -17,6 +17,7 @@ from adrie_control_plane.footage.context import (
     CardPerson,
     ContextCard,
     RelatedEvent,
+    angle_of,
     background_report,
     card_material,
     card_names,
@@ -28,12 +29,17 @@ from adrie_control_plane.footage.context import (
     has_event_term,
     in_window,
     lists_accused,
+    names_angle_person,
     names_discussed_with_context,
     names_subject,
     norm,
+    planned_angles,
     same_event,
     strip_names,
     subject_names,
+    tells_event,
+    wide_story,
+    with_first_angles,
 )
 from tests.assembly.support import report as support_report
 
@@ -961,3 +967,121 @@ def test_the_prompts_hold_the_card_to_the_posts_own_story() -> None:
     assert "transcript" in CARD_PROMPT and "post_card_text" in CARD_PROMPT
     assert "never take a name" in CARD_PROMPT
     assert "same event" in REFINE_PROMPT
+
+
+def _meeting(**overrides: object) -> ContextCard:
+    """A streamer meets two singers: the shape of the first story with several people."""
+    fields: dict[str, object] = {
+        "people": [
+            {"name": "Nadirspeed", "role": "streamer", "aliases": ["nadir"]},
+            {"name": "Melati", "role": "penyanyi", "aliases": ["melati"]},
+            {"name": "Kirana", "role": "penyanyi"},
+        ],
+        "event": "Pertemuan Nadirspeed dengan Melati dan Kirana dari Starlight saat Tur Asia",
+        "place": "Korea Selatan",
+        "queries": ["Nadirspeed Melati Kirana", "Nadirspeed Starlight"],
+        "related": [
+            {
+                "kind": "moment",
+                "event": "Nadirspeed berpidato dalam bahasa Indonesia",
+                "query": "Nadirspeed pidato Indonesia",
+                "link": "Ia sudah lama belajar bahasa Indonesia.",
+            },
+            {
+                "kind": "person",
+                "event": "Melati tampil di panggung bersama Starlight",
+                "query": "Melati Starlight",
+                "link": "Menunjukkan siapa yang ia temui.",
+            },
+            {
+                "kind": "place",
+                "event": "Nadirspeed keliling Korea dalam Tur Asia",
+                "query": "Nadirspeed Tur Asia Korea",
+                "link": "Pertemuan itu terjadi di tengah perjalanan ini.",
+            },
+        ],
+    }
+    return ContextCard.model_validate({**fields, **overrides})
+
+
+def test_an_angle_reads_its_kind_and_link() -> None:  # spec 2026-12-29, 1
+    read = ContextCard.model_validate(
+        {"related": [{"event": "a", "query": "a"}, {"query": "b", "kind": "Crowd", "link": None}]}
+    )
+    assert [(r.kind, r.link) for r in read.related] == [("moment", ""), ("moment", "")]
+    assert [r.kind for r in _meeting().related] == ["moment", "person", "place"]
+
+
+def test_a_story_is_wide_when_nobody_on_it_is_accused() -> None:  # spec 2026-12-29, 2
+    assert wide_story(_meeting())
+    assert not wide_story(_meeting(main_kind="commentary"))
+    people = [{"name": "Nadirspeed"}, {"name": "Seorang pria", "role": "terduga pelaku"}]
+    assert not wide_story(_meeting(people=people))
+    assert not wide_story(ContextCard())
+
+
+def test_an_angle_is_searched_only_with_a_link_and_a_person_only_when_several() -> None:
+    several = planned_angles(_meeting(), several=True)
+    assert [r.kind for r in several.related] == ["moment", "person", "place"]
+    alone = planned_angles(_meeting(), several=False)
+    assert [r.kind for r in alone.related] == ["moment", "place"]
+    bare = _meeting(related=[{"event": "a", "query": "Nadirspeed a"}])
+    assert planned_angles(bare, several=True).related == []
+    talk = bare.model_copy(update={"main_kind": "commentary"})
+    assert planned_angles(talk, several=True) == talk
+
+
+def test_round_two_keeps_the_first_angles_and_fills_up_to_six() -> None:
+    first = _meeting()
+    more = [{"query": f"Nadirspeed {i}", "link": "x"} for i in range(5)]
+    refined = _meeting(related=[{"query": "melati starlight", "link": "lain"}, *more])
+    kept = with_first_angles(refined, first).related
+    assert kept[:3] == first.related
+    assert [r.query for r in kept[3:]] == ["Nadirspeed 0", "Nadirspeed 1", "Nadirspeed 2"]
+
+
+@pytest.mark.parametrize(
+    ("caption", "query", "event"),
+    [
+        ("Nadirspeed ngobrol sama Melati!", "Nadirspeed pidato Indonesia", True),
+        ("Nadir ketemu personel Starlight", "Nadirspeed pidato Indonesia", True),
+        ("Nadirspeed pidato pakai bahasa Indonesia", "Nadirspeed pidato Indonesia", False),
+        # The angle's own words and the place never make the event.
+        ("Nadirspeed Tur Asia: hari kedua di Korea", "Nadirspeed Tur Asia Korea", False),
+        ("Melati dan Kirana Starlight di panggung", "Melati Starlight", False),
+        ("anything an event search finds", "Nadirspeed Starlight", True),
+    ],
+)
+def test_a_caption_tells_the_event_or_another_moment(  # spec 2026-12-29, 4
+    caption: str, query: str, event: bool
+) -> None:
+    assert tells_event(caption, _meeting(), query) is event
+
+
+@pytest.mark.parametrize(
+    ("caption", "query", "named"),
+    [
+        ("Melati Starlight fancam", "Melati Starlight", True),
+        ("Melati cantik banget", "Melati Starlight", False),  # a first name alone
+        ("Starlight di panggung", "Melati Starlight", False),
+        ("Melati Starlight fancam", "Nadirspeed pidato Indonesia", False),  # another search
+        ("Melati Starlight fancam", "Nadirspeed Starlight", False),
+    ],
+)
+def test_another_person_passes_only_from_their_own_search(  # spec 2026-12-29, 5
+    caption: str, query: str, named: bool
+) -> None:
+    assert names_angle_person(caption, _meeting(), query) is named
+
+
+def test_a_card_that_is_not_wide_has_no_angles() -> None:
+    accused = _meeting(people=[{"name": "Nadirspeed", "role": "tersangka"}, {"name": "Melati"}])
+    assert angle_of(_meeting(), "melati  starlight") is not None
+    assert angle_of(accused, "Melati Starlight") is None
+    assert not names_angle_person("Melati Starlight fancam", accused, "Melati Starlight")
+
+
+def test_the_prompts_ask_for_angles_with_a_link() -> None:
+    for word in ('"kind"', '"link"', "moment", "person", "place", "after", "public figure"):
+        assert word in CARD_PROMPT, word
+    assert '"link"' in REFINE_PROMPT

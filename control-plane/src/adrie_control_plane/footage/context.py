@@ -31,6 +31,7 @@ DEFAULT_VISUAL = "the scene the post is about"
 # Spec 10.4: a card searches its incident twice at most and up to 6 related events.
 INCIDENT_QUERIES = 2
 MAX_RELATED = 6
+MAX_QUERY = 100  # FootageObject.query
 # Spec 10.12, revision 3: the vision prompt never carries a person's name.
 PERSON_VISUAL = "a person on camera"
 
@@ -39,7 +40,8 @@ footage of this story's people and context on YouTube, TikTok and X. Return only
 {"main_kind": "incident" | "commentary",
  "people": [{"name": str, "aliases": [str], "role": str, "accounts": [str]}],
  "event": str, "place": str, "when": str, "meme_or_joke": str,
- "queries": [str], "related": [{"event": str, "query": str}], "spoken": [str], "notes": str}
+ "queries": [str], "related": [{"event": str, "query": str, "link": str,
+ "kind": "moment" | "person" | "place" | "after"}], "spoken": [str], "notes": str}
 Rules: main_kind is "incident" when the video shows an event, an interaction or a person doing
 something in person, and "commentary" when it is a person talking to camera (a monologue,
 reaction, opinion or explainer) about an outside event, controversy or other public figures.
@@ -62,6 +64,15 @@ with the event or the other person; no hashtags, no generic objects. related: up
 these people are known for or that followed (their shows, a clarification, an apology, a reply, a
 meeting), each with one short search as Indonesian viewers would type it that names people[0];
 never this incident itself.
+On an "incident" post where nobody in people is accused of anything, related holds 4 to 6 angles of
+at least three kinds, so that the footage shows these people from many sides and not this incident
+again. kind "moment": people[0] at another time, on the same theme as this post. "person": who
+another one of people is, only for a public figure; its query names that person with what they are
+known for (their group, show or team) instead of people[0]. "place": the journey or place around the
+incident, with people[0] in it. "after": what followed, or what others answered. link: one sentence
+in the language of the post, what this clip tells the viewer that the post does not. Leave out an
+angle that has no such link, and one that would show only a city, a crowd or an object. On any other
+post kind is "moment" and link may be "".
 On a "commentary" post: read the entire transcript from start to finish, not only its opening.
 people[1:] lists every outside public figure named anywhere in the transcript or caption (not
 only the account replied to: also each minister or figure cited in the argument), and queries
@@ -91,7 +102,8 @@ say (the artist, event, venue, how it was done), and never turn it into another 
 alike (event and place stay in the
 language of the post), keep "main_kind", and set "queries" to at most 3
 NEW short searches (not already in the card) that pair a person's name or alias with the event.
-You may add related events the titles show (same shape as the card's "related").
+You may add related events the titles show (same shape as the card's "related", each with its
+"kind" and a "link"), first of the kinds the card does not have yet.
 Add to people and related the key figures, award winners, films and protest gestures that the
 titles repeat and the card misses. Never add a person no title names. On an "incident" card a
 name counts only from a title that also names someone already on the card: a suspect of another
@@ -131,14 +143,24 @@ class CardPerson(StrictModel):
 
 
 class RelatedEvent(StrictModel):
-    """Another event the card's people are known for or that followed (spec 10.4)."""
+    """Another event the card's people are known for or that followed (spec 10.4): one angle
+    beside the post's own event (spec 2026-12-29)."""
 
     model_config = ConfigDict(extra="ignore", strict=False)
 
     event: str = ""
     query: str = ""
+    kind: Literal["moment", "person", "place", "after"] = "moment"
+    # Why the clip belongs to the story: the model's reasoning, never a fact for the script.
+    link: str = ""
 
-    @field_validator("event", "query", mode="before")
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _kind(cls, value: object) -> str:
+        kind = _text(value).strip().lower()
+        return kind if kind in ("person", "place", "after") else "moment"
+
+    @field_validator("event", "query", "link", mode="before")
     @classmethod
     def _strings(cls, value: object) -> str:
         return _text(value)
@@ -217,6 +239,32 @@ def follows_post(card: ContextCard) -> bool:
     return card.main_kind != "commentary" or bool(
         card.people and ACCUSED.search(card.people[0].role)
     )
+
+
+def wide_story(card: ContextCard) -> bool:
+    """Whether the footage may look beside the event (operator, 2026-12-29): an incident on which
+    nobody is accused, for a clip beside such a story could pass someone off as its suspect."""
+    return (
+        card.main_kind == "incident"
+        and bool(card.people)
+        and not any(ACCUSED.search(person.role) for person in card.people)
+    )
+
+
+def planned_angles(card: ContextCard, *, several: bool) -> ContextCard:
+    """The angles a wide story searches: each says why it belongs, and the other people have their
+    own only when the operator chose `several` faces (spec 2026-12-29, 1-2)."""
+    if not wide_story(card):
+        return card
+    angles = [r for r in card.related if r.link.strip() and (several or r.kind != "person")]
+    return card.model_copy(update={"related": angles})
+
+
+def with_first_angles(refined: ContextCard, first: ContextCard) -> ContextCard:
+    """Round two's card with round one's angles, whose clips are judged by them, then its own."""
+    angles = {norm(r.query): r for r in [*refined.related, *first.related]}
+    order = dict.fromkeys(norm(r.query) for r in [*first.related, *refined.related])
+    return refined.model_copy(update={"related": [angles[q] for q in order][:MAX_RELATED]})
 
 
 def _proper(text: str) -> set[str]:
@@ -470,6 +518,45 @@ def _says(text: str, phrase: str) -> bool:
     return f" {phrase} " in f" {text} "
 
 
+def angle_of(card: ContextCard, query: str) -> RelatedEvent | None:
+    """The angle a search was made for; None for a search of the event itself."""
+    if not wide_story(card):
+        return None
+    asked = norm(query)
+    return next((r for r in card.related if norm(r.query[:MAX_QUERY]) == asked), None)
+
+
+def tells_event(caption: str, card: ContextCard, query: str) -> bool:
+    """Whether a clip tells the post's own event, whichever search found it: it names the subject
+    with another person of the card, or says a word of the event that is not the place, a name or
+    a word of the angle searched. 119 of 121 stored clips agreed (2026-12-29)."""
+    angle = angle_of(card, query)
+    if angle is None:
+        return True
+    said = norm(caption)
+    if names_subject(said, card) and any(mentions(said, name) for name in discussed_names(card)):
+        return True
+    words = _terms(card.event) - _named_words(card) - _terms(card.place)
+    words -= content_words(f"{angle.event} {angle.query}")
+    return any(_says(said, word) for word in words if not _YEAR.fullmatch(word))
+
+
+def names_angle_person(caption: str, card: ContextCard, query: str) -> bool:
+    """Whether a clip of a `person` search names that person and one more word of the search: a
+    first name alone is anybody (spec 2026-12-29, 5)."""
+    angle = angle_of(card, query)
+    if angle is None or angle.kind != "person":
+        return False
+    said, asked = norm(caption), norm(angle.query)
+    for person in card.people[1:]:
+        names = _names(person)
+        if any(mentions(asked, n) for n in names) and any(mentions(said, n) for n in names):
+            own = {word for name in names for word in name.split()}
+            known_for = content_words(asked) - own - GENERIC_TERMS
+            return any(_says(said, word) for word in known_for if len(word) >= MIN_TERM)
+    return False
+
+
 def _named_words(card: ContextCard) -> set[str]:
     # A person's name is no event word: "Denny Sumargo" alone is another person, not the event.
     return {word for name in card_names(card) for word in name.split()}
@@ -611,7 +698,7 @@ def context_objects(
             visual = strip_names(card.event, card) or DEFAULT_VISUAL
         objects.append(
             FootageObject(
-                query=query.strip()[:100],
+                query=query.strip()[:MAX_QUERY],
                 visual=" ".join(visual.split())[:300] or DEFAULT_VISUAL,
                 person=person,
             )
