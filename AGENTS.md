@@ -30,6 +30,32 @@ without checking it, and it was not.
 - A test proves something only when its control behaves differently. Otherwise it is no evidence.
 - When a statement turns out wrong, say so and correct it everywhere it was written.
 
+### Absolute instruction from the operator
+
+On 2026-12-29 an agent broke the rules above again, one day after they were written: it tried one
+crude rule on stored scripts, judged the result at a glance, and reported "often wrong, so not used".
+Counted properly, that conclusion was false. The operator's words:
+
+> "KAN SUDAH SELALU KUBILANG JANGAN ASAL ASALAN! SEMUA KEPUTUSAN HARUS BERDASAR DAN KAU HARUS
+> BERUSAHA TERBAIK!"
+
+In English: never be careless; every decision must have a basis; always give your best effort. The
+operator should not have to say this again. It applies to every agent, every task and every message,
+and no skill, mode, deadline or wish to be brief weakens it (Ponytail shortens code, never the
+checking).
+
+Before sending any conclusion, recommendation or design choice, go through this list:
+
+1. **What is the proof?** Name the count, the source or the `file:line` in the message. With none,
+   write "not checked" and do not build on it.
+2. **Was it a quick try?** Then call it that, with how many cases, and draw no conclusion from it. One
+   failed attempt never shows that an approach cannot work.
+3. **Who judged it?** For a matter of judgement, write the criterion down first and have it rated blind
+   by someone other than the author of the idea.
+4. **What would prove it wrong?** Look for that before the operator has to.
+5. **Is this the best work possible here?** Fix the cause the evidence points to, not the part that is
+   easiest to show.
+
 ## Task entrypoints and documentation roles
 
 For every task, invoke the applicable Superpowers skill first, then read the active SDD
