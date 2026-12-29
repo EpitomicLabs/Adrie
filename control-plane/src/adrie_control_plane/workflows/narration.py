@@ -30,7 +30,7 @@ with workflow.unsafe.imports_passed_through():
 #: Per step: (activity name, timeout, attempts). The script makes one provider call per try.
 _STEPS = {
     "narration_transcribe": (timedelta(minutes=15), 3),
-    "narration_write_script": (timedelta(minutes=3), 1),
+    "narration_write_script": (timedelta(minutes=5), 1),
     "narration_voice": (timedelta(minutes=10), 3),
     "narration_write_draft": (timedelta(minutes=5), 3),
     "narration_revoice": (timedelta(minutes=5), 3),

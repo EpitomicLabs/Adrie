@@ -43,9 +43,9 @@ def test_style_b_values() -> None:
 
 
 def test_style_b_is_still_and_planned() -> None:
-    # Planner stage 1 (spec 2026-11-13, 5.6): phrase-start cuts, a still camera, revision 2.
+    # Planner stage 1 (spec 2026-11-13, 5.6): phrase-start cuts, a still camera.
     b = BUILT_IN_STYLES["style_b"]
-    assert b.revision == 2 and b.cuts.planned
+    assert b.revision == 3 and b.narration.spoken_title and b.cuts.planned
     assert {look.move for look in b.beats.values()} == {"none"}
     assert {look.fit for look in b.beats.values()} == {"cover"}
 
@@ -66,7 +66,8 @@ def test_starters_are_written() -> None:
 
 def test_every_built_in_style_is_planned() -> None:  # spec 2026-11-17, goal 1
     assert all(style.cuts.planned for style in BUILT_IN_STYLES.values())
-    assert BUILT_IN_STYLES["style_a"].revision == 3
+    assert BUILT_IN_STYLES["style_a"].revision == 4
+    assert BUILT_IN_STYLES["style_a"].narration.spoken_title
 
 
 def test_a_stored_template_without_planned_is_planned() -> None:

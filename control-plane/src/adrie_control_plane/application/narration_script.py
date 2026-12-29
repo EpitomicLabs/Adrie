@@ -19,12 +19,15 @@ from adrie_control_plane.acquisition.substance import without_emotes
 from adrie_control_plane.domain.models import StrictModel
 from adrie_control_plane.domain.narration import (
     BEAT_ORDER,
+    OPENING_MAX,
     BeatId,
     NarrationPreset,
     NarrationScript,
+    OpeningChoice,
     SfxCue,
     SfxEntry,
     TranscriptSegment,
+    folded,
 )
 from adrie_control_plane.domain.prompts import ACCUSED_RULE, BACKGROUND_NOTE, OTHER_MOMENT_NOTE
 from adrie_control_plane.domain.skills import with_skills
@@ -51,6 +54,50 @@ ANSWER_CONTRACT = (
 )
 #: Added when the draft's style shows narrator cards (spec 2026-11-10).
 CARD_CONTRACT = 'Each beat object also has "card_line": the short line for that beat\'s card.'
+OPENING = (
+    "Opening: write one sentence that the voice says first and that the top of the video shows "
+    "as its title. 4 to 10 words, at most 55 characters, in the narration's language, in "
+    "everyday speech, from the facts only. Someone who has seen nothing else must learn from "
+    "this sentence alone who or what the story is about, and what happened or what is claimed "
+    "or asked. Build it on the most unexpected part of the facts: a contrast, a telling detail, "
+    "or the question the story answers. Never a call to look or imagine, a bare reaction, a "
+    "metaphor, or a mention of the video itself. It is a complete, natural sentence, the way a "
+    "person would tell a friend the news, not a string of keywords. A question sounds like "
+    "someone wondering aloud. Every word needs a basis in the facts: add no amount, degree, "
+    "cause, motive, feeling or ban that they do not state, link two things only when the facts "
+    "link them, and when the facts leave open who is meant, do not pick one. Keep a condition, "
+    "a limit or a doubt the facts hold, or ask it as a question. No account handle and no audio "
+    "tag; a capital only for the first word and for names. The voice then goes on with the "
+    "first beat's text, so that text continues from the opening and never repeats it."
+)
+OPENING_CONTRACT = (
+    'The object also has "opening": that first sentence, and "accent": the one word of it that '
+    "carries the weight."
+)
+CHECK_SYSTEM = (
+    "You check the opening sentence of a short news video against the facts its writer had. "
+    "Work claim by claim. First list everything the sentence states or takes for granted: who, "
+    "what, where, when, how many, how strongly, why, and any link between two things. For each, "
+    "copy the words of the facts that say so; when no words say so, basis is null. Then compare "
+    "the claim with its basis word by word and write in `beyond` what the claim says that the "
+    "basis does not: an amount (many), a degree (very), a link between two things (about, "
+    "because, despite), a certainty, or a condition the basis holds and the claim leaves out "
+    "(only when, as long as, if proven). Finding words on the same subject is not enough. "
+    "`beyond` is empty only when the basis says all of it. A question that only asks leaves "
+    "nothing out. An assumption, a likely guess or common knowledge is not a basis. A flag or "
+    "an emoji does not say who someone is. A machine transcript may be misheard.\nWhen "
+    "every claim has a basis and every `beyond` is empty, return the sentence unchanged. "
+    "Otherwise rewrite it: remove or correct only what has no basis or goes beyond it and keep "
+    "the rest, so that it still says who or what the story is about and what happened, is "
+    "claimed or is asked. 4 to 10 words, at most 55 characters, in the same language, a "
+    "complete and natural spoken sentence, no account handle."
+)
+CHECK_CONTRACT = (
+    'Answer with one JSON object: {"claims": [{"claim": the claim, "basis": the words copied '
+    'from the facts or null, "beyond": what the claim adds to them or leaves out, else ""}], '
+    '"supported": true or false, "opening": the final sentence, "accent": the one word of it '
+    "that carries the weight}."
+)
 #: The top of the video holds two lines of about 58 characters (composition headingFitChars).
 HEADLINE_MAX = 55
 HEADLINE_CONTRACT = 'The object also has "headline": the headline for the top of the video.'
@@ -151,30 +198,8 @@ def _delivery_rules(delivery: DeliveryRules) -> str:
     )
 
 
-def build_script_request(
-    *,
-    prompt: str,
-    beats: Sequence[BeatId],
-    facts: ScriptFacts,
-    transcript: Sequence[TranscriptSegment],
-    preset: NarrationPreset,
-    sfx: Sequence[SfxEntry],
-    note: str | None = None,
-    card_lines: bool = False,
-    card_line_max_words: int = 6,
-    delivery: DeliveryRules | None = None,
-    skills_prompt: str = "",
-) -> tuple[str, str]:
-    """The system prompt (the stage's prompt plus the contract) and the user message.
-
-    The workspace's skills follow the prompt and come before the fact rules and the contract,
-    so no skill can loosen what the answer must hold (spec 2026-11-29, 4.3)."""
-    words = round(preset.target_seconds * preset.words_per_second)
+def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> list[str]:
     lines = [
-        f"Beats to write, in order: {', '.join(beats)}",
-        *(f"- {beat}: {BEAT_GUIDE[beat]}" for beat in beats),
-        f"Language: {preset.language}. Length: about {words} words in total "
-        f"({preset.target_seconds} seconds).",
         f"Title: {_clean(facts.title, DESCRIPTION_LIMIT)}" if facts.title else "",
         f"Post description: {_clean(facts.description, DESCRIPTION_LIMIT)}"
         if facts.description
@@ -200,6 +225,101 @@ def build_script_request(
     if facts.slides:
         lines.append("The post's photos (text read by OCR, may be misread):")
         lines += [_slide_line(slide) for slide in facts.slides]
+    return [line for line in lines if line]
+
+
+def opening_check_request(
+    sentence: str, facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
+) -> tuple[str, str]:
+    system = f"{CHECK_SYSTEM}\n\n{ACCUSED_RULE}\n\n{CHECK_CONTRACT}"
+    return system, f"Sentence: {sentence}\n\nFacts:\n" + "\n".join(_fact_lines(facts, transcript))
+
+
+def other_opening_request(
+    opening: str, facts: ScriptFacts, transcript: Sequence[TranscriptSegment], language: str
+) -> tuple[str, str]:
+    system = f"{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\nAnswer with one JSON object. {OPENING_CONTRACT}"
+    user = [
+        f"Language: {language}",
+        *_fact_lines(facts, transcript),
+        OPENING,
+        f"First opening: {opening}",
+        "Write one different opening from another angle on the same facts.",
+    ]
+    return system, "\n".join(user)
+
+
+def clean_opening(raw: object) -> str:
+    if not isinstance(raw, str):
+        return ""
+    text = strip_audio_tags(raw.replace("@", "")).strip()
+    return re.sub(r"(?<!\.)\.$", "", text) if folded(text) else ""
+
+
+def opening_draft(answer: object) -> OpeningChoice | None:
+    if not isinstance(answer, dict):
+        return None
+    text = clean_opening(answer.get("opening"))
+    if not text or len(text) > OPENING_MAX:
+        return None
+    accent = clean_opening(answer.get("accent"))
+    return OpeningChoice(
+        text=text,
+        accent=accent
+        if accent and len(accent) <= 40 and folded(accent) in {folded(w) for w in text.split()}
+        else None,
+    )
+
+
+def parse_opening_check(
+    answer: object, facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
+) -> OpeningChoice | None:
+    if not isinstance(answer, dict) or not (choice := opening_draft(answer)):
+        return None
+    sources = [f" {folded(item)} " for item in _sources(facts, transcript)]
+    seen = set()
+    claims = answer.get("claims")
+    for claim in claims if isinstance(claims, list) else []:
+        quote = claim.get("basis") if isinstance(claim, dict) else None
+        if not isinstance(quote, str):
+            continue
+        words = folded(quote)
+        key = folded(quote.strip()[:200])
+        if key and key not in seen and any(f" {words} " in source for source in sources):
+            choice.basis.append(quote.strip()[:200])
+            seen.add(key)
+            if len(choice.basis) == 6:
+                break
+    return choice.model_copy(update={"checked": True})
+
+
+def build_script_request(
+    *,
+    prompt: str,
+    beats: Sequence[BeatId],
+    facts: ScriptFacts,
+    transcript: Sequence[TranscriptSegment],
+    preset: NarrationPreset,
+    sfx: Sequence[SfxEntry],
+    note: str | None = None,
+    card_lines: bool = False,
+    card_line_max_words: int = 6,
+    delivery: DeliveryRules | None = None,
+    skills_prompt: str = "",
+    spoken_title: bool = False,
+) -> tuple[str, str]:
+    """The system prompt (the stage's prompt plus the contract) and the user message.
+
+    The workspace's skills follow the prompt and come before the fact rules and the contract,
+    so no skill can loosen what the answer must hold (spec 2026-11-29, 4.3)."""
+    words = round(preset.target_seconds * preset.words_per_second)
+    lines = [
+        f"Beats to write, in order: {', '.join(beats)}",
+        *(f"- {beat}: {BEAT_GUIDE[beat]}" for beat in beats),
+        f"Language: {preset.language}. Length: about {words} words in total "
+        f"({preset.target_seconds} seconds).",
+        *_fact_lines(facts, transcript),
+    ]
     if sfx:
         lines.append(f"Sound effects (at most {preset.max_sfx_cues}):")
         for entry in sfx:
@@ -213,11 +333,13 @@ def build_script_request(
         lines.append(f"Operator note on the previous script: {_clean(note, 500)}")
     # The raw caption ran past the two lines the top of the video holds (operator, 2026-11-12).
     lines.append(
-        f"Headline: write one news headline of at most {HEADLINE_MAX} characters for the top "
+        OPENING
+        if spoken_title
+        else f"Headline: write one news headline of at most {HEADLINE_MAX} characters for the top "
         "of the video, in the narration's language, from the facts only, with no account handle, "
         "in sentence case: a capital only for the first word and for names."
     )
-    contract = f"{ANSWER_CONTRACT} {HEADLINE_CONTRACT}"
+    contract = f"{ANSWER_CONTRACT} {OPENING_CONTRACT if spoken_title else HEADLINE_CONTRACT}"
     if card_lines:
         # A style's narrator card (spec 2026-11-10): shown on a white card, never read aloud.
         lines.append(
@@ -359,26 +481,25 @@ def _initials(text: str) -> set[str]:
     return found
 
 
+def _sources(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> list[str]:
+    return [
+        facts.title,
+        facts.description,
+        facts.owner_handle,
+        facts.platform,
+        *facts.figures,
+        *facts.comments,
+        *(talk.text for talk in facts.footage_talk),
+        *(f"{slide.ocr_text} {' '.join(slide.objects)} {slide.summary}" for slide in facts.slides),
+        " ".join(segment.text for segment in transcript),
+    ]
+
+
 def _evidence(
     facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
 ) -> tuple[set[str], set[str]]:
     """The words and numbers the run's facts and transcript hold."""
-    evidence_text = " ".join(
-        [
-            facts.title,
-            facts.description,
-            facts.owner_handle,
-            facts.platform,
-            *facts.figures,
-            *facts.comments,
-            *(talk.text for talk in facts.footage_talk),
-            *(
-                f"{slide.ocr_text} {' '.join(slide.objects)} {slide.summary}"
-                for slide in facts.slides
-            ),
-            *(segment.text for segment in transcript),
-        ]
-    )
+    evidence_text = " ".join(_sources(facts, transcript))
     # "Sumber:TikTok/dubbers17" holds a platform and a handle: its parts count as words too.
     tokens = [*evidence_text.split(), *re.split(r"[\s/:]+", evidence_text)]
     words = ({_fold(token) for token in tokens} | _initials(evidence_text)) - {""}
@@ -422,9 +543,8 @@ def unsupported_tokens(
 def supported_headline(
     script: NarrationScript, facts: ScriptFacts, transcript: Sequence[TranscriptSegment]
 ) -> NarrationScript:
-    """`script` without its headline when the headline names what the facts lack: unlike a
-    beat, nobody reviews it before it shows (2026-11-12)."""
-    if script.headline is None:
+    """Drop an unsupported headline unless a person reviews it as the opening."""
+    if script.opening or script.headline is None:
         return script
     missing = _missing(script.headline, *_evidence(facts, transcript))
     if not missing:

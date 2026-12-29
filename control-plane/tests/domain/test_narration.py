@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from adrie_control_plane.domain.narration import (
     BEAT_ORDER,
+    NarrationDecision,
     NarrationPreset,
     NarrationScript,
     ScriptBeat,
@@ -145,3 +146,10 @@ def test_the_first_sentence_of_a_beat(text: str, sentence: str | None) -> None:
 def test_a_script_without_an_opening_is_stored_as_before() -> None:
     stored = _opening_script().model_dump(mode="json")
     assert set(stored) == {"beats", "sfx_cues"}
+
+
+def test_a_plain_decision_holds_no_opening_an_older_worker_would_refuse() -> None:
+    assert NarrationDecision(decision="approve").model_dump() == {
+        "decision": "approve",
+        "note": None,
+    }

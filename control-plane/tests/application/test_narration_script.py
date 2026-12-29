@@ -767,3 +767,66 @@ def test_the_script_request_shows_what_the_photos_say_and_show() -> None:
 
     assert "Sumber:TikTok/dubbers17 Ditonton 120.000 kali" in message
     assert "TikTok profile screenshot, phone" in message
+
+
+def test_opening_requests_use_the_same_facts() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    system, user = build_script_request(
+        prompt="Tell",
+        beats=["main"],
+        facts=FACTS,
+        transcript=TRANSCRIPT,
+        preset=NarrationPreset(),
+        sfx=SFX,
+        spoken_title=True,
+    )
+    assert "Opening: " in user and "Headline: " not in user and '"opening"' in system
+    facts = user[user.index("Title:") : user.index("Sound effects")].strip()
+    check, message = ns.opening_check_request("Halo", FACTS, TRANSCRIPT)
+    assert message == "Sentence: Halo\n\nFacts:\n" + facts and ns.ACCUSED_RULE in check
+    other, message = ns.other_opening_request("Halo", FACTS, TRANSCRIPT, "id")
+    assert ns.SOURCE_RULES in other and ns.ACCUSED_RULE in other
+    assert "Halo" in message and facts in message and "Opening: " in message
+
+
+def test_opening_only_keeps_real_quotes() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    for raw in [[], None, {"opening": 42}, {"opening": "@"}, {"opening": "x" * 73}]:
+        assert ns.parse_opening_check(raw, FACTS, TRANSCRIPT) is None
+    claims = [
+        None,
+        {"basis": []},
+        *({"basis": q} for q in ["oren", "Oren!", "ore", "ikan diambil", "never said"]),
+    ]
+    choice = ns.parse_opening_check(
+        {"opening": "[amused] @Oren datang", "accent": {}, "claims": claims}, FACTS, TRANSCRIPT
+    )
+    assert choice and choice.checked and choice.text == "Oren datang" and choice.accent is None
+    assert choice.basis == ["oren", "ikan diambil"]
+
+
+def test_reviewed_headline_stays_flagged() -> None:
+    from adrie_control_plane.domain.narration import with_opening
+
+    script = with_opening(
+        NarrationScript(beats=[ScriptBeat(beat="main", text="Halo")]), "Ada 987 ikan"
+    )
+    assert supported_headline(script, FACTS, TRANSCRIPT) == script
+    assert "987" in unsupported_tokens(script, FACTS, TRANSCRIPT)["main"]
+
+
+def test_basis_matches_the_continuous_transcript_and_caps_quotes() -> None:
+    from adrie_control_plane.application.narration_script import parse_opening_check
+
+    transcript = [
+        *TRANSCRIPT,
+        TranscriptSegment(text="pagi tadi", start_seconds=2.0, end_seconds=3.0),
+    ]
+    quotes = ["diambil pagi", "a" * 205, "oren", "pasar", "kucing", "ikan", "di pasar"]
+    facts = FACTS.model_copy(update={"description": quotes[1]})
+    choice = parse_opening_check(
+        {"opening": "Ada ikan", "claims": [{"basis": q} for q in quotes]}, facts, transcript
+    )
+    assert choice and choice.basis == [q[:200] for q in quotes[:6]]

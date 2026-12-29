@@ -295,7 +295,7 @@ class NarrationDecision(StrictModel):
     decision: Literal["approve", "reject"]
     note: Annotated[str, Field(max_length=500)] | None = None
     #: The opening the person approved, when it is not the script's own.
-    opening: OpeningText | None = None
+    opening: OpeningText | None = Field(default=None, exclude_if=lambda line: line is None)
 
 
 class NarrationMark(StrictModel):

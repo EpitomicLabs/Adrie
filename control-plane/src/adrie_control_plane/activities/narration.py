@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import tempfile
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -23,9 +24,15 @@ from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.narration_script import (
     STAGE,
+    ScriptFacts,
     ScriptInvalid,
     build_script_request,
+    clean_opening,
     facts_from_materials,
+    opening_check_request,
+    opening_draft,
+    other_opening_request,
+    parse_opening_check,
     parse_script,
     supported_headline,
     unsupported_tokens,
@@ -53,10 +60,14 @@ from adrie_control_plane.domain.narration import (
     NarrationStepInput,
     NarrationStepResult,
     NarrationWriteInput,
+    OpeningChoice,
     SfxEntry,
     TranscriptSegment,
     VoiceRef,
     estimate_voice,
+    first_sentence,
+    folded,
+    with_opening,
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
@@ -205,6 +216,70 @@ def _roles(materials: Any) -> dict[str, str]:
     return {item.item_id: item.role for item in materials.items if item.role}
 
 
+OPENING_TIMEOUT = 60
+
+
+async def _spoken_title(
+    script: NarrationScript,
+    answer: dict[str, Any],
+    facts: ScriptFacts,
+    transcript: list[TranscriptSegment],
+    language: str,
+    complete: Callable[[str, str], Awaitable[dict[str, Any]]],
+) -> NarrationScript:
+    written = clean_opening(answer.get("opening"))
+    sentence = written or first_sentence(script.beats[0].text)
+    draft = opening_draft({"opening": sentence, "accent": answer.get("accent")})
+
+    async def check(other: bool) -> OpeningChoice | None:
+        try:
+            line = sentence
+            if other:
+                alt = await complete(
+                    *other_opening_request(sentence or "", facts, transcript, language)
+                )
+                line = clean_opening(alt.get("opening")) if isinstance(alt, dict) else ""
+            if line:
+                result = await complete(*opening_check_request(line, facts, transcript))
+                return parse_opening_check(result, facts, transcript)
+        except Exception as error:
+            logger.warning("opening check failed other=%s: %s", other, type(error).__name__)
+        return None
+
+    tasks = [asyncio.create_task(check(other)) for other in (False, True)]
+    try:
+        done, pending = await asyncio.wait(tasks, timeout=OPENING_TIMEOUT)
+        if pending:
+            logger.warning("opening check timed out pending=%d", len(pending))
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    checked, other = [
+        task.result() if task in done and not task.cancelled() else None for task in tasks
+    ]
+    choice = checked or draft
+    if choice:
+        # A corrected sentence must replace the original claim where the beat already says it.
+        base = with_opening(script, sentence) if sentence and checked else script
+        updated = with_opening(base, choice.text, choice.accent)
+        if len(updated.beats[0].text) <= 2000:
+            choices = [choice]
+            if other and folded(other.text) != folded(choice.text):
+                choices.append(other)
+            script = updated.model_copy(update={"opening_choices": choices})
+    if not script.opening:
+        logger.warning("no usable opening, keeping the draft title")
+    accusation = any(
+        re.search(
+            r"\b(?:terduga|diduga|dugaan\w*|tersangka|pelaku\w*|dituduh|tuduhan)\b", beat.text, re.I
+        )
+        for beat in script.beats
+    )
+    return script.model_copy(update={"accusation": accusation})
+
+
 class NarrationActivities:
     def __init__(self, ports: NarrationPorts) -> None:
         self._ports = ports
@@ -287,7 +362,18 @@ class NarrationActivities:
             card_lines = style is not None and style.narration.card_lines
             card_words = style.narration.card_line_max_words if style is not None else 6
             delivery = _delivery_for(style)
+            spoken_title = style is not None and style.narration.spoken_title
+
+            async def complete(system: str, user: str) -> dict[str, Any]:
+                return await ports.provider.complete_json(
+                    provider_id=preference.provider_id,
+                    model_id=preference.model_id,
+                    system=system,
+                    user=user,
+                )
+
             system, user = build_script_request(
+                spoken_title=spoken_title,
                 prompt=prompt,
                 beats=beats,  # type: ignore[arg-type]
                 facts=facts,
@@ -305,12 +391,7 @@ class NarrationActivities:
             wanted = round(preset.target_seconds * preset.words_per_second)
             for attempt in range(1, SCRIPT_ATTEMPTS + 1):
                 try:
-                    answer = await ports.provider.complete_json(
-                        provider_id=preference.provider_id,
-                        model_id=preference.model_id,
-                        system=system,
-                        user=user,
-                    )
+                    answer = await complete(system, user)
                     script = parse_script(
                         answer,
                         beats=beats,
@@ -330,15 +411,14 @@ class NarrationActivities:
                             words,
                             wanted,
                         )
-                        short, script = script, None
+                        short, script = (script, answer), None
                         user = (
                             f"{user}\n\nYour last script had {words} words; write about "
                             f"{wanted} words in all, spread over the beats."
                         )
                         continue
-                    if short is not None:
-                        longer = _spoken_words(short)
-                        script = script if words >= longer else short
+                    if short is not None and words < _spoken_words(short[0]):
+                        script, answer = short
                     break
                 except (ProviderInvalidOutput, ScriptInvalid) as error:
                     logger.warning("narration script refused attempt=%d: %s", attempt, error)
@@ -351,10 +431,14 @@ class NarrationActivities:
                 except Exception as error:
                     logger.warning("narration script call failed: %s", type(error).__name__)
                     return await self._fail(step.document_id, _safe_failure_code(error))
-            if script is None:
-                script = short  # the retry was refused: the short script still narrates
+            if script is None and short is not None:
+                script, answer = short  # the retry was refused: the short script still narrates
             if script is None:
                 return await self._fail(step.document_id, "invalid_provider_output")
+            if spoken_title:
+                script = await _spoken_title(
+                    script, answer, facts, transcript, preset.language, complete
+                )
             # A headline nobody reviews shows only when the facts hold it (2026-11-12).
             script = supported_headline(script, facts, transcript)
             estimate = estimate_voice(script, preset, await ports.prices())

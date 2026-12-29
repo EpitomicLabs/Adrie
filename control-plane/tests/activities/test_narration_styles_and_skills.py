@@ -116,7 +116,7 @@ class Skills:
 
 def script_system(built: Any, seen: dict[str, Any]) -> str:
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
-    return seen["provider_requests"][-1]["system"]
+    return seen["provider_requests"][0]["system"]  # The opening checks follow the script.
 
 
 # --- custom templates in the narration activities --------------------------------------------

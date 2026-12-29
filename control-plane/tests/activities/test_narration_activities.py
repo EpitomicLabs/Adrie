@@ -917,3 +917,95 @@ def test_an_unreadable_draft_voices_with_the_default_stability_and_warns(
         run(activities.voice(STEP))
     assert {request.stability for request in seen["voice"].requests} == {0.48}
     assert any("default delivery" in record.message for record in caplog.records)
+
+
+def test_old_style_revision_checks_both_openings_and_estimates_final_text() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    built, seen = styled_ports(
+        answers=[
+            answer,
+            {"opening": "Ikan diduga hilang", "accent": "hilang"},
+            {"opening": "Mana ikan?"},
+            {"opening": "Ikan ke mana?"},
+        ]
+    )
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert result.code is None and seen["provider_calls"] == 4
+    assert [c.text for c in script.opening_choices if c.checked] == [
+        "Ikan diduga hilang",
+        "Ikan ke mana?",
+    ]
+    assert (
+        script.accusation
+        and script.accent == "hilang"
+        and script.beats[0].text.startswith("Ikan diduga hilang. ")
+    )
+    assert seen["store"].estimate.characters == sum(len(b.text) for b in script.beats)
+
+
+def test_short_retry_keeps_selected_draft_if_checks_fail() -> None:
+    built, seen = styled_ports(
+        answers=[
+            _long_answer(45) | {"opening": "Terpelaku datang"},
+            _long_answer(30) | {"opening": "Wrong"},
+            RuntimeError(),
+            RuntimeError(),
+        ]
+    )
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert (
+        script.opening == "Terpelaku datang"
+        and not script.accusation
+        and not script.opening_choices[0].checked
+    )
+
+
+@pytest.mark.asyncio
+async def test_late_check_cannot_lose_a_finished_alternative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from adrie_control_plane.activities import narration
+
+    monkeypatch.setattr(narration, "OPENING_TIMEOUT", 0.05, raising=False)
+    built, seen = styled_ports()
+    cancelled = asyncio.Event()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        if kwargs["user"].startswith("Sentence: Draft"):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0)
+                cancelled.set()
+        if "Beats to write" in kwargs["user"]:
+            return _long_answer(150) | {"opening": "Draft"}
+        return {"opening": "Other"}
+
+    monkeypatch.setattr(built.provider, "complete_json", respond)
+    await asyncio.wait_for(
+        NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())), 2
+    )
+    script = seen["store"].script
+    assert cancelled.is_set() and [c.text for c in script.opening_choices] == ["Draft", "Other"]
+
+
+def test_correcting_a_missing_opening_replaces_the_original_claim() -> None:
+    answer = _long_answer(150)
+    answer["beats"][0]["text"] = "[amused] Ikan pasti hilang. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, {"opening": "Ikan diduga hilang"}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.beats[0].text == "Ikan diduga hilang. Ada kabar baru."
+    assert script.opening_choices[0].checked and script.accusation
+
+
+def test_a_corrected_opening_is_not_followed_by_the_claim_it_replaced() -> None:
+    answer = _long_answer(150) | {"opening": "Ikan pasti hilang"}
+    answer["beats"][0]["text"] = "Ikan pasti hilang. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, {"opening": "Ikan diduga hilang"}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen["store"].script.beats[0].text == "Ikan diduga hilang. Ada kabar baru."
