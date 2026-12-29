@@ -737,7 +737,9 @@ def test_a_clip_must_name_a_suspect_the_post_names(
         people=[CardPerson(name=name, role=role)], event="Penipuan tiket GRUP", place="Istora"
     )
     assert context_reason("Penipuan tiket GRUP di Istora, pelaku diamankan", card) == reason
-    assert context_reason(f"{name} bicara", card) is None or name == "HP"
+    # A description alone is anybody (wf_995f40ec, wf_4cd57af9): it needs the event beside it.
+    alone = "story" if name in ("HP", "Pria Bertopi", "bocah") else None
+    assert context_reason(f"{name} bicara", card) == alone
 
 
 @pytest.mark.parametrize(
@@ -1113,3 +1115,44 @@ def test_the_prompts_ask_for_angles_with_a_link() -> None:
     for word in ('"kind"', '"link"', "moment", "person", "place", "after", "public figure"):
         assert word in CARD_PROMPT, word
     assert '"link"' in REFINE_PROMPT
+
+
+TAXI = ContextCard(
+    people=[
+        CardPerson(
+            name="supir taksi zz5570",
+            role="terduga",
+            aliases=["supirtaksizz5570", "pengemudi taksi"],
+        )
+    ],
+    event="Insiden tabrakan dan pemukulan oleh pengemudi taksi ZZ5570 di Jalan Margonda, Depok",
+    place="Jalan Margonda, Depok",
+)
+
+
+def test_a_job_does_not_name_an_accused_person() -> None:
+    # wf_995f40ec: "pengemudi taksi" was an alias of the driver a post accused, so a quarrel with
+    # another taxi elsewhere filled 30 of the draft's 62 seconds, also while the voice said
+    # who threw the punch.
+    other = "Aksi seorang pengemudi taksi di kawasan Gelora Bung Karno membahayakan pengguna jalan."
+    assert context_reason(other, TAXI) == "story"
+    assert not names_subject(norm(other), TAXI)
+
+
+def test_an_accused_person_is_still_found_by_number_or_by_job_and_event() -> None:
+    assert context_reason("Supir taksi ZZ5570 pukul warga", TAXI) is None
+    told = "Pengemudi taksi diduga pukul warga di Margonda, Depok"
+    assert context_reason(told, TAXI) is None and names_subject(norm(told), TAXI)
+
+
+def test_an_incident_on_some_road_is_not_the_event() -> None:
+    truck = "Truk menyerempet mobil di jalan raya. Insiden tersebut terjadi karena sopir mengantuk"
+    assert context_reason(truck, TAXI) == "story"
+
+
+def test_a_job_still_names_a_person_nobody_accuses() -> None:
+    trader = ContextCard(
+        people=[CardPerson(name="pedagang KRL", role="pedagang", aliases=["pedagang"])],
+        event="Pedagang membawa barang dagangan di KRL",
+    )
+    assert names_subject(norm("Suasana KRL jadi pasar, pedagang menuju Jakarta"), trader)
