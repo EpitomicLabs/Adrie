@@ -84,8 +84,19 @@ def pick_bases(
     return picks
 
 
-def _take_end(shot: PlanShot) -> float:
-    return shot.scene_end_seconds or shot.end_seconds
+def _take(shot: PlanShot) -> tuple[float, float]:
+    return shot.take or (shot.start_seconds, shot.end_seconds)
+
+
+def _covered(asset_id: str, start: float, end: float, shots: Mapping[str, PlanShot]) -> set[str]:
+    """The video's shots shown for at least half their length between two source times."""
+    return {
+        shot_id
+        for shot_id, s in shots.items()
+        if s.asset_id == asset_id
+        and min(end, s.end_seconds) - max(start, s.start_seconds)
+        >= 0.5 * (s.end_seconds - s.start_seconds)
+    }
 
 
 def hold_bases(
@@ -96,20 +107,35 @@ def hold_bases(
     used: set[str],
     cap_seconds: float | None,
     hold_seconds: float | None,
-) -> tuple[list[int], list[str | None]]:
-    """Per phrase, the phrase whose picture it shows (itself unless held) and that picture. A
-    held phrase stays on the picture before it while the take lasts and the style's limit
-    allows; after that it takes a picture of its own (spec 2026-12-30)."""
+    spoken_shots: set[str],
+) -> tuple[list[int], list[str | None], dict[str, float]]:
+    """Per phrase, the phrase whose picture it shows (itself unless held) and that picture; and
+    where a held picture starts in its video. A held phrase stays on the picture before it while
+    the style's limit and the take allow, starting it earlier in the take when that is what it
+    needs, and never over a shot already shown or one a soundbite needs. After that it takes a
+    picture of its own (spec 2026-12-30)."""
     leads: list[int] = []
     picks: list[str | None] = []
+    begins: dict[str, float] = {}
+    own: set[str] = set()  # what the picture on screen has shown so far
     for index, (phrase, (start, end)) in enumerate(zip(phrases, windows, strict=True)):
         if hold_seconds is not None and phrase.hold and index and not phrase.soundbite:
             lead = leads[-1]
             shot = shots.get(picks[lead] or "")
-            room = hold_seconds
-            if shot is not None:
-                room = min(room, _take_end(shot) - shot.start_seconds)
-            if end - windows[lead][0] <= room * fps:
+            seconds = (end - windows[lead][0]) / fps
+            fits = seconds <= hold_seconds
+            if shot is not None and fits:
+                first, last = _take(shot)
+                shown = (used | spoken_shots) - own
+                for begin in (shot.start_seconds, last - seconds):
+                    covers = _covered(shot.asset_id, begin, begin + seconds, shots)
+                    fits = begin >= first and begin + seconds <= last + 1e-6 and not covers & shown
+                    if fits:
+                        begins[shot.shot_id] = begin
+                        own |= covers
+                        used |= covers
+                        break
+            if fits:
                 leads.append(lead)
                 picks.append(picks[lead])
                 continue
@@ -117,7 +143,8 @@ def hold_bases(
                 phrase = phrase.model_copy(update={"base": phrases[lead].base})
         leads.append(index)
         picks += pick_bases([phrase], shots, [(end - start) / fps], used, cap_seconds)
-    return leads, picks
+        own = {picks[-1] or ""}
+    return leads, picks, begins
 
 
 def assign_beat(
@@ -145,7 +172,11 @@ def assign_beat(
     }
     cards = {card.card_id: card for card in plan.cards}
     spoken, starts = phrases, [start for start, _ in windows]
-    leads, picks = hold_bases(phrases, windows, shots, fps, used, cap_seconds, hold_seconds)
+    said = {s for b in plan.beats for p in b.phrases if p.soundbite for s in p.base[:1]}
+    said |= {s for p in phrases if p.soundbite for s in p.base[:1]}
+    leads, picks, begins = hold_bases(
+        phrases, windows, shots, fps, used, cap_seconds, hold_seconds, said
+    )
     # From here on a picture and the phrases it is held over are one window.
     ends = {lead: end for lead, (_, end) in zip(leads, windows, strict=True)}
     phrases = [phrases[lead] for lead in ends]
@@ -187,7 +218,8 @@ def assign_beat(
         length = end - start
         shot = shots.get(pick) if pick is not None else None
         if shot is not None and shot.source == "main":
-            main_at = fitted(shot.asset_id, round(shot.start_seconds * fps), length)
+            begin = begins.get(shot.shot_id, shot.start_seconds)
+            main_at = fitted(shot.asset_id, round(begin * fps), length)
         elif main_asset is not None:
             if main_at + length > frames_of(main_asset) >= length:
                 main_at = 0
@@ -210,10 +242,11 @@ def assign_beat(
             if background and main_asset is not None:
                 main(start, length, main_at, main_asset)
             if shot is not None:
-                own = max(1, round((_take_end(shot) - shot.start_seconds) * fps))
+                begin = begins.get(shot.shot_id, shot.start_seconds)
+                own = max(1, round((_take(shot)[1] - begin) * fps))
                 # Over the main video a short shot ends at its own end; alone it plays on.
                 duration = min(length, own) if background and main_asset is not None else length
-                source_from = fitted(shot.asset_id, round(shot.start_seconds * fps), duration)
+                source_from = fitted(shot.asset_id, round(begin * fps), duration)
                 placed.append(
                     PlannedShot(
                         from_frame=start,

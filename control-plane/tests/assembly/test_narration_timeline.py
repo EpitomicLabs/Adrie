@@ -1455,7 +1455,7 @@ def test_a_style_that_holds_keeps_the_cutaway_and_its_credit_over_the_next_phras
     style = BUILT_IN_STYLES["style_b"]
     voices = [voiced("hook", 2.0), voiced("main", 5.0, PHRASED), voiced("reactions", 4.0)]
     plan = _cutaway_plan(voices)
-    plan.shots[0].scene_end_seconds = 9.0
+    plan.shots[0].take = (1.0, 9.0)
     plan.beats[0].phrases[2].hold = True
     holding = style.model_copy(update={"cuts": style.cuts.model_copy(update={"hold_seconds": 7.0})})
     lengths = {}

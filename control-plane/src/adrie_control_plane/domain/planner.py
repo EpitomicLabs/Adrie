@@ -69,8 +69,11 @@ class PlanShot(StrictModel):
     said: str = ""
     #: The footage source's @account, for its credit.
     handle: str | None = None
-    #: Where the take this shot is a piece of ends; a hold may run up to it (spec 2026-12-30).
-    scene_end_seconds: float | None = Field(default=None, exclude_if=lambda end: end is None)
+    #: Where the take this shot is a piece of starts and ends, in seconds: a held picture stays
+    #: inside it (spec 2026-12-30). Stored as JSON, where the tuple comes back as a list.
+    take: tuple[float, float] | None = Field(
+        default=None, strict=False, exclude_if=lambda take: take is None
+    )
 
 
 class PlanCard(StrictModel):
@@ -106,7 +109,7 @@ class DraftPlan(StrictModel):
     version: int = 1
     #: The model that answered; None when no model answered (soundbites only, or reused).
     model: str | None = None
-    #: The model was asked which pictures stay (spec 2026-12-30).
+    #: The hold question was answered for these phrases (spec 2026-12-30).
     holds: bool = Field(default=False, exclude_if=lambda holds: not holds)
     shots: list[PlanShot] = Field(default_factory=list)
     cards: list[PlanCard] = Field(default_factory=list)

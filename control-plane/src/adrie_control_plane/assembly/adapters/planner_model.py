@@ -100,17 +100,6 @@ PHOTO_RULE = """\
    photo shown too soon gives the story away. A main-video shot that shows the action itself comes
    first."""
 
-#: Sent only for a style that holds pictures (spec 2026-12-30).
-HOLD_RULE = """\
-15. hold: true when the phrase goes on about what the picture of the phrase just before it shows:
-   the same person, act, place or text, told further. That picture then stays on screen. A text or
-   number that must be read stays while the narration is still about it.
-   hold: false when the phrase brings something new to see: another person, act, place or time,
-   the next item of a list, a turn in the story ("tapi", "ternyata"), or a soundbite. The first
-   phrase of a beat is never held.
-   A held phrase still gets its best base, for when the picture before cannot stay, and an overlay
-   when a card fits it: the card enters over the held picture."""
-
 #: The answer's shape stays last, after any workspace skills (Codex review, 2026-11-29).
 ANSWER_CONTRACT = """\
 For every phrase answer:
@@ -119,9 +108,6 @@ For every phrase answer:
 - why: one short sentence in Indonesian naming what is visible, or what is missing.
 Return JSON only: {"phrases": [{"id": "P1", "base": ["S3"], "overlay": ["C2"], "fit": "shows",
 "why": "..."}]}"""
-HOLD_CONTRACT = ANSWER_CONTRACT.replace(
-    "- why: one short", "- hold: true or false (rule 15);\n- why: one short"
-).replace('"fit": "shows",\n', '"fit": "shows", "hold": false,\n')
 
 SYSTEM_PROMPT = f"{PLANNER_RULES}\n\n{ANSWER_CONTRACT}"
 
@@ -139,7 +125,6 @@ class PhraseAnswer:
     base: list[str]
     overlay: str | None
     why: str
-    hold: bool = False
 
 
 class PlannerUnavailable(Exception):
@@ -177,11 +162,7 @@ def _content(
 
 
 def _clamp(
-    raw: dict[str, Any],
-    asked: set[str],
-    shot_ids: set[str],
-    card_ids: set[str],
-    holds: bool = False,
+    raw: dict[str, Any], asked: set[str], shot_ids: set[str], card_ids: set[str]
 ) -> list[PhraseAnswer]:
     """Only asked phrases, known ids, three base shots and one card: a model's word is checked."""
     answers = []
@@ -193,13 +174,7 @@ def _clamp(
         base = [] if none else [s for s in item.get("base") or [] if s in shot_ids][:MAX_BASE]
         cards = [] if none else [c for c in item.get("overlay") or [] if c in card_ids]
         answers.append(
-            PhraseAnswer(
-                item["id"],
-                base,
-                cards[0] if cards else None,
-                str(item.get("why") or ""),
-                holds and item.get("hold") is True,
-            )
+            PhraseAnswer(item["id"], base, cards[0] if cards else None, str(item.get("why") or ""))
         )
     return answers
 
@@ -234,17 +209,17 @@ class PlannerModel:
         card_ids: set[str],
         skill_notes: str = "",
         photos: bool = False,
-        holds: bool = False,
     ) -> list[PhraseAnswer]:
         """`skill_notes`, the workspace's planner skills, follow the planner's own rules and
         come before the answer's shape."""
         content = _content(sources, sheets, cards, script, phrases)
         rules = f"{PLANNER_RULES}\n{PHOTO_RULE}" if photos else PLANNER_RULES
-        if holds:
-            rules = f"{rules}\n{HOLD_RULE}"
-        contract = HOLD_CONTRACT if holds else ANSWER_CONTRACT
-        system = f"{with_skills(rules, skill_notes)}\n\n{contract}"
-        asked = {p.phrase_id for p in phrases}
+        system = f"{with_skills(rules, skill_notes)}\n\n{ANSWER_CONTRACT}"
+        raw = await self.answer(content, system)
+        return _clamp(raw, {p.phrase_id for p in phrases}, shot_ids, card_ids)
+
+    async def answer(self, content: list[dict[str, Any]], system: str) -> dict[str, Any]:
+        """The first model's JSON answer; PlannerUnavailable when none gives one."""
         client = self._client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
         try:
             for index, model in enumerate(self._models):
@@ -253,7 +228,7 @@ class PlannerModel:
                 raw = await self._answer(client, model, content, system)
                 if raw is not None:
                     self.model_used = model
-                    return _clamp(raw, asked, shot_ids, card_ids, holds)
+                    return raw
         finally:
             if self._client is None:
                 await client.aclose()

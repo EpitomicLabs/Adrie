@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from adrie_control_plane.domain.narration import BeatId
 from adrie_control_plane.domain.planner import (
     BeatPlan,
     DraftPlan,
@@ -18,24 +17,27 @@ from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES, CutRules
 from adrie_control_plane.voice.ports import WordTiming
 
 FPS = 30.0
-WINDOWS = [(0, 60), (60, 120), (120, 180)]
 
 
-def shot(shot_id: str, start: float, end: float, scene_end: float | None = None, **more: Any):
+def shot(
+    shot_id: str, start: float, end: float, take: tuple[float, float] | None = None, **more: Any
+):
     return PlanShot(
         **{
             "shot_id": shot_id, "asset_id": "f1", "source": "footage", "start_seconds": start,
-            "end_seconds": end, "scene_end_seconds": scene_end, "handle": "@a", **more,
+            "end_seconds": end, "take": take, "handle": "@a", **more,
         }
     )  # fmt: skip
 
 
 PLAN = DraftPlan(
     shots=[
-        shot("S1", 0.0, 3.0, 9.0),
+        shot("S1", 0.0, 3.0, (0.0, 9.0)),
+        shot("S5", 3.0, 6.0, (0.0, 9.0)),
+        shot("S6", 6.0, 9.0, (0.0, 9.0)),
         shot("S2", 20.0, 23.0),
         shot("S3", 0.0, 10.0, asset_id="photo", source="photo"),
-        shot("S4", 0.0, 3.0, 9.0, asset_id="main", source="main", handle=None),
+        shot("S4", 0.0, 3.0, (0.0, 9.0), asset_id="main", source="main", handle=None),
     ],
     cards=[
         PlanCard(card_id="C1", asset_id="card1", item_id="comment_001", kind="comment_card"),
@@ -52,10 +54,11 @@ def ph(*base: str, hold: bool = False, overlay: str | None = None, soundbite: bo
 
 
 def cut(
-    phrases: list[PlanPhrase], hold_seconds: float | None = 6.0, beat: BeatId = "main"
+    phrases: list[PlanPhrase], hold_seconds: float | None = 6.0, step: int = 60
 ) -> BeatAssignment:
+    windows = [(i * step, (i + 1) * step) for i in range(len(phrases))]
     return assign_beat(
-        beat, phrases, WINDOWS[: len(phrases)], PLAN, FPS, "main", 300, True, set(),
+        "main", phrases, windows, PLAN, FPS, "main", 300, True, set(),
         {"main": 9000, "f1": 900}, hold_seconds=hold_seconds,
     )  # fmt: skip
 
@@ -138,8 +141,31 @@ def test_a_revoice_with_the_same_words_keeps_the_hold() -> None:
 
 def test_a_plan_and_a_style_that_hold_nothing_are_stored_as_before() -> None:
     """The models refuse unknown fields: an older image must still read what this one wrote."""
-    assert "scene_end_seconds" not in shot("S9", 0.0, 3.0).model_dump(mode="json")
+    assert "take" not in shot("S9", 0.0, 3.0).model_dump(mode="json")
     assert "hold" not in ph("S1").model_dump(mode="json")
     assert "hold_seconds" not in CutRules(max_shot_seconds=2.4).model_dump(mode="json")
     held = ph(hold=True)
     assert PlanPhrase.model_validate(held.model_dump(mode="json")) == held
+
+
+def froms(result: BeatAssignment) -> list[tuple[int, int]]:
+    return [(s.source_from_frame, s.duration) for s in result.shots if s.layer == "broll"]
+
+
+def test_a_picture_near_the_end_of_its_take_starts_earlier_to_be_held() -> None:
+    assert froms(cut([ph("S6"), ph(hold=True)])) == [(150, 120)]  # 5 to 9 s, not 6 to 10
+
+
+def test_what_a_hold_has_shown_is_not_shown_again() -> None:
+    held = cut([ph("S1"), ph(hold=True, overlay="C1"), ph("S5", "S2")], step=75)
+    assert froms(held) == [(0, 150), (600, 75)]  # S5 (3 to 6 s) was mostly shown: S2 instead
+
+
+def test_a_hold_does_not_run_over_what_was_already_shown() -> None:
+    held = cut([ph("S5"), ph("S1"), ph(hold=True)], step=75)
+    assert froms(held) == [(90, 75), (0, 75)]  # S1 may not run on into S5
+
+
+def test_a_hold_leaves_a_soundbite_its_words() -> None:
+    said = ph("S5", soundbite=True)
+    assert froms(cut([ph("S1"), ph(hold=True), said], step=75)) == [(0, 75), (90, 75)]

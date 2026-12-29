@@ -978,6 +978,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
 
     planner = None
     if settings.ADRIE_PLANNER_ENABLED:
+        from adrie_control_plane.assembly.adapters.hold_model import HoldModel
         from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
         from adrie_control_plane.assembly.planner_service import Planner
 
@@ -996,6 +997,9 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             faces=_face_reader(settings),
             people=_card_people(database),
             photo=photo,
+            holder=HoldModel(PlannerModel(key, settings.ADRIE_PLANNER_HOLD_MODEL, None))
+            if key
+            else None,
         )
 
     async def transcribe(video: Path) -> list[TranscriptSegment]:

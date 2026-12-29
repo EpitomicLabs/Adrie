@@ -173,3 +173,4 @@ def test_planner_settings_default() -> None:
     assert configured.ADRIE_PLANNER_MODEL == "qwen/qwen3.7-flash"
     assert configured.ADRIE_PLANNER_FALLBACK_MODEL == "google/gemini-3.1-flash-lite"
     assert configured.ADRIE_PLANNER_ENABLED is True
+    assert configured.ADRIE_PLANNER_HOLD_MODEL == "google/gemma-4-31b-it"

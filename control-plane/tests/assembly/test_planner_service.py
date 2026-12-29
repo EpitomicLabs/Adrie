@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from adrie_control_plane.assembly.adapters.planner_model import (
     PhraseAnswer,
@@ -608,50 +611,78 @@ async def test_no_context_offered_when_only_main_is_planned() -> None:
 
 
 # Spec 2026-12-30: holding a picture.
-class HoldModel(Model):
-    async def ask(self, *args, holds=False, **more):  # type: ignore[no-untyped-def,override]
-        answers = await super().ask(*args, **more)
-        self.calls[-1]["holds"] = holds
-        return answers
+class Holder:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls: list[Any] = []
+
+    async def ask(self, parts: Any) -> list[list[bool]]:
+        self.calls.append(parts)
+        if self.fail:
+            raise PlannerUnavailable()
+        return [[index == 1 for index, _ in enumerate(phrases)] for _, phrases in parts]
 
 
 LONG = "Rocky kena semprot warga hari ini, lalu warga itu terus bicara di depan kamera"
+PICKED = [PhraseAnswer("P1", ["S1"], None, "a"), PhraseAnswer("P2", ["S2"], None, "b")]
 
 
-async def _held(store: Store, model: Model, holds: bool, detect: Any = None) -> DraftPlan:
-    plan = await planner(store, model, detect).plan(
-        "project_001", DOC, draft(), MATERIALS, [voice("main", LONG)], holds=holds
+async def _takes(*_: Any) -> list[tuple[float, float]]:
+    return [(0.0, 3.0), (3.0, 6.0), (6.0, 7.5), (7.5, 9.5)]
+
+
+async def _held(store: Store, model: Model, holder: Any, holds: bool = True) -> DraftPlan:
+    made = Planner(
+        store, Fetcher(), model, "ffmpeg", "ffprobe", detect=_takes, frames=frames, holder=holder
     )
-    assert plan is not None
+    voices = [voice("main", LONG)]
+    plan = await made.plan("project_001", DOC, draft(), MATERIALS, voices, holds=holds)
+    assert plan is not None and store.plan == plan
     return plan
 
 
-async def test_a_style_that_holds_asks_for_it_and_knows_where_a_take_ends() -> None:
-    async def takes(*_: Any) -> list[tuple[float, float]]:
-        return [(0.0, 3.0), (3.0, 6.0), (6.0, 7.5), (7.5, 9.5)]
-
-    store = Store()
-    model = HoldModel(
-        [PhraseAnswer("P1", ["S1"], None, "a"), PhraseAnswer("P2", [], None, "b", True)]
-    )
-    plan = await _held(store, model, True, takes)
-    assert model.calls[0]["holds"] is True and plan.holds
-    assert [p.hold for p in plan.beats[0].phrases][:2] == [False, True]
-    mains = [s.scene_end_seconds for s in plan.shots if s.source == "main"]
-    assert mains == [6.0, 6.0, 7.5, 9.5]  # two equal pieces are one take of 6 s
+async def test_a_style_that_holds_marks_the_phrases_and_knows_each_take() -> None:
+    holder = Holder()
+    plan = await _held(Store(), Model(PICKED), holder)
+    assert plan.holds and [p.hold for p in plan.beats[0].phrases][:2] == [False, True]
+    assert holder.calls == [[("main", [p.text for p in plan.beats[0].phrases])]]
+    mains = [s.take for s in plan.shots if s.source == "main"]
+    assert mains == [(0.0, 6.0), (0.0, 6.0), (6.0, 7.5), (7.5, 9.5)]  # equal pieces: one take
 
 
 async def test_a_style_that_holds_nothing_plans_and_stores_as_before() -> None:
-    store = Store()
-    plan = await _held(store, Model([PhraseAnswer("P1", ["S1"], None, "a")]), False)
-    raw = plan.model_dump_json()
-    assert "hold" not in raw and "scene_end" not in raw
+    store, holder = Store(), Holder()
+    raw = (await _held(store, Model(PICKED), holder, holds=False)).model_dump_json()
+    assert "hold" not in raw and "take" not in raw and holder.calls == [] and len(store.saved) == 1
 
 
-async def test_a_plan_made_without_holding_is_asked_again_for_a_style_that_holds() -> None:
+async def test_a_plan_made_without_holding_keeps_its_pictures_and_asks_only_for_holds() -> None:
+    store, model, holder = Store(), Model(PICKED), Holder()
+    before = await _held(store, model, holder, holds=False)
+    after = await _held(store, model, holder)
+    assert after.beats[0].phrases[1].hold and after.beats[0].phrases[1].base == ["S2"]
+    assert [p.base for p in after.beats[0].phrases] == [p.base for p in before.beats[0].phrases]
+    await _held(store, model, holder)
+    assert len(model.calls) == 1 and len(holder.calls) == 1  # and then both are reused
+
+
+@pytest.mark.parametrize("holder", [None, Holder(fail=True)])
+async def test_without_an_answer_the_plan_holds_nothing_and_is_asked_again(holder: Any) -> None:
     store = Store()
-    await _held(store, Model([PhraseAnswer("P1", ["S1"], None, "a")]), False)
-    model = HoldModel([PhraseAnswer("P2", [], None, "b", True)])
-    assert (await _held(store, model, True)).beats[0].phrases[1].hold
-    await _held(store, model, True)
-    assert len(model.calls) == 1  # and then reused
+    plan = await _held(store, Model(PICKED), holder)
+    assert not plan.holds and not any(p.hold for p in plan.beats[0].phrases)
+    assert plan.beats[0].phrases[0].base == ["S1"]
+    assert (await _held(store, Model(PICKED), Holder())).holds
+
+
+async def test_a_hanging_answer_does_not_cost_the_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adrie_control_plane.assembly import planner_service
+
+    class Hanging(Holder):
+        async def ask(self, parts: Any) -> list[list[bool]]:
+            await asyncio.sleep(5)
+            return []
+
+    monkeypatch.setattr(planner_service, "HOLD_TIMEOUT_SECONDS", 0.05)
+    plan = await _held(Store(), Model(PICKED), Hanging())
+    assert not plan.holds and plan.beats[0].phrases[0].base == ["S1"]
