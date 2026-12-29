@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Flag disputed numbers before voicing
+
+- On `feat/disputed-numbers`, compare post identifiers with slide OCR. Ask the writer to omit both readings and show up to three pairs at approval, including scripts without an opening. Bare numbers are intentionally ignored. An exact reading in any photo suppresses the warning.
+- Local checks passed for 2,069 application, activity, domain and API tests, Ruff check and format (754 files), 2,307 dashboard tests, TypeScript, lint and build. The one-edit predicate matched explicit edits for 132,496 synthetic pairs.
+- All six rollback key lists include `disputed`. The rollback test passed on a disposable PostgreSQL. Over the 14 stored runs with photos the rule fires once, on the case it was built for; over 4,788 captions crossed with other posts' photos it never fires wrongly.
+
 ## 2026-12-29 - Say the title as the first sentence
 
 - Branch `feat/spoken-title`, on top of `feat/wider-footage`. The operator approved the design and work up to a local commit on 2026-12-29 ([design](docs/superpowers/specs/2026-12-29-spoken-title-design.md)). Split between Claude (stored fields, integration, rollback), Codex (script and timeline) and Antigravity (drawing and approval screen).

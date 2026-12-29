@@ -919,6 +919,24 @@ def test_an_unreadable_draft_voices_with_the_default_stability_and_warns(
     assert any("default delivery" in record.message for record in caplog.records)
 
 
+@pytest.mark.parametrize("styled", [False, True])
+def test_disputed_numbers_even_if_unspoken(monkeypatch: pytest.MonkeyPatch, styled: bool) -> None:
+    from adrie_control_plane.application.narration_script import ScriptFacts, SlideFact
+
+    facts = ScriptFacts(
+        description="ZZ5570 ZZ2200 ZZ3300 ZZ4400",
+        slides=[SlideFact(label="1", ocr_text="ZZ55470 ZZ2201 ZZ3301 ZZ4401")],
+    )
+    monkeypatch.setattr(
+        "adrie_control_plane.activities.narration.facts_from_materials", lambda *a, **kw: facts
+    )
+    built, seen = styled_ports("style_a") if styled else ports()
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.disputed == ["ZZ5570 / ZZ55470", "ZZ2200 / ZZ2201", "ZZ3300 / ZZ3301"]
+    assert "ZZ5570" not in script.beats[0].text
+
+
 def test_old_style_revision_checks_both_openings_and_estimates_final_text() -> None:
     answer = _long_answer(150) | {"opening": "x" * 80}
     built, seen = styled_ports(

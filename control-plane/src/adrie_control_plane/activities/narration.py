@@ -29,6 +29,7 @@ from adrie_control_plane.application.narration_script import (
     ScriptInvalid,
     build_script_request,
     clean_opening,
+    disputed_numbers,
     facts_from_materials,
     only_tone_differs,
     opening_check_request,
@@ -454,6 +455,8 @@ class NarrationActivities:
                 )
             # A headline nobody reviews shows only when the facts hold it (2026-11-12).
             script = supported_headline(script, facts, transcript)
+            disputed = [f"{post} / {photo}" for post, photo in disputed_numbers(facts)[:3]]
+            script = script.model_copy(update={"disputed": disputed})
             estimate = estimate_voice(script, preset, await ports.prices())
             # A styled draft's cut preview skips the title card the voice will skip.
             intro = await self._intro_frames(step, document) if style is not None else None

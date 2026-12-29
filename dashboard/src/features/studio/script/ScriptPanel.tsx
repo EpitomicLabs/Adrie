@@ -257,6 +257,11 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
               </div>
             </fieldset>
           ) : null}
+          {script.disputed?.length ? (
+            <Note tone="warning" className="text-xs">
+              {t("studio.narration.disputed", { numbers: script.disputed.join(", ") })}
+            </Note>
+          ) : null}
           {script.beats.map((beat, index) => {
             const text = index === 0 && opening ? stripOpening(beat.text, opening) : beat.text;
             return (

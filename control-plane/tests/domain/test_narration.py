@@ -91,6 +91,14 @@ def test_the_estimate_names_the_model_it_counted_for() -> None:
     assert VoiceEstimate(characters=1, provider="elevenlabs", voice_id="v").voice_model is None
 
 
+def test_disputed_readings_are_optional_and_bounded() -> None:
+    script = NarrationScript(beats=[ScriptBeat(beat="main", text="Halo")])
+    assert script.disputed == [] and "disputed" not in script.model_dump()
+    for invalid in [["A123 / A124"] * 4, ["x" * 81]]:
+        with pytest.raises(ValidationError):
+            NarrationScript(beats=script.beats, disputed=invalid)
+
+
 def _opening_script(text: str = "Banyak yang protes.", index: int = 1) -> NarrationScript:
     return NarrationScript(
         beats=[

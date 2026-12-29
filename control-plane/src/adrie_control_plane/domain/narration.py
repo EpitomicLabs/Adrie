@@ -109,6 +109,9 @@ class NarrationScript(StrictModel):
     opening_choices: Annotated[list[OpeningChoice], Field(max_length=3)] = Field(
         default_factory=list, exclude_if=lambda choices: not choices
     )
+    disputed: Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=3)] = Field(
+        default_factory=list, exclude_if=lambda pairs: not pairs
+    )
     #: The script speaks of an accusation: the opening is worth a careful read.
     accusation: bool = Field(default_factory=lambda: False, exclude_if=lambda told: not told)
 

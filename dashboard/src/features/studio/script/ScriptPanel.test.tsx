@@ -345,6 +345,13 @@ test("write my own disables approve while empty, caps at 72 characters, and send
   expect(api.decideNarration).toHaveBeenLastCalledWith("p", "edoc_1", { decision: "reject", note: null });
 });
 
+test("approval warns above the beats even without an opening", () => {
+  const state = { ...awaiting, script: { ...awaiting.script!, disputed: ["ZZ5570 / ZZ55470"] } };
+  render(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={state} onChange={() => {}} />);
+  const note = screen.getByText(/caption.*photo.*ZZ5570 \/ ZZ55470/i);
+  expect(Boolean(note.compareDocumentPosition(screen.getAllByRole("article")[0]!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+});
+
 test("accusation note appears above choices with an icon when accusation is true", () => {
   const { rerender } = render(
     <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />,
@@ -397,11 +404,13 @@ test("empty opening_choices shows script.opening alone and resets when a new scr
 });
 
 test("approval opening controls speak Indonesian", () => {
+  const disputed = ["ZZ5570 / ZZ55470"];
   const accused: NarrationState = {
     ...withOpening,
-    script: { ...withOpening.script!, accusation: true },
+    script: { ...withOpening.script!, accusation: true, disputed },
   };
   render(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={accused} onChange={() => {}} />, { locale: "id" });
+  expect(screen.getByText("Nomor di keterangan dan di foto berbeda: ZZ5570 / ZZ55470. Periksa mana yang benar sebelum suara dibuat.")).toBeTruthy();
   expect(screen.getByRole("group", { name: "Kalimat pembuka, sekaligus judul" })).toBeTruthy();
   expect(screen.getByText(/Dari sumber:/)).toBeTruthy();
   expect(screen.getByText("Belum dicek terhadap sumber")).toBeTruthy();

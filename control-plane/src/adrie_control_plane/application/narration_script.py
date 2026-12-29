@@ -207,6 +207,65 @@ def _delivery_rules(delivery: DeliveryRules) -> str:
     )
 
 
+_IDENTIFIER = re.compile(
+    r"\b(?P<prefix>[A-Za-z]{1,3})[ -]?\d+(?:[.,]\d+)*"
+    r"(?:-?[A-Za-z]{1,3}\b| (?:[A-Z]{1,3}|[a-z]{3})\b(?![ -]?\d))?\b"
+    r"|\b\d{3,}[A-Za-z]{3}\b"
+)
+_NON_CODES = (
+    {"rp", "idr", "usd", "eur", "jam", "pkl", "tgl", "pcs", "kg", "km"}
+    | {"jan", "feb", "mar", "apr", "mei", "may", "jun", "jul"}
+    | {"agu", "aug", "sep", "okt", "oct", "nov", "des", "dec"}
+    | {"dan", "di", "ke", "ada", "per", "no", "for", "the", "at", "on", "in"}
+)
+
+
+def _identifiers(text: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for match in _IDENTIFIER.finditer(_URL.sub("", text)):
+        token = match[0]
+        marker = match["prefix"] or token[-3:]
+        if len(token) > 38 or marker.lower() in _NON_CODES:
+            continue
+        if token.lower().endswith((" dan", " ini", " itu", " ada")):
+            token = token[:-4]
+        found.setdefault(re.sub(r"[ .,-]", "", token).upper(), token)
+    return found
+
+
+def _one_edit(a: str, b: str) -> bool:
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b, strict=True)) == 1
+    if len(a) > len(b):
+        a, b = b, a
+    if len(b) != len(a) + 1:
+        return False
+    for i, char in enumerate(a):
+        if char != b[i]:
+            return a[i:] == b[i + 1 :]
+    return True
+
+
+def disputed_numbers(facts: ScriptFacts) -> list[tuple[str, str]]:
+    """Require a code prefix or an attached three-letter plate suffix on both sides.
+    Bare numbers and short units are too easily confused with dates, times and counts.
+    Skip common currency, time, month and prose markers. An exact reading on any
+    slide makes the discrepancy uncertain. Limit both readings to fit the 80-char note.
+    """
+    post = _identifiers(f"{facts.title}\n{facts.description}")
+    photos: dict[str, str] = {}
+    for slide in facts.slides:
+        for key, text in _identifiers(slide.ocr_text).items():
+            photos.setdefault(key, text)
+    return [
+        (written, seen)
+        for key, written in post.items()
+        if key not in photos and sum(c.isdigit() for c in key) >= 3
+        for other, seen in photos.items()
+        if _one_edit(key, other)
+    ]
+
+
 def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> list[str]:
     lines = [
         f"Title: {_clean(facts.title, DESCRIPTION_LIMIT)}" if facts.title else "",
@@ -234,6 +293,10 @@ def _fact_lines(facts: ScriptFacts, transcript: Sequence[TranscriptSegment]) -> 
     if facts.slides:
         lines.append("The post's photos (text read by OCR, may be misread):")
         lines += [_slide_line(slide) for slide in facts.slides]
+        for post, photo in disputed_numbers(facts):
+            lines.append(
+                f"Post: {post}. Photo: {photo}. Which is correct is unknown. Say neither number."
+            )
     return [line for line in lines if line]
 
 

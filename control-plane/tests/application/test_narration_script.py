@@ -22,6 +22,59 @@ from adrie_control_plane.domain.narration import (
     TranscriptSegment,
 )
 
+
+def test_disputed_numbers() -> None:
+    from adrie_control_plane.application.narration_script import SlideFact, disputed_numbers
+
+    def pairs(post: str, *photos: str) -> list[tuple[str, str]]:
+        return disputed_numbers(
+            ScriptFacts(
+                title=post,
+                slides=[SlideFact(label="photo", ocr_text=text) for text in photos],
+            )
+        )
+
+    assert pairs("Taksi ZZ5570", "ZZ55470", "zz-55470") == [("ZZ5570", "ZZ55470")]
+    assert pairs("X 4417 QZX", "x-4418 qzx") == [("X 4417 QZX", "x-4418 qzx")]
+    assert pairs("ZZ5570 di jalan", "ZZ55470") == [("ZZ5570", "ZZ55470")]
+    assert pairs("zz 5570", "ZZ55470") == [("zz 5570", "ZZ55470")]
+    assert pairs("4417QZX", "4418qzx") == [("4417QZX", "4418qzx")]
+    assert pairs("ZZ5570", "ZZ570") == [("ZZ5570", "ZZ570")]
+    assert pairs("ZZ5570", "zz-5570 ZZ55470") == []
+    assert pairs("ZZ5570", "ZZ55470", "zz5570") == []
+    assert pairs("ZZ5570", "ZZ55271") == []
+    assert pairs("CA12", "CA13") == []
+    for post, photo in [
+        ("20.02", "20.03"),
+        ("2026", "2025"),
+        ("Rp 1.500", "1.600"),
+        ("1,7 juta", "1,8"),
+        ("Rp1500", "Rp1600"),
+        ("100 orang", "101 orang"),
+        ("jam 20.02", "jam 20.03"),
+        ("May 2026", "May 2025"),
+        ("100 kg", "101 kg"),
+        ("MAY 2026", "MAY 2025"),
+        ("IDR 1000", "IDR 1001"),
+        ("100kg", "101kg"),
+        ("100pcs", "101pcs"),
+        ("USD 2000", "USD 2001"),
+        ("100USD", "101USD"),
+        ("jam 20:02", "jam 20:03"),
+        ("Rp1.500", "Rp1.600"),
+    ]:
+        assert pairs(post, photo) == []
+
+
+def test_disputed_number_instructions() -> None:
+    from adrie_control_plane.application.narration_script import SlideFact, _fact_lines
+
+    facts = ScriptFacts(description="ZZ5570", slides=[SlideFact(label="1", ocr_text="ZZ55470")])
+    assert "Post: ZZ5570. Photo: ZZ55470. Which is correct is unknown. Say neither number." in (
+        _fact_lines(facts, [])
+    )
+
+
 FACTS = ScriptFacts(
     title="Kucing oren viral di pasar",
     description="Video kucing oren mencuri ikan https://example.com/x di Pasar Minggu",
