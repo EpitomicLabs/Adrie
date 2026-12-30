@@ -12,7 +12,7 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Any, Literal, Protocol
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from adrie_control_plane.acquisition.models import SourceReport
 from adrie_control_plane.attribution.credit import normalize
@@ -198,6 +198,22 @@ class ContextCard(StrictModel):
     spoken: list[str] = Field(default_factory=list)
     notes: str = ""
 
+    @model_validator(mode="after")
+    def _company(self) -> ContextCard:
+        """The alike search by a name viewers would write. The model sometimes shares only a kind
+        of thing ("armada taksi") and puts the company in the entry beside it (wf_8b4d1954)."""
+        for at, related in enumerate(self.related):
+            if related.kind != "alike":
+                continue
+            own = [s for s in related.shares if not KIND_WORDS.issuperset(norm(s).split())]
+            names = own if _share_forms(related.model_copy(update={"shares": own})) else []
+            names = names or _neighbour_names(self)
+            query = related.query
+            if names and not any(_share_pattern(name).search(query) for name in names):
+                query = f"{names[0]} {query}".strip()
+            self.related[at] = related.model_copy(update={"shares": names, "query": query})
+        return self
+
     @field_validator("main_kind", mode="before")
     @classmethod
     def _kind(cls, value: object) -> str:
@@ -306,6 +322,45 @@ def planned_angles(card: ContextCard, *, several: bool) -> ContextCard:
     return card.model_copy(update={"related": angles})
 
 
+# A kind of thing, a job or an office: together they name no company ("armada taksi listrik").
+KIND_WORDS = (
+    JOBS
+    | {"armada", "taksi", "taxi", "bus", "truk", "mobil", "motor", "kereta", "pesawat", "kapal"}
+    | {"ojol", "ojek", "online", "listrik", "kurir", "toko", "warung", "restoran", "sekolah"}
+    | {"kampus", "perusahaan", "layanan", "grup", "kelompok", "komunitas", "oknum", "indonesia"}
+)
+# Named in the news of any case, so never lent to an alike search by its neighbour.
+_OFFICE = re.compile(
+    r"\b(?:polisi|kepolisian|pol(?:res|sek|da|ri)\w*|kejaksaan|kejari|pengadilan|kementerian"
+    r"|dinas|dishub|pemkot|pemkab|pemprov|satpol)\b",
+    re.IGNORECASE,
+)
+
+
+def _neighbour_names(card: ContextCard) -> list[str]:
+    """The company as the card's other searches share it: written as a name there or, in lower
+    case, in their events ("greensm" beside "Profil layanan taksi Greensm Indonesia")."""
+    beside = [r for r in card.related if r.kind != "alike"]
+    named = {word for r in beside for word in _terms(r.event) - _opening(r.event)}
+    people = card_names(card)
+    names = [
+        share if share != share.lower() else share.title()
+        for related in beside
+        for share in related.shares
+        if not KIND_WORDS.issuperset(words := norm(share).split())
+        and norm(share) not in people
+        and not _OFFICE.search(share)
+        and (share != share.lower() or named.issuperset(words))
+    ]
+    return list(dict.fromkeys(names))
+
+
+def _share_pattern(name: str) -> re.Pattern[str]:
+    """A company's name however it is spaced or tagged: "Green SM", "#greensm", "GreenSM"."""
+    letters = r"[\W_]*".join(map(re.escape, norm(name).replace(" ", "")))
+    return re.compile(rf"(?<!\w)[#@]?{letters}(?!\w)", re.IGNORECASE)
+
+
 def _share_forms(related: RelatedEvent) -> list[str]:
     """The shared names as captions say them; one plain word ("taksi") names no company."""
     return [norm(s) for s in related.shares if norm(s) and (" " in s.strip() or s != s.lower())]
@@ -316,6 +371,18 @@ def alike_event(card: ContextCard) -> RelatedEvent | None:
     if card.main_kind == "commentary":
         return None
     return next((r for r in card.related if r.kind == "alike" and _share_forms(r)), None)
+
+
+def named_company(card: ContextCard, source: str) -> ContextCard:
+    """The card without an alike search for a company that `source`, JSON or plain text, never
+    names: a model can also know a company the post has nothing to do with."""
+    said = source.replace("\\n", " ")
+    related = [
+        r
+        for r in card.related
+        if r.kind != "alike" or any(_share_pattern(form).search(said) for form in _share_forms(r))
+    ]
+    return card.model_copy(update={"related": related})
 
 
 def with_first_alike(refined: ContextCard, first: ContextCard) -> ContextCard:
@@ -963,11 +1030,13 @@ def _case_kinds(text: str) -> set[str]:
 
 
 _PLACE_WORD = r"[A-Z][\w']*"
+# With up to two names after commas: "di kawasan Metland Cyber City, Tangerang, Banten".
 _PLACE = re.compile(
     r"\b(?i:di|dekat)\s+"
     r"(?:(?i:kawasan|daerah|wilayah|sekitar(?:an)?|depan|dekat|jalan|jln?\.?|tol|perempatan|simpang|area"
     r"|stasiun|kota|kabupaten|kecamatan)\s+)*"
-    rf"({_PLACE_WORD}(?:[ -]{_PLACE_WORD}){{0,3}})"
+    rf"({_PLACE_WORD}(?:[ -]{_PLACE_WORD}){{0,3}}"
+    rf"(?:,\s*{_PLACE_WORD}(?:[ -]{_PLACE_WORD}){{0,3}}){{0,2}})"
 )
 #: Names the list of places lacks: streets and landmarks captions use, and short forms.
 _MORE_PLACES = frozenset(
@@ -1000,11 +1069,9 @@ def _known_place(phrase: str) -> str | None:
 
 
 def _without_shares(text: str, alike: RelatedEvent) -> str:
-    """The text without the shared company's name, however it is spaced or tagged, so
-    "di Kopi Senja Bekasi" tells Bekasi."""
+    """The text without the shared company's name, so "di Kopi Senja Bekasi" tells Bekasi."""
     for form in sorted(_share_forms(alike), key=len, reverse=True):
-        name = r"[\W_]*".join(map(re.escape, form.split()))
-        text = re.sub(rf"(?<!\w){name}(?!\w)", " ", text, flags=re.IGNORECASE)
+        text = _share_pattern(form).sub(" ", text)
     return text
 
 
@@ -1020,7 +1087,7 @@ def separate_event(text: str, card: ContextCard) -> str | None:
         return None
     said = norm(text)
     if names_subject(said, card) or not any(
-        _says(said, form) or _says(said, form.replace(" ", "")) for form in _share_forms(alike)
+        _share_pattern(form).search(text) for form in _share_forms(alike)
     ):
         return None
     # Neither the company's name nor the capital that opens the event says where it happened.
@@ -1033,8 +1100,9 @@ def separate_event(text: str, card: ContextCard) -> str | None:
         return None
     if not any(_says(norm(bare), term) for term in here):
         for place in _PLACE.findall(bare):
-            if known := _known_place(place):
-                return known
+            for part in re.split(r",\s*", place):
+                if known := _known_place(part):
+                    return known
     if day is None:
         return None
     return next((label for at, label in dates if abs((at - day).days) > REPORT_DAYS), None)
