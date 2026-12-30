@@ -8,6 +8,7 @@ because the operator reads the script before any voice is made.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Sequence
@@ -112,6 +113,12 @@ ARC_LONGER = (
     "video, what single comments say), each in the beat it belongs to. Add no opinion, no "
     "feeling, no scene and no detail that the facts do not give, no general remark, and do "
     "not say the same thing twice."
+)
+#: The writer got the note alone and wrote a new script each time, so a note about one word undid
+#: what the notes before it had asked for (edoc_38f59e0d, 2026-12-30).
+REWRITE = (
+    "Change only what the note asks. Keep the opening and every other sentence word for word, in "
+    "the same beats, and about the same length, unless the note asks otherwise."
 )
 CHECK_SYSTEM = (
     "You check the opening sentence of a short news video against the facts its writer had. "
@@ -862,6 +869,7 @@ def build_script_request(
     preset: NarrationPreset,
     sfx: Sequence[SfxEntry],
     note: str | None = None,
+    previous: NarrationScript | None = None,
     card_lines: bool = False,
     card_line_max_words: int = 6,
     delivery: DeliveryRules | None = None,
@@ -873,7 +881,12 @@ def build_script_request(
 
     The workspace's skills follow the prompt and come before the fact rules and the contract,
     so no skill can loosen what the answer must hold (spec 2026-11-29, 4.3)."""
-    words = script_words(preset, facts, transcript, story_arc=story_arc)
+    rewrite = previous if note else None
+    words = (
+        sum(len(strip_audio_tags(beat.text).split()) for beat in rewrite.beats)
+        if rewrite
+        else script_words(preset, facts, transcript, story_arc=story_arc)
+    )
     guide = BEAT_GUIDE
     if facts.incidents:
         guide = {**guide, "footage": "tell the separate incident from the supplied facts."}
@@ -897,6 +910,9 @@ def build_script_request(
             lines.append(f"- {entry.sfx_id}: {description} ({moment_text})")
     if not sfx:
         lines.append("No sound effects are available: sfx_cues must be [].")
+    if rewrite:
+        written = [{"beat": beat.beat, "text": beat.text} for beat in rewrite.beats]
+        lines.append(f"The previous script: {json.dumps(written, ensure_ascii=False)}\n{REWRITE}")
     if note:
         lines.append(f"Operator note on the previous script: {_clean(note, 500)}")
     # The raw caption ran past the two lines the top of the video holds (operator, 2026-11-12).

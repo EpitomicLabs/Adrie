@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Rewrite a rejected script from the script itself
+
+- Branch `fix/rewrite-from-previous-script`, on top of `fix/x-search-page`.
+- **Why:** "reject with a note" sent the writer the note and the facts, never the script the note was about. Every rejection was a new script: on one draft a note that said "keep every sentence, change one" undid the casual wording that the note before it had asked for. Scripts were also asked again for the preset's length: 6 of 6 on that draft, also when the note said to add nothing.
+- **Now** (`application/narration_script.py`, `activities/narration.py`) a rejection with a note sends the rejected script along and asks to change only what the note asks. The target length is that script's own, and a rewrite is not asked again for being short. A rejection without a note still asks for a new script.
+- **Measured** on five stored drafts of different stories with the project's own model, one note each ("replace the last sentence, leave the rest"), nothing stored: other sentences kept word for word 6 of 61 before and 58 of 61 now; the asked sentence written 1 of 5 before and 5 of 5 now. The bar set beforehand was 80 % and 4 of 5.
+- **Known limit:** the opening is still checked against the facts after a rewrite, and that check may word it differently: on the one draft of the five with a spoken title it did so once in two tries.
+- **Checked:** two new tests, seen failing first; full Python suite, 7,107 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration.
+- **Next steps:** deploy to the VPS (api and worker), then the operator tries it; merge after #244 to #247.
+
 ## 2026-12-30 - Read X's search answers again after X moved them
 
 - Branch `fix/x-search-page`, on top of `feat/skip-source-title`.

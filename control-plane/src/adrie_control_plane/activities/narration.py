@@ -491,6 +491,8 @@ class NarrationActivities:
                     user=user,
                 )
 
+            # Still the rejected script: a new one replaces it only below.
+            previous = await ports.store.get_script(step.document_id) if step.note else None
             system, user = build_script_request(
                 spoken_title=spoken_title,
                 story_arc=story_arc,
@@ -501,6 +503,7 @@ class NarrationActivities:
                 preset=preset,
                 sfx=sfx,
                 note=step.note,
+                previous=previous,
                 card_lines=card_lines,
                 card_line_max_words=card_words,
                 delivery=delivery,
@@ -524,7 +527,9 @@ class NarrationActivities:
                     words = _spoken_words(script)
                     # Draft edoc_3ee4719b (2026-11-17): 52 words for a 135-word target left the
                     # video half as long and its b-roll thin. Asked once more; never a failure.
-                    if words < wanted * MIN_LENGTH_SHARE and attempt < SCRIPT_ATTEMPTS:
+                    # A rewrite keeps the length the operator read.
+                    too_short = previous is None and words < wanted * MIN_LENGTH_SHARE
+                    if too_short and attempt < SCRIPT_ATTEMPTS:
                         logger.warning(
                             "narration script short attempt=%d words=%d wanted=%d",
                             attempt,
