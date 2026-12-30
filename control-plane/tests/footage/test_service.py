@@ -1814,7 +1814,8 @@ async def test_angles_library_takes_two_and_marks_a_different_event(
     ).build(_inputs_b(tmp_path))
     rows = store.admitted("wf_b")
     assert len(rows) == 2
-    assert all(c.description == "Another moment, not the event: Another show" for c in rows)
+    # The note comes from the other event; the words after it are what the clip itself shows.
+    assert all(c.description == "Another moment, not the event: A flooded street." for c in rows)
 
 
 async def test_the_context_path_searches_people_queries(
@@ -2734,6 +2735,47 @@ async def test_a_second_run_on_the_story_reuses_the_library(
     assert downloader.calls == []
     assert media.calls
     assert "Mutant podcast Densu terbaru" in _searched(search)  # the rest is still searched
+
+
+async def _reuse(store: FootageStore, tmp_path: Path, **own: str) -> list[Any]:
+    """Run B's library clips when the stored clip bears these words of its own."""
+    from dataclasses import replace
+
+    _in_workspace(store, "ws1", "wf_a", "wf_b")
+    await _run_a(store, tmp_path)
+    (kept,) = store.library("ws1", ["mutant"], datetime(2025, 1, 1, tzinfo=UTC), NOW)
+    store.library = lambda *args: [replace(kept, **own)]  # type: ignore[method-assign]
+    await _builder(
+        store, card=Cards(_card()), library_media=Media(tmp_path), context_enabled=True
+    ).build(_inputs_b(tmp_path))
+    return [c for c in store.candidates("wf_b") if c.source == "library"]
+
+
+async def test_a_library_clip_is_told_by_its_own_words_not_the_old_story(  # wf_a02eb949
+    store: FootageStore, tmp_path: Path
+) -> None:
+    (clip,) = await _reuse(store, tmp_path)
+    assert clip.caption == SHOWN
+    assert clip.description == "A flooded street."  # what the check saw, not the card's event
+
+
+async def test_a_library_clip_of_another_moment_says_so(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    (clip,) = await _reuse(
+        store,
+        tmp_path,
+        caption="Mutant pulang ke rumah",
+        description="Another moment, not the event (May 2026): A man signs a shoe.",
+    )
+    assert clip.caption == "Mutant pulang ke rumah"
+    assert clip.description is not None
+    assert clip.description.startswith("Another moment, not the event")
+    assert clip.description.endswith(": A man signs a shoe.") and "May" not in clip.description
+
+
+async def test_a_fan_edit_kept_earlier_is_not_reused(store: FootageStore, tmp_path: Path) -> None:
+    assert not await _reuse(store, tmp_path, caption=f"{SHOWN} #aestheticedit fake all")
 
 
 async def test_a_library_copy_failure_is_one_reject(store: FootageStore, tmp_path: Path) -> None:

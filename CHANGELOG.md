@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-31 - A library clip keeps its own words
+
+- Branch `fix/library-own-words`, on top of `fix/no-script-without-facts`.
+- **Why:** the footage library stores, with each clip, the event of the run that found it. A later run told the clip by that event, so the planner and the script read "the meeting with A and B" under a clip that shows a farewell at the airport. On 2026-12-31 all 22 library clips ever reused, in 7 runs, bore the old run's event and none its own words. A fan edit kept before the rule against them came back the same way.
+- **Now** a library clip comes back with the caption it was posted with and the description of what the check saw. In a wide story it is marked as another moment when its own caption does not tell the event. A clip whose caption says it is a fan edit or a reaction is not reused.
+- **Old clips are covered:** the own words are read from the run that found the clip, and all 88 library rows still have them. No migration.
+- **Checked:** 4 new tests, 3 seen failing first; the fan-edit test was proven by taking its guard out. One older test had pinned the old description and now asks for the clip's own. Full Python suite, 7,129 collected, 0 failed; Ruff clean.
+- **Limit:** drafts made before this keep the old descriptions; a new run has the new ones.
+- **Rollback:** the image before.
+- **Next steps:** deploy to the VPS (worker and api); merge after #252.
+
 ## 2026-12-31 - No script without the story's facts
 
 - Branch `fix/no-script-without-facts`, on top of `feat/everyday-narration`.

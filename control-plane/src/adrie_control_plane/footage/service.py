@@ -137,6 +137,7 @@ from adrie_control_plane.footage.gates import (
     MAX_SECONDS,
     MIN_SECONDS,
     MainIdentity,
+    looks_reaction,
     mentions,
     norm,
     same_as_main,
@@ -550,7 +551,14 @@ def _label_moment(description: str, published_at: str | None) -> str:
     """What the planner and the script read of a clip that is not the event."""
     when = _when(published_at)
     date = f" ({MONTHS[when.month - 1]} {when.year})" if when else ""
-    return f"{OTHER_MOMENT_NOTE}{date}: {description}"[:300]
+    return f"{OTHER_MOMENT_NOTE}{date}: {_unlabelled(description)}"[:300]
+
+
+def _unlabelled(description: str) -> str:
+    """The description without an earlier run's note: that run had another event."""
+    if not description.startswith(OTHER_MOMENT_NOTE):
+        return description
+    return description.partition(": ")[2]
 
 
 def _spread(items: list[T], most: int) -> list[T]:
@@ -3263,6 +3271,8 @@ class FootageBuilder:
             if clip.url not in known
             and clip.relation == "related"
             and same_event(card, clip.event, clip.names)
+            # Kept before the rule against fan edits, or by a run whose rules were wider.
+            and not looks_reaction(clip.caption)
         ][: PER_QUERY if wide_story(card) else MAX_FOOTAGE]
         if not chosen:
             return
@@ -3289,7 +3299,7 @@ class FootageBuilder:
                     query=LIBRARY,
                     visual=(card.event or DEFAULT_VISUAL)[:300],
                     owner_handle=clip.owner_handle,
-                    caption=clip.event[:2000],
+                    caption=(clip.caption or clip.event)[:2000],
                     published_at=clip.published_at,
                     source_duration=(
                         clip.section_end - clip.section_start if clip.section_end else None
@@ -3344,11 +3354,15 @@ class FootageBuilder:
                 path.unlink(missing_ok=True)
                 await asyncio.to_thread(self._store.reject, workflow, clip.url, "duplicate")
                 continue
-            description = clip.event[:500]
+            description = _unlabelled(clip.description or clip.event)[:500]
             recent = in_window(clip.published_at, main.post.published_at, now)
-            other = not recent or another_event(card, clip.event, clip.names)
+            other = (
+                not recent
+                or another_event(card, clip.event, clip.names)
+                or not tells_event(clip.caption or clip.event, card, LIBRARY, searched=False)
+            )
             if wide_story(card) and other:
-                description = _label_moment(clip.event, clip.published_at)
+                description = _label_moment(description, clip.published_at)
             admitted = AdmittedClip(
                 kind="footage",
                 shows_object="yes",
