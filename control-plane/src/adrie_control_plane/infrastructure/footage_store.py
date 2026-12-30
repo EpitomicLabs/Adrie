@@ -107,7 +107,7 @@ def _parsed(value: str | None) -> datetime | None:
         return None
 
 
-def _library_clip(row: FootageLibraryRow) -> LibraryClip:
+def _library_clip(row: FootageLibraryRow, own: FootageCandidateRow | None) -> LibraryClip:
     return LibraryClip(
         url=row.url,
         platform=row.platform,
@@ -123,6 +123,8 @@ def _library_clip(row: FootageLibraryRow) -> LibraryClip:
         ocr=dict(row.ocr or {}),
         said=_said(row.said),
         relation=row.relation or "unknown",
+        caption=own.caption if own else "",
+        description=(own.description or "") if own else "",
     )
 
 
@@ -468,4 +470,21 @@ class FootageStore:
             if wanted & set(row.names or []) and (when is None or since <= when <= until):
                 found.append(row)
         found.sort(key=lambda r: _parsed(r.published_at) or since, reverse=True)
-        return [_library_clip(row) for row in found[:LIBRARY_LOOKUP]]
+        found = found[:LIBRARY_LOOKUP]
+        with self._sessions() as session:
+            own = {
+                row.url: row
+                for row in session.scalars(
+                    select(FootageCandidateRow)
+                    .where(
+                        FootageCandidateRow.url.in_([row.url for row in found]),
+                        # A run that took the clip from the library may hold the old story's words.
+                        FootageCandidateRow.source != "library",
+                    )
+                    # The last one wins: a kept row before any other, then the newest.
+                    .order_by(
+                        FootageCandidateRow.status == "admitted", FootageCandidateRow.created_at
+                    )
+                )
+            }
+        return [_library_clip(row, own.get(row.url)) for row in found]

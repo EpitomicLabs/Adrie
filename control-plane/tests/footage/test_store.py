@@ -310,6 +310,22 @@ def test_a_library_clip_is_found_by_a_shared_name(store: FootageStore) -> None:
     assert store.library("ws1", ["mutant"], later, UNTIL) == []
 
 
+def test_a_library_clip_comes_back_with_its_own_words(store: FootageStore) -> None:
+    clip = _library_clip()
+    store.start_run("wf_a", OBJECTS)
+    store.add_candidates("wf_a", [_candidate(clip.url, caption="Mutant pulang dari Jakarta")])
+    store.admit("wf_a", clip.url, _clip(0))
+    store.add_library("ws1", "wf_a", clip)
+    # A later run that took it from the library may hold the old story's words: never those.
+    store.start_run("wf_b", OBJECTS)
+    store.add_candidates("wf_b", [_candidate(clip.url, source="library", caption=clip.event)])
+    store.start_run("wf_c", OBJECTS)
+    store.add_candidates("wf_c", [_candidate(clip.url, caption="Never looked at")])
+    (found,) = store.library("ws1", ["mutant"], SINCE, UNTIL)
+    assert found.caption == "Mutant pulang dari Jakarta"
+    assert found.description == "A flooded street."
+
+
 def test_another_workspace_sees_nothing(store: FootageStore) -> None:  # Review Focus 4
     store.add_library("ws1", "wf_a", _library_clip())
     assert store.library("ws2", ["mutant", "denny sumargo"], SINCE, UNTIL) == []

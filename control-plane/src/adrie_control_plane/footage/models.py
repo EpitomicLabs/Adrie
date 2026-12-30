@@ -125,6 +125,9 @@ class LibraryClip:
     ocr: dict[str, Any] = field(default_factory=dict)
     said: list[dict[str, Any]] = field(default_factory=list)
     relation: str = "unknown"  # spec 10.7: only `related` is reused
+    # The clip's own words, read back from the run that found it; `event` is that run's story.
+    caption: str = ""
+    description: str = ""
 
 
 @dataclass(frozen=True)
