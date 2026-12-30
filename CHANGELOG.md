@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-31 - A first script in everyday speech
+
+- Branch `feat/everyday-narration`, on top of `fix/blur-whole-headline`.
+- **Why:** the operator wants relaxed narration. Style A asked for it in one line, and nothing said what to do with sources written officially, so scripts took over the wording of company statements and news captions.
+- **Now** (`application/narration_script.py`) every first script is told to say what the facts mean the way a person tells a friend, unless the style or the saved prompt asks for another tone. Who said it, names, numbers, conditions and doubts stay, and someone accused stays "terduga pelaku". A rewrite after a note is not told this, so it still changes only what the note asks.
+- **Measured** against bars set beforehand, nothing stored and no voice made. A first wording failed: it dropped "terduga" in one accusation story, so it was changed and tried on ten stories not used before. Stiff words from a fixed list: 4.94 per 100 words before, 1.04 now. Two raters who did not know which was new each called the new one more casual in 10 of 10; both saw a factual fault in 9 old and 8 new scripts. Over four accusation stories written three times each, someone was called pelaku or pembunuh without "terduga" 3 times before and once now. Length: 3.5 % shorter.
+- **Known limit, older than this change:** when a draft has almost no facts, the writer makes some up, with and without this rule.
+- **Checked:** one new test, seen failing first; full Python suite, 7,118 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration; stored scripts stay as they are.
+- **Next steps:** deploy to the VPS (worker and api), then the operator reads the next first script; merge after #244 to #250.
+
 ## 2026-12-31 - Blur the whole of a source's headline, for as long as it shows
 
 - Branch `fix/blur-whole-headline`, on top of `fix/no-blank-part`.
