@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - No quotes from speech the recogniser is unsure of
+
+- Branch `fix/made-up-speech`, on top of `fix/shared-company-name`.
+- **Why:** on noise and music Whisper writes words nobody said ("Terima kasih telah menonton"), and the script quoted them. Of 13 different sounds of stored drafts with a text, 5 were invented.
+- **Now** a transcript is taken for no speech when its average log probability is -0.60 or lower, or -0.46 or lower for at most 8 words. The product then does what it does for a silent video. The rule sits in the one recogniser that attribution, footage and narration share.
+- **Measured** on 119 different sounds no earlier test had used, rule and bars locked before they were fetched, with a second recogniser of another maker as the check: of the 16 texts it did not confirm 15 go (bar 8 in 10), of the 63 it confirmed 3 go too (4.8 percent, bar 5). A narrower rule had missed its bar on an earlier 59.
+- **Costs:** the second bar is met narrowly. The three lost lines have at most 4 words, but very noisy talk that is partly right is lost as well. The exam heard the first 90 seconds; three longer sounds, one of 15 minutes, were run in full and stay.
+- **Not chosen:** Gemini wrote four different scenes for one and the same sound; Qwen3-ASR repeats itself and invents words too.
+- **Checks:** full Python suite 6,763 passed, 274 skipped, 0 failed; Ruff clean; 11 of 11 deliberate breaks caught; the product decides like the exam on all 138 stored texts.
+- **Rollback:** the image before. No migration, nothing new is stored.
+- **Next steps:** repeat the taxi run up to its script on both changes.
+
 ## 2026-12-30 - Search another incident by the company's name
 
 - Branch `fix/shared-company-name`, on top of `fix/other-incident-two-judges` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md), part three).

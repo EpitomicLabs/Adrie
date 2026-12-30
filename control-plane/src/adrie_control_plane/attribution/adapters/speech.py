@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 import multiprocessing
+import re
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -18,10 +20,18 @@ from typing import Any
 
 from adrie_control_plane.attribution.ports import AttributionError, Segment, Transcript, Turn
 
+logger = logging.getLogger(__name__)
+
 SAMPLE_RATE = 16_000
 WHISPER_FILES = ("model.bin", "config.json", "tokenizer.json")
 DIARIZATION_FILES = ("segmentation.onnx", "embedding.onnx")
 CLUSTER_THRESHOLD = 0.5
+# Whisper writes words for noise and music ("Terima kasih telah menonton"). Below these average log
+# probabilities, the second for at most this many words, its text is taken for no speech. On 119 new
+# sounds: 15 of the 16 texts a second recogniser did not confirm go, and 3 of the 63 it did
+# (2026-12-30).
+UNSURE = -0.6
+SHORT_WORDS, SHORT_UNSURE = 8, -0.46
 
 
 def missing(directory: Path, names: Sequence[str]) -> bool:
@@ -78,6 +88,14 @@ def shared_transcriber(model_dir: Path) -> WhisperTranscriber:
     return WhisperTranscriber(model_dir)
 
 
+def _made_up(heard: Sequence[Any]) -> bool:
+    if not heard:
+        return False
+    sure = sum(segment.avg_logprob for segment in heard) / len(heard)
+    words = sum(len(re.findall(r"\w+", segment.text)) for segment in heard)
+    return sure <= UNSURE or (words <= SHORT_WORDS and sure <= SHORT_UNSURE)
+
+
 class WhisperTranscriber:
     def __init__(self, model_dir: Path) -> None:
         self._dir = model_dir
@@ -112,14 +130,15 @@ class WhisperTranscriber:
             return Transcript("")
         try:
             segments, info = model.transcribe(audio, vad_filter=True, beam_size=5)
-            parts = tuple(
-                Segment(segment.start, segment.end, segment.text.strip())
-                for segment in segments
-                if segment.text.strip()
-            )
+            heard = [segment for segment in segments if segment.text.strip()]
         except Exception as error:
             raise AttributionError("transcription_failed") from error
-        return Transcript(info.language, parts)
+        if _made_up(heard):
+            logger.info("speech dropped as unsure lines=%d", len(heard))
+            heard = []
+        return Transcript(
+            info.language, tuple(Segment(s.start, s.end, s.text.strip()) for s in heard)
+        )
 
 
 class SherpaDiarizer:

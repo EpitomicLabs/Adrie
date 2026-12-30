@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -182,3 +183,60 @@ async def test_diarization_leaves_the_event_loop_free(
     done = True
     await watcher
     assert worst < 0.5, f"the event loop stalled for {worst:.2f} s"
+
+
+class _Heard:
+    """A recogniser that has heard `lines`, each with its average log probability."""
+
+    def __init__(self, *lines: tuple[str, float]) -> None:
+        self.lines = lines
+
+    def transcribe(self, _audio: object, **_options: object) -> tuple[object, object]:
+        segments = (
+            SimpleNamespace(start=float(n), end=n + 1.0, text=f" {text}", avg_logprob=sure)
+            for n, (text, sure) in enumerate(self.lines)
+        )
+        return segments, SimpleNamespace(language="id")
+
+
+NINE = "ini ada orang yang bertengkar di depan toko itu"
+
+
+@pytest.mark.parametrize(
+    ("lines", "kept"),
+    [
+        # What Whisper adds to noise and music, surer than long unsure talk.
+        ([("Terima kasih telah menonton", -0.47)], False),
+        ([("Terima kasih telah menonton", -0.46)], False),
+        ([("Assalamualaikum warahmatullahi wabarakatuh", -0.45)], True),
+        ([(NINE, -0.59)], True),
+        ([(NINE, -0.6)], False),
+        # The whole transcript is judged, not a line: eight words, however they are cut.
+        ([("satu dua tiga empat", -0.5), ("lima enam tujuh delapan", -0.5)], False),
+        ([(NINE, -0.2), ("Terima kasih.", -0.9)], True),
+        # A line without words counts for nothing.
+        ([(NINE, -0.55), ("", -3.0)], True),
+        ([], False),
+    ],
+)
+async def test_a_transcript_the_recogniser_is_unsure_of_is_no_speech(
+    lines: list[tuple[str, float]],
+    kept: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import numpy as np
+
+    from adrie_control_plane.attribution.adapters import speech
+
+    heard = speech.WhisperTranscriber(tmp_path)
+    monkeypatch.setattr(heard, "_load", lambda: _Heard(*lines))
+    monkeypatch.setattr(speech, "load_audio", lambda *_: np.ones(16, dtype=np.float32))
+    with caplog.at_level("INFO"):
+        found = await heard.transcribe(tmp_path / "x.mp4", seconds=90)
+    assert found.language == "id"
+    assert [part.text for part in found.segments] == ([t for t, _ in lines if t] if kept else [])
+    # Said in the log, without the words themselves.
+    assert ("speech dropped" in caplog.text) is (bool(lines) and not kept)
+    assert not any(text and text in caplog.text for text, _ in lines)
