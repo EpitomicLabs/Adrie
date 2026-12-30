@@ -91,7 +91,8 @@ def test_the_beat_waits_for_the_profile_card() -> None:
     assert slot[0] >= 6.5
 
 
-def test_clip_regions_drop_and_clamp_at_the_trim() -> None:
+def test_clip_regions_end_with_the_trim_and_keep_their_own_start() -> None:
+    # A cut may play the source from before the trim, so a window keeps the start it was read at.
     band = {"x": 0.1, "y": 0.65, "w": 0.8, "h": 0.09}
     regions = [
         SourceBlurRegion(**band, start=1.0, end=1.5),
@@ -99,7 +100,7 @@ def test_clip_regions_drop_and_clamp_at_the_trim() -> None:
         SourceBlurRegion(**band),
     ]
     converted = clip_regions(regions, fps=30.0, trim_frames=60)
-    assert [(r.from_frame, r.to_frame) for r in converted] == [(60, 90), (None, None)]
+    assert [(r.from_frame, r.to_frame) for r in converted] == [(45, 90), (None, None)]
     assert (converted[0].x, converted[0].h) == (0.1, 0.09)
 
 
