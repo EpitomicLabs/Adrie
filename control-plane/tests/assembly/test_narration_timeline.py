@@ -31,6 +31,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
 from adrie_control_plane.domain.narration import NarrationPreset, SfxCue
 from adrie_control_plane.domain.story_beats import beat_spans
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
+from adrie_control_plane.domain.timeline_operations import RemoveClip
 from adrie_control_plane.voice.ports import WordTiming
 
 FPS = 30
@@ -1407,6 +1408,85 @@ def test_a_shorter_new_plan_leaves_no_blank_screen() -> None:
             first = written(draft(), before, "asset_voice_one")
             assert blank(first) == 0
             assert blank(written(first, after, "asset_voice_two")) == 0, (before, after)
+
+
+def _without_footage(photo_for: set[int]) -> tuple[EditDocumentV2, Any]:
+    """A part whose footage was left out in the import and whose words are pictured by a photo
+    of the post for the phrases in `photo_for`: what is written, and that photo."""
+    from adrie_control_plane.domain.edit_document_operations import apply_edit_operations
+    from adrie_control_plane.domain.planner import split_phrases
+
+    left_out = {"kind": "remove_clip", "operation_id": "op_1", "clip_id": "clip_footage_000"}
+    document = apply_edit_operations(draft(), [RemoveClip.model_validate(left_out)])
+    voices = [*VOICES, voiced("footage", 12.0, " ".join([PHRASED] * 3))]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    photo = AssetRef(
+        asset_id="asset_slide",
+        project_id="project_001",
+        kind="image",
+        width=1440,
+        height=1800,
+        has_audio=False,
+        validation_state="ready",
+    )
+    slide = {"shot_id": "P", "asset_id": photo.asset_id, "source": "photo", "handle": None}
+    slide |= {"start_seconds": 0.0, "end_seconds": 10.0}
+    plan.shots, plan.assets = [plan.shots[0].model_copy(update=slide)], [photo]
+    style = BUILT_IN_STYLES["style_a"]
+    phrase = plan.beats[0].phrases[0]
+    ranges = split_phrases(voices[-1].words, *style.cuts.band())
+    assert len(ranges) > 3
+    plan.beats[0].phrases = [
+        phrase.model_copy(
+            update={
+                "phrase_id": f"P{i}",
+                "first_word": first,
+                "last_word": last,
+                "base": ["P"] if i in photo_for else [],
+            }
+        )
+        for i, (first, last) in enumerate(ranges)
+    ]
+    return narrate_document(document, voices, [], PRESET, ROLES, style=style, plan=plan), photo
+
+
+@pytest.mark.parametrize("photo_for", [set(), {0}, {0, 1, 2}, {2}])
+def test_a_part_without_footage_of_its_own_shows_the_main_video(photo_for: set[int]) -> None:
+    """14 of 47 seconds were black: the wrong clip was left out of the import, the post's photo
+    stood for one phrase, and nothing else was there to fill the part (2026-12-30)."""
+    written, photo = _without_footage(photo_for)
+    span = next(s for s in beat_spans(written, ROLES) if s.beat == "footage")
+    pictures = [c for c in written.clips if isinstance(c, TimelineVideoClip) and not c.hidden]
+    blank = set(range(span.start_frame, span.start_frame + span.duration_in_frames))
+    for c in pictures:
+        blank -= set(range(c.from_frame, c.end_frame))
+    assert not blank
+    inside = [c for c in pictures if c.from_frame >= span.start_frame]
+    main_tracks = {t.track_id for t in written.tracks if t.kind == "main_video"}
+    main = next(c.asset_id for c in pictures if c.track_id in main_tracks)
+    assert {c.asset_id for c in inside} == {main} | ({photo.asset_id} if photo_for else set())
+
+
+def test_a_photo_asked_for_again_with_nothing_under_it_stays_within_the_limit() -> None:
+    limit = BUILT_IN_STYLES["style_a"].cuts.hold_seconds
+    once, photo = _without_footage({0})
+    again, _ = _without_footage(set(range(20)))
+
+    def seconds(document: EditDocumentV2) -> float:
+        clips = [c for c in document.clips if getattr(c, "asset_id", None) == photo.asset_id]
+        assert len(clips) == 1
+        return clips[0].duration_in_frames / FPS
+
+    assert seconds(once) < seconds(again) <= limit
+
+
+def test_a_photo_of_another_shape_is_shown_whole() -> None:
+    """The planner's photos join the draft with its cut: their size was unknown to the style, so
+    a post's text was cut off at both sides (2026-12-30)."""
+    written, photo = _without_footage({0})
+    shown = next(c for c in written.clips if getattr(c, "asset_id", None) == photo.asset_id)
+    assert (shown.fit, shown.background) == ("contain", "blur_fill")
 
 
 def test_only_a_bare_beat_is_filled_and_only_with_its_own_shots() -> None:

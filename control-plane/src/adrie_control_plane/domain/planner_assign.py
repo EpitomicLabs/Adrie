@@ -127,7 +127,10 @@ def hold_bases(
     begins: dict[str, float] = {}
     own: set[str] = set()  # what the picture on screen has shown so far
     for index, (phrase, (start, end)) in enumerate(zip(phrases, windows, strict=True)):
-        if hold_seconds is not None and phrase.hold and index and not phrase.soundbite:
+        # A photo asked for again, with no main video to go on under it, stays as if held.
+        same = shots.get(picks[-1] or "") if index and main_seconds == 0 else None
+        again = same is not None and same.source == "photo" and phrase.base[:1] == [same.shot_id]
+        if hold_seconds is not None and (phrase.hold or again) and index and not phrase.soundbite:
             lead = leads[-1]
             shot = shots.get(picks[lead] or "")
             seconds = (end - windows[lead][0]) / fps

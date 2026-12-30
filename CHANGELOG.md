@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - No black part when a clip is left out, and photos of the post shown whole
+
+- Branch `fix/no-blank-part`, on top of `fix/rewrite-from-previous-script`.
+- **Why:** a rendered draft was black for its last 14 of 47 seconds while the voice went on. Its only footage clip belonged to another story and was excluded in the import, so the part had no picture of its own; the main video does not run under that part; and the planner's photo, the very answer the voice was reading, stood for one phrase only because a picture is used once. That photo was also cut off at both sides.
+- **Now** (`domain/style_apply.py`, `domain/planner_assign.py`, `assembly/narration_timeline.py`):
+  - a planned part with no picture of its own goes on with the main video, the moments shown least first;
+  - a photo that the next phrases ask for again stays up to the style's limit for one picture, where no main video runs under it;
+  - the style knows the size of the planner's photos, so one of another shape sits whole on a blurred copy, as the import's own media do.
+- **Measured** by cutting all 25 stored narrated drafts again from before their voice, with their stored voices and plans and nothing saved: black time 14.2 s before and 0 now in that draft; the cuts of the other 24 are the same to the frame. One photo in one of them is shown whole instead of cropped.
+- **Checked:** six new tests, seen failing first; full Python suite, 7,113 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration; a stored draft keeps its cut until it is narrated again.
+- **Next steps:** deploy to the VPS (worker), then the operator tries it; merge after #244 to #248.
+
 ## 2026-12-30 - Rewrite a rejected script from the script itself
 
 - Branch `fix/rewrite-from-previous-script`, on top of `fix/x-search-page`.

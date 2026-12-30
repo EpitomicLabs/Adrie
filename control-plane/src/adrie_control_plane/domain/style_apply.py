@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from adrie_control_plane.domain.edit_document_v2 import (
+    AssetRef,
     AppliedStyle,
     EditDocumentV2,
     Position,
@@ -134,15 +135,17 @@ def style_operations(
     card_at: Mapping[BeatId, int] | None = None,
     assignments: Mapping[BeatId, BeatAssignment] | None = None,
     context_credits: Mapping[str, str] | None = None,
+    pictures_to_come: Sequence[AssetRef] = (),
 ) -> list[TimelineOperation]:
     """The operations that put `document` in `template`'s style, the style record last.
     `recut` limits the cuts to those beats (a re-voice, operator 2026-11-10). `card_at` is the
     frame the voice says a beat's card line: its card shows there instead of between facts.
-    `assignments` are the planner's beats (spec 2026-11-13): their shots, cards and credits."""
+    `assignments` are the planner's beats (spec 2026-11-13): their shots, cards and credits, and
+    `pictures_to_come` their files, some of which join the draft only with these operations."""
     fps = document.canvas.fps
     roles = roles_by_item or {}
     beats = clip_beats(document, roles_by_item)
-    refs = {ref.asset_id: ref for ref in document.asset_refs}
+    refs = {ref.asset_id: ref for ref in (*pictures_to_come, *document.asset_refs)}
     scenes = {scene.scene_id: scene for scene in document.scenes}
     taken = {clip.clip_id for clip in document.clips}
     text_track = next((t.track_id for t in document.tracks if t.kind == "overlay"), None)
@@ -560,8 +563,30 @@ def style_operations(
                 and c.position is None
                 and planner_beat(c.clip_id) == span.beat
             ]
+            # Footage left out in the import leaves the part no shot of its own: the main video
+            # goes on there (14 of 47 seconds were black, 2026-12-30).
+            own_main = next(
+                (
+                    c
+                    for c in document.clips
+                    if isinstance(c, TimelineVideoClip)
+                    and c.track_id in main_tracks
+                    and not c.hidden
+                ),
+                None,
+            )
             if before:
                 by_track[b_roll_track] = sorted(before, key=lambda c: c.from_frame)
+            elif own_main is not None:
+                borrowed = own_main.model_copy(
+                    update={
+                        "source_role": _BEAT_ROLE[span.beat],
+                        "scene_id": None,
+                        "from_frame": span.start_frame,
+                        "duration_in_frames": span.duration_in_frames,
+                    }
+                )
+                by_track[b_roll_track] = [borrowed]
         for track_id, group in by_track.items():
             track = tracks[track_id]
             if track.locked:
@@ -590,7 +615,7 @@ def style_operations(
             operations.extend(
                 RemoveClip(kind="remove_clip", operation_id=operation_id(), clip_id=c.clip_id)
                 for c in group
-                if c.clip_id not in gone
+                if c.clip_id not in gone and (track_id != b_roll_track or c.track_id == track_id)
             )
             # Kept clips (hidden or locked here, anything on a main track) are built around.
             group_ids = {c.clip_id for c in group}

@@ -638,6 +638,7 @@ def narrate_document(
         card_at=card_at,
         assignments=assignments,
         context_credits=credits,
+        pictures_to_come=plan.assets if plan is not None else (),
     )
     resolved = {asset.asset_id: asset for asset in narrated_document.asset_refs}
     for ref in plan.assets if plan is not None else []:
