@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Start after the source's own title, hold pictures and settle the story first
+
+- Branch `feat/skip-source-title`, on top of `feat/chosen-styles` and `fix/third-caption-line`.
+- **Why:** the operator judged seven pairs that differ in one thing and chose the new version in six: held pictures in two stories of three, the story settled before the script, the return to the opening picture, and starting after the source's own title in both stories.
+- **Held pictures** are on in both built-in styles, 7 s at most (`cuts.hold_seconds`). In the story where the operator preferred the old cut, holds had hidden pictures the planner had found in another video: a bus stayed over "the road is cut off because of the debris", and the clip of the debris never played. In the other two stories that happened never and once. So a hold now ends when the phrase has an unseen picture of its own from another video (`domain/planner_assign.py`). The rule fits the four choices made so far; it has not been judged on its own yet.
+- **Story arc** is on in Style A only (`narration.story_arc`). Of the 14 stories in the blind exam two were Style B, and both raters preferred both of those without it. In Style A the target length is now the most a script may take: with few facts it is shorter.
+- **The source's own title** (`assembly/intro_card.py`): lines stacked in the middle where Adrie's title goes, still from the first frame and gone within 12 s, are skipped like a title card, unless another title follows or it costs more than a quarter of the video. The picture plan leaves those seconds out too, also when a draft is narrated again.
+- **Measured** on 46 stored videos with the product's own reader: three titles, found at 3.96, 4.22 and 10.88 s (two had been set by hand at 4.2 and 10.9), nothing else skipped; the other videos were looked at and none has such a title.
+- **Checked:** every new test seen failing first or proven by breaking the code; 18 deliberate breaks, all caught after two tests were added; full Python suite, 7,099 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration. A draft keeps its cut until it is narrated again.
+- **Next steps:** deploy after the waiting script is decided; the operator judges the flood story with the new rule; build the return to the opening picture; a Style B example of the story arc before it goes on there.
+
 ## 2026-12-30 - Blur the third line of a source's captions too
 
 - Branch `fix/third-caption-line`, on top of `fix/titles-cut-short`.

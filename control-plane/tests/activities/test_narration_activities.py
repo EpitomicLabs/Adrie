@@ -317,6 +317,42 @@ def test_the_first_narration_starts_the_main_video_after_its_title_card() -> Non
     assert [path.name for path in looked] == ["main.mp4"]
 
 
+def test_a_title_that_takes_over_a_quarter_of_the_video_is_not_skipped() -> None:
+    async def title_end(video: Path) -> float | None:
+        return found[0]
+
+    built, seen = ports(intro_card=title_end)
+    document = seen["documents"].document
+    asset = next(a for a in document.asset_refs if a.asset_id == main_clip(document).asset_id)
+    quarter = asset.duration_in_frames / document.canvas.fps / 4
+    for seconds, skipped in ((quarter + 0.1, False), (quarter - 0.1, True)):
+        found = [seconds]
+        built, seen = ports(intro_card=title_end)
+        assert (main_clip(narrate_once(built, seen)).source_from_frame > 0) is skipped
+
+
+def test_the_planner_is_told_what_the_main_video_skips() -> None:
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    async def title_end(video: Path) -> float | None:
+        return 0.5
+
+    told: list[Any] = []
+
+    class Recording(SlowPlanner):
+        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+            told.append(more)
+            return DraftPlan()
+
+    built, seen = styled_ports(intro_card=title_end)
+    built.planner = Recording()
+    written = narrate_once(built, seen)
+    # Written again, the plan still leaves the title out.
+    seen["documents"].document = written
+    narrate_once(built, seen)
+    assert told == [{"main_from": 0.5}] * 2
+
+
 def test_a_title_card_check_that_fails_leaves_the_main_video_where_it_was() -> None:
     async def intro_card(video: Path) -> float | None:
         raise RuntimeError("rapidocr broke")

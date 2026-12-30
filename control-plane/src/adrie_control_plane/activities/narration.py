@@ -122,6 +122,8 @@ MIN_LENGTH_SHARE = 0.8
 PROVIDER_RETRY_SECONDS = 5.0  # a 5xx or a dropped connection is asked once more
 #: The planner's share of the draft write (5 min): past it, the draft cuts on phrases only.
 PLANNER_DEADLINE_SECONDS = 180.0
+#: The most of the main video a title of its own may cost (measured titles: 7% to 9%).
+MAX_SKIPPED_SHARE = 0.25
 
 
 @dataclass
@@ -675,10 +677,14 @@ class NarrationActivities:
         return NarrationStepResult()
 
     async def _intro_frames(self, step: NarrationStepInput, document: EditDocumentV2) -> int:
-        """Frames of the main video's opening title card, read on the first narration only: a
-        re-voice keeps where the operator left the main video. Never fails the draft."""
+        """Frames of the main video's opening title. A re-voice keeps where the operator left the
+        main video, so only a styled draft, whose pictures are picked again, needs it then. Never
+        fails the draft."""
         check = self._ports.intro_card
-        if check is None or any(c.clip_id.startswith(NARRATION_PREFIX) for c in document.clips):
+        if check is None or (
+            document.style is None
+            and any(c.clip_id.startswith(NARRATION_PREFIX) for c in document.clips)
+        ):
             return 0
         try:
             with tempfile.TemporaryDirectory() as work:
@@ -688,6 +694,13 @@ class NarrationActivities:
             logger.warning("title card check failed error=%s", type(error).__name__)
             return 0
         if seconds is None:
+            return 0
+        lengths = {a.asset_id: a.duration_in_frames for a in document.asset_refs}
+        tracks = {t.track_id for t in document.tracks if t.kind == "main_video"}
+        main = next((c for c in document.clips if c.track_id in tracks), None)
+        length = lengths.get(getattr(main, "asset_id", None)) if main else None
+        if length and seconds * document.canvas.fps > length * MAX_SKIPPED_SHARE:
+            logger.info("source title kept: skipping it takes too much seconds=%.3f", seconds)
             return 0
         logger.info("narration starts after a title card seconds=%.3f", seconds)
         # Up, never down: the card's last frame may lie just before the first read without it.
@@ -701,6 +714,7 @@ class NarrationActivities:
         voiced: list[VoicedBeat],
         band: tuple[float, float],
         holds: bool = False,
+        main_from: float = 0.0,
     ) -> Any:
         """The planner's plan, or None: past its deadline the draft cuts on phrases only. The
         workspace's planner skills go along only when there are some."""
@@ -708,6 +722,8 @@ class NarrationActivities:
             self._ports.skills, await _workspace(self._ports, step.project_id), "planner"
         )
         extra: dict[str, Any] = {"skill_notes": notes} if notes else {}
+        if main_from:
+            extra["main_from"] = main_from
         try:
             plan = await asyncio.wait_for(
                 self._ports.planner.plan(  # type: ignore[union-attr]
@@ -770,6 +786,7 @@ class NarrationActivities:
                 [v for v in voiced if v.beat not in edited],
                 style.cuts.band(),
                 style.cuts.hold_seconds is not None,
+                intro / document.canvas.fps,
             )
         narrated = narrate_document(
             document,

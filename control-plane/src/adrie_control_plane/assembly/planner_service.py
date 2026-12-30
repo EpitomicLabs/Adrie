@@ -24,6 +24,7 @@ from adrie_control_plane.assembly.adapters.planner_model import (
 )
 from adrie_control_plane.assembly.planner_shots import (
     GRID,
+    MIN_SHOT,
     card_sheet,
     contact_sheets,
     detect_shots,
@@ -106,13 +107,15 @@ class Planner:
         voices: Sequence[Any],
         band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
         skill_notes: str = "",
+        main_from: float = 0.0,
     ) -> DraftPlan | None:
         """The draft's plan, stored before it is returned; None when it cannot be made. `band` is
         the style's phrase lengths (spec 2026-11-17); `skill_notes` the workspace's planner
-        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats."""
+        skills (spec 2026-11-29). A reused beat keeps its picks: notes reach fresh beats.
+        `main_from` is where the main video starts, past a title of its own."""
         try:
             return await self._plan(
-                project_id, document_id, document, materials, voices, band, skill_notes
+                project_id, document_id, document, materials, voices, band, skill_notes, main_from
             )
         except Exception as error:
             logger.warning(
@@ -166,6 +169,7 @@ class Planner:
         voices: Sequence[Any],
         band: tuple[float, float] = (MIN_PHRASE_SECONDS, MAX_PHRASE_SECONDS),
         skill_notes: str = "",
+        main_from: float = 0.0,
     ) -> DraftPlan:
         stored = await self._store.get_plan(document_id)
         context = context_assets(materials)
@@ -210,6 +214,7 @@ class Planner:
                 stored if reused or carried else None,
                 omit_context=not any(v.beat == "footage" for v in fresh)
                 and not any(b.beat == "footage" for b in [*carried, *reused.values()]),
+                main_from=main_from,
             )
             mains = [shot for shot in shots if shot.source == "main"]
             beats: dict[str, BeatPlan] = dict(reused)
@@ -295,6 +300,7 @@ class Planner:
         directory: Path,
         previous: DraftPlan | None = None,
         omit_context: bool = False,
+        main_from: float = 0.0,
     ) -> tuple[list[PlanShot], list[PlanCard], list[AssetRef], dict[str, Path], list[str]]:
         """The draft's shots and cards. With `previous` (a partial re-plan), a shot or card the
         stored plan already named keeps its id, so the reused beats' picks still point at it."""
@@ -395,6 +401,10 @@ class Planner:
                 + (f" — {topic}" if topic else "")
             )
             for start, end in spans:
+                if kind == "main" and start < main_from:
+                    start = main_from
+                    if end - start < MIN_SHOT:
+                        continue
                 key = (asset_id, round(start, 3), round(end, 3))
                 shots.append(
                     PlanShot(

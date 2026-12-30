@@ -235,3 +235,11 @@ def test_a_soundbite_that_is_held_still_starts_on_its_words() -> None:
 def test_a_hold_leaves_a_soundbite_its_words() -> None:
     said = ph("S5", soundbite=True)
     assert froms(cut([ph("S1"), ph(hold=True), said], step=75)) == [(0, 75), (90, 75)]
+
+
+def test_a_main_video_that_starts_over_starts_at_its_first_shot() -> None:
+    """What comes before it was left out: the source's own title (2026-12-30)."""
+    first = shot("S4", 2.0, 3.0, asset_id="main", source="main", handle=None)
+    plan = PLAN.model_copy(update={"shots": [first]})
+    again = cut([ph(), ph(), ph()], plan=plan, main_frames=150)  # 6 s of a video of 5 s
+    assert [s.source_from_frame for s in again.shots] == [0, 60, 60]

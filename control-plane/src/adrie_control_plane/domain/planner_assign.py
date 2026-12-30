@@ -267,6 +267,10 @@ def assign_beat(
                 return begin
         return None
 
+    # The planner leaves out what the main video skips: the source's own title.
+    opens = round(
+        fps * min((s.start_seconds for s in shots.values() if s.source == "main"), default=0.0)
+    )
     # Where the main video starts under each phrase, and the phrases it only repeats itself for.
     under: list[int] = []
     repeats: list[int] = []
@@ -283,7 +287,7 @@ def assign_beat(
             if onward is not None:
                 main_at = onward
             elif over and frames_of(main_asset) >= length:
-                main_at = 0
+                main_at = fitted(main_asset, opens, length)
                 ran_out = True
             if ran_out and shot is None and not phrases[index].overlay:
                 repeats.append(index)

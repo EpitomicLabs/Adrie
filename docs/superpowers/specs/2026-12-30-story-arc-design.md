@@ -44,3 +44,8 @@ An answer without `arc` is used like any other. Setting the value back to false 
 
 The exam wording is what the product sends: for the 11 of the 14 stories whose draft has a style the request is the same word for word. The other three have no style, and a draft without
 one keeps the project prompt and no arc.
+
+## After the operator's choice, 2026-12-30
+
+The operator preferred the version with the arc on a Style A story. On in Style A. Off in Style B: both raters preferred its two exam stories without the arc, and its own prompt closes on
+the opening metaphor.
