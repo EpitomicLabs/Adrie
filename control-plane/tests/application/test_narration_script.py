@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from adrie_control_plane.application.narration_script import (
+    EVERYDAY,
     HEADLINE_MAX,
     ScriptFacts,
     ScriptInvalid,
@@ -24,6 +25,7 @@ from adrie_control_plane.domain.narration import (
     SfxEntry,
     TranscriptSegment,
 )
+from adrie_control_plane.domain.prompts import ACCUSED_RULE
 
 
 def test_disputed_numbers() -> None:
@@ -139,6 +141,30 @@ def test_the_prompt_carries_the_facts_transcript_and_sfx_but_no_url() -> None:
         assert expected in user
     assert "http" not in user
     assert "hook, main, reactions" in user
+
+
+def test_a_first_script_is_asked_for_in_everyday_speech_and_a_rewrite_is_not() -> None:
+    # Scripts took over the wording of company statements (operator, 2026-12-30). A rewrite
+    # changes only what the note asks, so it is not told to restyle the rest.
+    script = parse_script(answer(), beats=BEATS, preset=NarrationPreset(), sfx_ids={"whoosh"})  # type: ignore[arg-type]
+
+    def system(note: str | None) -> str:
+        return build_script_request(
+            prompt="Tulis naskah.",
+            beats=BEATS,  # type: ignore[arg-type]
+            facts=FACTS,
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=SFX,
+            note=note,
+            previous=script,
+        )[0]
+
+    first = system(None)
+    assert EVERYDAY in first
+    # The accusation rule comes after it, so a lighter tone never loosens it.
+    assert first.index("Tulis naskah.") < first.index(EVERYDAY) < first.index(ACCUSED_RULE)
+    assert EVERYDAY not in system("Ganti kata heboh")
 
 
 def test_a_rewrite_shows_the_writer_the_script_the_note_is_about() -> None:

@@ -120,6 +120,22 @@ REWRITE = (
     "Change only what the note asks. Keep the opening and every other sentence word for word, in "
     "the same beats, and about the same length, unless the note asks otherwise."
 )
+#: The operator wants relaxed speech (2026-12-30), and scripts took over the wording of company
+#: statements and news captions. A rewrite keeps its sentences, so it is not sent there.
+EVERYDAY = (
+    "Tone: unless the instructions above ask for another one, talk the way a person tells a "
+    "friend what happened: relaxed, everyday spoken language (in Indonesian nggak, cuma, udah, "
+    "soalnya, katanya, malah), never the language of a news report, a press release or a "
+    "speech. The facts are often written officially. Work out what they mean, then say that in "
+    'your own plain words: "Pihak bank mengimbau nasabah agar tidak memberikan data pribadi" '
+    'becomes "Bank minta nasabahnya jangan kasih data pribadi ke siapa pun". Official words go '
+    "too (mengimbau, klarifikasi, menuai, tersebut, merupakan, hingga kini): use what people say "
+    "(minta, jelasin, dapat, itu, sampai sekarang). Only the wording "
+    "gets lighter: who said it, names, numbers, conditions and doubts stay. Someone accused is "
+    'still "terduga pelaku" and the act "diduga" in relaxed speech, also where the facts, a '
+    "comment or a quote say pelaku, pembunuh or maling. No slang that needs explaining, and no "
+    "joking tone about someone's death, injury or loss."
+)
 CHECK_SYSTEM = (
     "You check the opening sentence of a short news video against the facts its writer had. "
     "Work claim by claim. First list everything the sentence states or takes for granted: who, "
@@ -933,7 +949,9 @@ def build_script_request(
         )
         contract = f"{contract} {CARD_CONTRACT}"
     system = (
-        f"{with_skills(prompt, skills_prompt)}\n\n{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\n{contract}"
+        f"{with_skills(prompt, skills_prompt)}\n\n"
+        + ("" if rewrite else f"{EVERYDAY}\n\n")
+        + f"{SOURCE_RULES}\n\n{ACCUSED_RULE}\n\n{contract}"
     )
     # Every style and every saved prompt gets stressed delivery; a model that would read a tag
     # aloud is never asked for one.
