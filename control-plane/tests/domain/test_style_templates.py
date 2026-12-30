@@ -45,7 +45,7 @@ def test_style_b_values() -> None:
 def test_style_b_is_still_and_planned() -> None:
     # Planner stage 1 (spec 2026-11-13, 5.6): phrase-start cuts, a still camera.
     b = BUILT_IN_STYLES["style_b"]
-    assert b.revision == 3 and b.narration.spoken_title and b.cuts.planned
+    assert b.revision == 4 and b.narration.spoken_title and b.cuts.planned
     assert {look.move for look in b.beats.values()} == {"none"}
     assert {look.fit for look in b.beats.values()} == {"cover"}
 
@@ -66,7 +66,7 @@ def test_starters_are_written() -> None:
 
 def test_every_built_in_style_is_planned() -> None:  # spec 2026-11-17, goal 1
     assert all(style.cuts.planned for style in BUILT_IN_STYLES.values())
-    assert BUILT_IN_STYLES["style_a"].revision == 4
+    assert BUILT_IN_STYLES["style_a"].revision == 5
     assert BUILT_IN_STYLES["style_a"].narration.spoken_title
 
 
@@ -76,11 +76,11 @@ def test_a_stored_template_without_planned_is_planned() -> None:
     assert StyleTemplate.model_validate(body).cuts.planned is True
 
 
-def test_no_built_in_style_settles_a_story_arc_yet() -> None:
-    # Off until the operator has compared two versions (2026-12-30), and then not stored.
-    for style in BUILT_IN_STYLES.values():
-        assert style.narration.story_arc is False
-        assert "story_arc" not in style.model_dump()["narration"]
+def test_only_style_a_settles_a_story_arc() -> None:
+    # The operator chose it on a Style A story; both raters preferred Style B's without it.
+    a, b = (BUILT_IN_STYLES[name].narration for name in ("style_a", "style_b"))
+    assert a.story_arc and not b.story_arc
+    assert "story_arc" not in b.model_dump()  # an older image still reads the style
 
 
 def test_no_built_in_style_caps_the_half_phrase_rule() -> None:

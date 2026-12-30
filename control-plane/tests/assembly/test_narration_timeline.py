@@ -1584,9 +1584,9 @@ def test_a_style_that_holds_keeps_the_cutaway_and_its_credit_over_the_next_phras
     plan = _cutaway_plan(voices)
     plan.shots[0].take = (1.0, 9.0)
     plan.beats[0].phrases[2].hold = True
-    holding = style.model_copy(update={"cuts": style.cuts.model_copy(update={"hold_seconds": 7.0})})
+    plain = style.model_copy(update={"cuts": style.cuts.model_copy(update={"hold_seconds": None})})
     lengths = {}
-    for name, chosen in (("cut", style), ("held", holding)):
+    for name, chosen in (("cut", plain), ("held", style)):
         document = narrate_document(draft(), voices, [], PRESET, ROLES, style=chosen, plan=plan)
         shot = _cutaway(document)
         credit = next(c for c in document.clips if c.clip_id.startswith("clip_style_main_credit_"))

@@ -67,3 +67,9 @@ cut on the next write. An image older than this change cannot read a plan that h
   the cuts found in the rendered burglary and film award videos to within two.
 - **Found on the way, in today's product:** a draft cut again with a plan that places fewer shots kept a black stretch where the old clips were longer: 3 of 9 replays, 1.1 to 4.6 s.
   Now the beat is filled to its last frame: 0 of 9.
+
+## After the operator's choice, 2026-12-30
+
+Three automatic pairs: the held version won in the theft and the film-prize story and lost in the flood story. In the flood story 2 of 7 held phrases covered a picture the planner had found in
+another video, and that video (4.8 s) was never shown; in the film-prize story 1 of 4 (2.5 s); in the theft story 0 of 7. A small difference in three stories: a reason to try the rule, not proof of it. A held phrase with an unseen, long enough picture from another video therefore takes that picture. Darkness was checked first and is not the
+difference: 42% and 45% of the flood story is dark in the two versions. Both built-in styles now hold, 7 s at most.

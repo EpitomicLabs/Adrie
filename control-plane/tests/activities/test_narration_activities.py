@@ -317,6 +317,42 @@ def test_the_first_narration_starts_the_main_video_after_its_title_card() -> Non
     assert [path.name for path in looked] == ["main.mp4"]
 
 
+def test_a_title_that_takes_over_a_quarter_of_the_video_is_not_skipped() -> None:
+    async def title_end(video: Path) -> float | None:
+        return found[0]
+
+    built, seen = ports(intro_card=title_end)
+    document = seen["documents"].document
+    asset = next(a for a in document.asset_refs if a.asset_id == main_clip(document).asset_id)
+    quarter = asset.duration_in_frames / document.canvas.fps / 4
+    for seconds, skipped in ((quarter + 0.1, False), (quarter - 0.1, True)):
+        found = [seconds]
+        built, seen = ports(intro_card=title_end)
+        assert (main_clip(narrate_once(built, seen)).source_from_frame > 0) is skipped
+
+
+def test_the_planner_is_told_what_the_main_video_skips() -> None:
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    async def title_end(video: Path) -> float | None:
+        return 0.5
+
+    told: list[Any] = []
+
+    class Recording(SlowPlanner):
+        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+            told.append(more)
+            return DraftPlan()
+
+    built, seen = styled_ports(intro_card=title_end)
+    built.planner = Recording()
+    written = narrate_once(built, seen)
+    # Written again, the plan still leaves the title out.
+    seen["documents"].document = written
+    narrate_once(built, seen)
+    assert told == [{"main_from": 0.5}] * 2
+
+
 def test_a_title_card_check_that_fails_leaves_the_main_video_where_it_was() -> None:
     async def intro_card(video: Path) -> float | None:
         raise RuntimeError("rapidocr broke")
@@ -669,7 +705,9 @@ def test_the_style_overrides_target_length_and_sfx() -> None:
     a = style_templates.BUILT_IN_STYLES["style_a"]
     longer = a.model_copy(
         update={
-            "narration": a.narration.model_copy(update={"target_seconds": 60, "max_sfx_cues": 1})
+            "narration": a.narration.model_copy(
+                update={"target_seconds": 60, "max_sfx_cues": 1, "story_arc": False}
+            )
         }
     )
     original = dict(style_templates.BUILT_IN_STYLES)
@@ -788,6 +826,9 @@ class SlowPlanner:
         await asyncio.sleep(self.seconds)
         return self.plan_value
 
+    async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
+        return plan
+
 
 def test_a_planned_style_asks_the_planner_once() -> None:
     from adrie_control_plane.domain.planner import DraftPlan
@@ -816,10 +857,10 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
 
     plans: list[DraftPlan | None] = [DraftPlan(), DraftPlan(), None]  # a style without holds first
     a = style_templates.BUILT_IN_STYLES["style_a"]
-    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    plain = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": None})})
     original = dict(style_templates.BUILT_IN_STYLES)
     try:
-        for style in (a, holding, holding):
+        for style in (plain, a, a):
             style_templates.BUILT_IN_STYLES["style_a"] = style
             built, stored = styled_ports("style_a")
             built.planner = Recording()
@@ -862,13 +903,9 @@ def test_write_draft_survives_a_planner_timeout(monkeypatch: pytest.MonkeyPatch)
 def test_a_late_hold_does_not_cost_a_plan_made_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """The planner's deadline covers the pictures only; the hold question has its own."""
     from adrie_control_plane.activities import narration
-    from adrie_control_plane.domain import style_templates
     from adrie_control_plane.domain.planner import DraftPlan
 
     monkeypatch.setattr(narration, "PLANNER_DEADLINE_SECONDS", 0.05)
-    a = style_templates.BUILT_IN_STYLES["style_a"]
-    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
-    monkeypatch.setitem(style_templates.BUILT_IN_STYLES, "style_a", holding)
     used: list[Any] = []
     cut = narration.narrate_document
     monkeypatch.setattr(

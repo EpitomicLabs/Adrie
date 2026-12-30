@@ -195,6 +195,19 @@ async def test_model_answers_fill_the_plan() -> None:
     assert footage.handle == "@kompascomreport"
 
 
+async def test_no_shot_comes_from_what_the_main_video_skips() -> None:
+    """A source's own title stays off the screen in the later beats too (2026-12-30)."""
+    voices = [voice("main", "Rocky kena semprot warga hari ini")]
+    for skip, spans in ((4.0, [(4.0, 6.0)]), (2.5, [(3.0, 6.0)]), (0.0, [(0.0, 3.0), (3.0, 6.0)])):
+        plan = await planner(Store(), Model()).plan(
+            "project_001", DOC, draft(), MATERIALS, voices, main_from=skip
+        )
+        assert plan is not None
+        assert [(s.start_seconds, s.end_seconds) for s in plan.shots if s.source == "main"] == spans
+        # The footage is another video: it keeps all of its shots.
+        assert sum(s.source == "footage" for s in plan.shots) == 2
+
+
 async def test_unchanged_words_reuse_the_plan_without_a_call() -> None:  # Review Focus 2
     text = "Rocky kena semprot warga hari ini"
     stored = DraftPlan(
