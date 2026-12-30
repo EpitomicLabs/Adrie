@@ -425,6 +425,19 @@ def test_a_refused_answer_is_asked_for_once_more(refused: Any) -> None:
     assert seen["store"].status[-1] == ("awaiting_approval", None)
 
 
+def test_a_short_script_is_not_made_longer_when_the_operator_asked_for_a_change() -> None:
+    built, seen = ports()
+    activities = NarrationActivities(built)
+    run(activities.write_script(NarrationScriptInput(**STEP.model_dump())))
+    first = seen["provider_calls"]
+
+    run(activities.write_script(NarrationScriptInput(**STEP.model_dump(), note="Ganti satu kata")))
+
+    assert first == 2  # the fake script is short, so a first script is asked again
+    assert seen["provider_calls"] == first + 1
+    assert "Change only what the note asks" in seen["provider_requests"][-1]["user"]
+
+
 def test_a_provider_outage_is_not_asked_again() -> None:
     built, seen = ports(answers=[ProviderUnavailable()])
 

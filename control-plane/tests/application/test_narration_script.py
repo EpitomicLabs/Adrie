@@ -141,6 +141,30 @@ def test_the_prompt_carries_the_facts_transcript_and_sfx_but_no_url() -> None:
     assert "hook, main, reactions" in user
 
 
+def test_a_rewrite_shows_the_writer_the_script_the_note_is_about() -> None:
+    script = parse_script(answer(), beats=BEATS, preset=NarrationPreset(), sfx_ids={"whoosh"})  # type: ignore[arg-type]
+
+    def message(note: str | None) -> str:
+        return build_script_request(
+            prompt="Tulis naskah.",
+            beats=BEATS,  # type: ignore[arg-type]
+            facts=FACTS,
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=SFX,
+            note=note,
+            previous=script,
+        )[1]
+
+    rewrite = message("Ganti kata heboh")
+    for beat in script.beats:
+        assert beat.text in rewrite
+    # Its own length, never the preset's: a note is not a request for more words.
+    assert "Change only what the note asks" in rewrite and "about 135 words" not in rewrite
+    # A rejection without a note asks for another script, not for the same one again.
+    assert script.beats[1].text not in message(None) and "about 135 words" in message(None)
+
+
 def _user_message(beats: list[str]) -> str:
     _system, user = build_script_request(
         prompt="Tulis naskah.",
