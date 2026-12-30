@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this changelog.
 - **Measured** on one real search page, fetched once with the account: 0 videos with the code before, 6 with this one, among them three posts of that very story. What a refusal looks like in the new block is not known; a page without an answer is still reported as unreadable.
 - **Checked:** two new tests, seen failing first; full Python suite, 7,105 collected, 0 failed; Ruff clean.
 - **Rollback:** the image before. No migration.
-- **Next steps:** deploy, then run the same story again.
+- **Next steps:** on the VPS since 2026-12-30 (api and worker, 175131b8). The same story was run again: X answered 9 of 9 searches with 33 results. The posts of that story carry the main video itself, so refusing them as footage is right. Open: one clip of a new train route passed on the company's name and its app. Two ways to stop it were tested and not used: leaving the company's name out of the event's words loses 60 of 122 clips that two raters called the story, and asking the caption reader missed the bar written for it. Merge after the operator has tried it.
 
 ## 2026-12-30 - Start after the source's own title, hold pictures and settle the story first
 
