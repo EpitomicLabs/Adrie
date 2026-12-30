@@ -2533,10 +2533,13 @@ class FootageBuilder:
             and self._off_searched(candidate, state)
         ):
             return await self._reject(workflow, root, candidate, location, owned, "story", state)
-        if separate is None and self._reads_caption(candidate, state):
+        if separate is not None or self._reads_caption(candidate, state):
             steps[candidate.url] = "caption"
-            tells = await self._ports.reader.read(candidate.caption, state.card)  # type: ignore[union-attr, arg-type]
-            if tells != "story":
+            reader = self._ports.reader
+            tells = await reader.read(candidate.caption, state.card) if reader else None  # type: ignore[arg-type]
+            # Another incident needs both: the words alone were wrong on 4 of 20 clips and called
+            # the story itself another incident twice; with the reader 0 of 16 (2026-12-30).
+            if tells != ("story" if separate is None else "alike"):
                 reason = "vision_unavailable" if tells is None else "story"
                 return await self._reject(workflow, root, candidate, location, owned, reason, state)
         source, _, moment = candidate.url.partition(SECTION_MARK)

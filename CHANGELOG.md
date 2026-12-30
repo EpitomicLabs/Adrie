@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Two judges for another incident
+
+- Branch `fix/other-incident-two-judges`, on top of `feat/fact-length` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md)).
+- **Why:** the operator lets another incident in only as the same kind of case. The live rule took other kinds of case, a headline's capital as a place, and sometimes the story itself.
+- **Now** a clip counts as "Kejadian lain" only when both agree: the words name another known place or day and the same kind of case, and the caption reader says so too. Theft, robbery and snatching are three kinds; two frauds are one kind only over the same thing. Place names come from a list of Indonesian regions (MIT).
+- **Measured** on 230 new captions, rule locked first, three blind raters: 16 let in, 16 right. The words alone: 20 let in, 4 wrong, 2 of them the story itself. 16 is a small number: up to about 17 in 100 could still be wrong.
+- **Checks:** full Python suite 6,735 passed, 274 skipped, 0 failed; Ruff clean; 13 of 13 deliberate breaks caught.
+- **Rollback:** the image before. No migration, nothing new is stored.
+- **Next steps:** a run of the taxi story up to its script, to see whether "berulah lagi" is offered as a title.
+
 ## 2026-12-30 - Ask for as many words as the facts fill
 
 - Branch `feat/fact-length`, on top of `feat/caption-reader` ([design](docs/superpowers/specs/2026-12-30-fact-length-design.md)).
