@@ -69,6 +69,11 @@ class PlanShot(StrictModel):
     said: str = ""
     #: The footage source's @account, for its credit.
     handle: str | None = None
+    #: Where the take this shot is a piece of starts and ends, in seconds: a held picture stays
+    #: inside it (spec 2026-12-30). Stored as JSON, where the tuple comes back as a list.
+    take: tuple[float, float] | None = Field(
+        default=None, strict=False, exclude_if=lambda take: take is None
+    )
 
 
 class PlanCard(StrictModel):
@@ -89,6 +94,8 @@ class PlanPhrase(StrictModel):
     #: The base is the main video saying the phrase (spec 5.3), not a model pick.
     soundbite: bool = False
     why: str = ""
+    #: Still about what the picture before shows, so that picture stays (spec 2026-12-30).
+    hold: bool = Field(default=False, exclude_if=lambda hold: not hold)
 
 
 class BeatPlan(StrictModel):
@@ -96,6 +103,8 @@ class BeatPlan(StrictModel):
     #: The beat's words, timing aside: a re-voice with the same words reuses the picks.
     words_key: str
     phrases: list[PlanPhrase] = Field(default_factory=list)
+    #: The hold question was answered for this beat (spec 2026-12-30).
+    holds: bool = Field(default=False, exclude_if=lambda holds: not holds)
 
 
 class DraftPlan(StrictModel):
@@ -165,6 +174,7 @@ def reuse_picks(
                 overlay=best.overlay if overlap and best else None,
                 soundbite=bool(overlap and best and best.soundbite),
                 why=best.why if overlap and best else "",
+                hold=bool(overlap and best and best.hold),
             )
         )
     return out

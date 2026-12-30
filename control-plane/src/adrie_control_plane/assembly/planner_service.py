@@ -63,6 +63,7 @@ logger = logging.getLogger(__name__)
 
 CARD_ROLES = ("post_card", "comment_card")
 PHOTO_SECONDS = 10.0  # a still fills any phrase
+HOLD_TIMEOUT_SECONDS = 25.0  # the hold question's own time: it never costs a plan already made
 FetchAsset = Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
 #: (project, document, item, directory): a photo of the post as a project asset, with its file.
 FetchPhoto = Callable[[str, str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
@@ -82,6 +83,7 @@ class Planner:
         faces: Any | None = None,
         people: Callable[[str, str], Awaitable[list[str]]] | None = None,
         photo: FetchPhoto | None = None,
+        holder: Any | None = None,
     ) -> None:
         self._store = store
         self._fetch = fetch_asset
@@ -93,6 +95,7 @@ class Planner:
         self._faces = faces  # a FaceReader; with `people`, the planner learns who is on screen
         self._people = people
         self._photo = photo
+        self._holder = holder  # a HoldModel: which phrases keep the picture before them
 
     async def plan(
         self,
@@ -116,6 +119,43 @@ class Planner:
                 "planner unavailable; cutting on phrases only error=%s", type(error).__name__
             )
             return None
+
+    async def hold(self, document_id: str, plan: DraftPlan) -> DraftPlan:
+        """The plan with the phrases marked that keep the picture before them (spec 2026-12-30),
+        stored; without an answer in time, the plan as it is, asked again at the next write."""
+        if self._holder is None or all(beat.holds for beat in plan.beats):
+            return plan
+        plan = plan.model_copy(update={"shots": _with_takes(plan.shots)})
+        try:
+            async with asyncio.timeout(HOLD_TIMEOUT_SECONDS):
+                held = await self._with_holds(plan)
+                await self._store.set_plan(document_id, held)
+                return held
+        except Exception as error:
+            logger.warning("hold model unavailable; no new holds error=%s", type(error).__name__)
+            return plan
+
+    async def _with_holds(self, plan: DraftPlan) -> DraftPlan:
+        """The whole narration is asked about; a beat answered before keeps its answer, since its
+        pictures were cut from it."""
+        parts = [(beat.beat, [phrase.text for phrase in beat.phrases]) for beat in plan.beats]
+        answers = await self._holder.ask(parts)  # type: ignore[union-attr]
+        beats = [
+            beat
+            if beat.holds
+            else beat.model_copy(
+                update={
+                    "phrases": [
+                        phrase.model_copy(update={"hold": hold})
+                        for phrase, hold in zip(beat.phrases, answer, strict=True)
+                    ],
+                    "holds": True,
+                }
+            )
+            for beat, answer in zip(plan.beats, answers, strict=True)
+        ]
+        logger.info("planner holds phrases=%d", sum(map(sum, answers)))
+        return plan.model_copy(update={"beats": beats})
 
     async def _plan(
         self,
@@ -143,7 +183,9 @@ class Planner:
             old = kept.get(voice.beat)
             if old is not None and old.words_key == key:
                 phrases = reuse_picks(old, ranges, voice.words)
-                reused[voice.beat] = BeatPlan(beat=voice.beat, words_key=key, phrases=phrases)
+                reused[voice.beat] = BeatPlan(
+                    beat=voice.beat, words_key=key, phrases=phrases, holds=old.holds
+                )
             else:
                 fresh.append(voice)
         # A beat the caller left out (hand-edited, not re-cut) keeps what was stored for it.
@@ -534,6 +576,33 @@ class Planner:
             logger.warning("planner model unavailable; soundbites only")
             return [], None
         return answers, self._model.model_used
+
+
+def _with_takes(shots: Sequence[PlanShot]) -> list[PlanShot]:
+    """Each shot with the take it is a piece of. `detect_shots` cuts a long take into equal
+    pieces, so neighbours of one length are one take.
+    ponytail: two real takes of exactly one length read as one; keep the takes when it matters."""
+    takes: list[list[PlanShot]] = []
+    for shot in shots:
+        before = takes[-1][-1] if takes else None
+        if (
+            before is not None
+            and before.asset_id == shot.asset_id
+            and abs(before.end_seconds - shot.start_seconds) < 1e-6
+            and abs(_length(before) - _length(shot)) < 1e-6
+        ):
+            takes[-1].append(shot)
+        else:
+            takes.append([shot])
+    return [
+        shot.model_copy(update={"take": (take[0].start_seconds, take[-1].end_seconds)})
+        for take in takes
+        for shot in take
+    ]
+
+
+def _length(shot: PlanShot) -> float:
+    return shot.end_seconds - shot.start_seconds
 
 
 def _restrict_context(plan: DraftPlan, context: set[str]) -> DraftPlan:

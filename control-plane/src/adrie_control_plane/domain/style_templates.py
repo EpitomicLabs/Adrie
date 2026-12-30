@@ -53,6 +53,11 @@ class CutRules(StrictModel):
     #: A planned footage pick lasts half its phrase, but never more than this (operator,
     #: 2026-11-17, item 86): a slow style keeps short real cuts; None keeps the half rule.
     pick_cap_seconds: Annotated[float, Field(ge=0.2, le=10.0)] | None = None
+    #: The longest one picture may stay while the narration keeps to what it shows (spec
+    #: 2026-12-30). None never holds. Left out when unset, so an older image reads the style.
+    hold_seconds: Annotated[float, Field(ge=1.0, le=20.0)] | None = Field(
+        default=None, exclude_if=lambda seconds: seconds is None
+    )
 
     def band(self) -> tuple[float, float]:
         """The phrase lengths this style cuts on, in seconds (spec 2026-11-17, goal 2)."""

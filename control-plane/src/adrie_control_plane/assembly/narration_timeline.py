@@ -602,6 +602,7 @@ def narrate_document(
                 style.cuts.pick_cap_seconds,
                 context_assets,
                 preset.language,
+                style.cuts.hold_seconds,
             )
             assets.update({ref.asset_id: ref for ref in plan.assets})
     else:
@@ -696,6 +697,7 @@ def _assignments(
     cap_seconds: float | None = None,
     context_assets: set[str] | frozenset[str] = frozenset(),
     language: str = "id",
+    hold_seconds: float | None = None,
 ) -> dict[BeatId, BeatAssignment]:
     """The plan in frames, beat by beat, sharing one record of used shots. A beat whose phrases
     no longer match the plan's (an edited script) keeps the phrase-start rhythm only."""
@@ -741,6 +743,7 @@ def _assignments(
             cap_seconds,
             context_assets,
             language,
+            hold_seconds,
         )
     return out
 

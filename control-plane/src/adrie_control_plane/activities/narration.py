@@ -442,11 +442,14 @@ class NarrationActivities:
             comments = await ports.studio.story_comments(step.project_id, step.document_id)
             # A voice quoting a comment nobody can see reads as made up, so only cards on screen.
             shown = {c.clip_id.removeprefix("clip_") for c in document.clips if not c.hidden}
+            # The planner's cards carry names of their own: those are known by their picture.
+            on_screen = shown_assets(document)
+            shown |= {item.item_id for item in materials.items if item.asset_id in on_screen}
             facts = facts_from_materials(
                 materials,
                 context,
                 [text for item, text in comments.items() if item in shown],
-                shown_assets=shown_assets(document),
+                shown_assets=on_screen,
             )
             present = {span.beat for span in beat_spans(document, _roles(materials))}
             beats = [beat for beat in BEAT_ORDER if beat in present] or ["main"]
@@ -688,15 +691,16 @@ class NarrationActivities:
         materials: Any,
         voiced: list[VoicedBeat],
         band: tuple[float, float],
+        holds: bool = False,
     ) -> Any:
         """The planner's plan, or None: past its deadline the draft cuts on phrases only. The
         workspace's planner skills go along only when there are some."""
         notes = await active_skills_prompt(
             self._ports.skills, await _workspace(self._ports, step.project_id), "planner"
         )
-        extra = {"skill_notes": notes} if notes else {}
+        extra: dict[str, Any] = {"skill_notes": notes} if notes else {}
         try:
-            return await asyncio.wait_for(
+            plan = await asyncio.wait_for(
                 self._ports.planner.plan(  # type: ignore[union-attr]
                     step.project_id, step.document_id, document, materials, voiced, band, **extra
                 ),
@@ -705,6 +709,9 @@ class NarrationActivities:
         except TimeoutError:
             logger.warning("planner past its deadline; cutting on phrases only")
             return None
+        if plan is None or not holds:
+            return plan
+        return await self._ports.planner.hold(step.document_id, plan)  # type: ignore[union-attr]
 
     async def _write(
         self, step: NarrationStepInput, voices: list[VoiceRef], *, place_sfx: bool
@@ -753,6 +760,7 @@ class NarrationActivities:
                 materials,
                 [v for v in voiced if v.beat not in edited],
                 style.cuts.band(),
+                style.cuts.hold_seconds is not None,
             )
         narrated = narrate_document(
             document,
@@ -974,6 +982,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
 
     planner = None
     if settings.ADRIE_PLANNER_ENABLED:
+        from adrie_control_plane.assembly.adapters.hold_model import HoldModel
         from adrie_control_plane.assembly.adapters.planner_model import PlannerModel
         from adrie_control_plane.assembly.planner_service import Planner
 
@@ -992,6 +1001,9 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             faces=_face_reader(settings),
             people=_card_people(database),
             photo=photo,
+            holder=HoldModel(PlannerModel(key, settings.ADRIE_PLANNER_HOLD_MODEL, None))
+            if key
+            else None,
         )
 
     async def transcribe(video: Path) -> list[TranscriptSegment]:

@@ -215,7 +215,11 @@ class PlannerModel:
         content = _content(sources, sheets, cards, script, phrases)
         rules = f"{PLANNER_RULES}\n{PHOTO_RULE}" if photos else PLANNER_RULES
         system = f"{with_skills(rules, skill_notes)}\n\n{ANSWER_CONTRACT}"
-        asked = {p.phrase_id for p in phrases}
+        raw = await self.answer(content, system)
+        return _clamp(raw, {p.phrase_id for p in phrases}, shot_ids, card_ids)
+
+    async def answer(self, content: list[dict[str, Any]], system: str) -> dict[str, Any]:
+        """The first model's JSON answer; PlannerUnavailable when none gives one."""
         client = self._client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
         try:
             for index, model in enumerate(self._models):
@@ -224,7 +228,7 @@ class PlannerModel:
                 raw = await self._answer(client, model, content, system)
                 if raw is not None:
                     self.model_used = model
-                    return _clamp(raw, asked, shot_ids, card_ids)
+                    return raw
         finally:
             if self._client is None:
                 await client.aclose()

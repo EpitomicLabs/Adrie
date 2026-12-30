@@ -453,6 +453,42 @@ def test_a_hidden_card_is_not_a_comment_on_screen() -> None:
     assert "lucu sekali" not in seen["provider_requests"][0]["user"]
 
 
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_planned_draft_written_again_still_carries_its_comments(hidden: bool) -> None:
+    """The planner names the cards it places after their beat: 13 of 13 stored drafts lost every
+    comment, and a script said nobody had commented (2026-12-30)."""
+    built, seen = ports()
+    document = built.documents.document
+    card = next(c for c in document.clips if c.clip_id == "clip_comment_card_001")
+    name = "clip_style_reactions_plan_1"
+    payload = document.model_dump(mode="python")
+    own = next(ref for ref in payload["asset_refs"] if ref["asset_id"] == card.asset_id)
+    payload["asset_refs"].append({**own, "asset_id": "asset_card_b"})
+    for clip in payload["clips"]:
+        if clip["clip_id"] == card.clip_id:
+            clip.update(clip_id=name, asset_id="asset_card_b", hidden=hidden)
+    for group in (*payload["tracks"], *payload["scenes"]):
+        group["clip_ids"] = [name if i == card.clip_id else i for i in group["clip_ids"]]
+    built.documents.document = EditDocumentV2.model_validate(payload)
+    materials = run(built.studio.materials("p", "d"))
+    listed = [
+        item.model_copy(update={"asset_id": "asset_card_b"})
+        if item.item_id == "comment_card_001"
+        else item
+        for item in materials.items
+    ]
+
+    async def known(_p: str, _d: str) -> StudioMaterials:
+        return materials.model_copy(update={"items": listed})
+
+    built.studio.materials = known
+
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    user = seen["provider_requests"][0]["user"]
+    assert ("- lucu sekali" in user) is not hidden and "kartunya tidak tampil" not in user
+
+
 def test_voicing_stitches_neighbours_and_writing_narrates_the_draft() -> None:
     built, seen = ports()
     activities = NarrationActivities(built)
@@ -737,6 +773,37 @@ def test_a_planned_style_asks_the_planner_once() -> None:
     assert len(planner.calls) == 1 and planner.calls[0][1] >= 1
 
 
+def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026-12-30
+    from adrie_control_plane.domain import style_templates
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    seen: list[Any] = []
+
+    class Recording(SlowPlanner):
+        async def plan(self, *args, **more):  # type: ignore[no-untyped-def,override]
+            seen.append(more)
+            return plans.pop(0)
+
+        async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
+            seen.append(plan)
+            return plan
+
+    plans: list[DraftPlan | None] = [DraftPlan(), DraftPlan(), None]  # a style without holds first
+    a = style_templates.BUILT_IN_STYLES["style_a"]
+    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    original = dict(style_templates.BUILT_IN_STYLES)
+    try:
+        for style in (a, holding, holding):
+            style_templates.BUILT_IN_STYLES["style_a"] = style
+            built, stored = styled_ports("style_a")
+            built.planner = Recording()
+            narrate_once(built, stored)
+    finally:
+        style_templates.BUILT_IN_STYLES.clear()
+        style_templates.BUILT_IN_STYLES.update(original)
+    assert seen == [{}, {}, DraftPlan(), {}]  # no plan, nothing to ask
+
+
 def test_an_unplanned_style_never_asks_the_planner() -> None:
     # Every built-in style plans since spec 2026-11-17; a style may still turn it off.
     from adrie_control_plane.domain import style_templates
@@ -764,6 +831,33 @@ def test_write_draft_survives_a_planner_timeout(monkeypatch: pytest.MonkeyPatch)
     built.planner = SlowPlanner(seconds=5.0)
     written = narrate_once(built, seen)
     assert written.style is not None and written.style.template_id == "style_b"
+
+
+def test_a_late_hold_does_not_cost_a_plan_made_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The planner's deadline covers the pictures only; the hold question has its own."""
+    from adrie_control_plane.activities import narration
+    from adrie_control_plane.domain import style_templates
+    from adrie_control_plane.domain.planner import DraftPlan
+
+    monkeypatch.setattr(narration, "PLANNER_DEADLINE_SECONDS", 0.05)
+    a = style_templates.BUILT_IN_STYLES["style_a"]
+    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    monkeypatch.setitem(style_templates.BUILT_IN_STYLES, "style_a", holding)
+    used: list[Any] = []
+    cut = narration.narrate_document
+    monkeypatch.setattr(
+        narration, "narrate_document", lambda *a, **k: used.append(k["plan"]) or cut(*a, **k)
+    )
+
+    class Slow(SlowPlanner):
+        async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
+            await asyncio.sleep(0.2)
+            return plan
+
+    built, seen = styled_ports("style_a")
+    built.planner = Slow(plan=DraftPlan())
+    narrate_once(built, seen)
+    assert used == [DraftPlan()]
 
 
 def test_a_hand_edited_beat_is_not_planned(monkeypatch: pytest.MonkeyPatch) -> None:
