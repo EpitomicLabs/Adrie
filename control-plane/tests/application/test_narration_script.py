@@ -1215,6 +1215,44 @@ def test_a_victim_a_denial_or_an_endless_quote_accuses_nobody(caption: str, word
 
 
 @pytest.mark.parametrize(
+    ("caption", "words", "accuses"),
+    [
+        # The Karang Tengah clip of 2026-12-30: read right five times of five, refused each time.
+        (
+            "Mobil sport rusak parah usai ditabrak dari belakang oleh armada taksi hijau.",
+            "ditabrak dari belakang oleh armada taksi hijau",
+            True,
+        ),
+        ("Warga dipukul oleh sopir Biru Laut di Tebet", "dipukul oleh sopir Biru Laut", True),
+        ("Korban diserang oleh sopir taksi", "Korban diserang oleh sopir taksi", True),
+        # The side was hit, or nobody can tell whose car it was.
+        ("Sopir taksi online dipukul oleh oknum polisi", "dipukul oleh oknum polisi", False),
+        ("Taksi hijau ditabrak oleh mobil pribadi", "ditabrak oleh mobil pribadi", False),
+        ("Taksi hijau ditabrak oleh taksi merah", "ditabrak oleh taksi merah", False),
+        ("Warga ditabrak oleh bus kota", "ditabrak oleh bus kota", False),  # no bus in the story
+        ("Warga ditabrak oleh mobil Harbor", "ditabrak oleh mobil Harbor", False),
+        ("Warga ditabrak bukan oleh taksi", "ditabrak bukan oleh taksi", False),
+        ("Bukan ditabrak oleh taksi hijau", "ditabrak oleh taksi hijau", False),
+        (
+            "Warga ditabrak oleh taksi yang diserempet motor",
+            "ditabrak oleh taksi yang diserempet motor",
+            False,
+        ),
+        ("Mobil ditabrak dari belakang", "ditabrak dari belakang", False),  # by whom?
+    ],
+)
+def test_hit_by_our_side_accuses_it_and_hit_by_another_does_not(
+    caption: str, words: str, accuses: bool
+) -> None:
+    from adrie_control_plane.application.narration_script import EarlierIncident, parse_side
+
+    facts = ScriptFacts(title="Taksi mundur nabrak mobil saya", description="Kata @birulaut?")
+    answer = {"side": "accused", "words": words, "names": ["Biru Laut", "Harbor"]}
+    found = parse_side(answer, EarlierIncident(place="Tebet", caption=caption), facts)
+    assert (found and found[0]) == (words if accuses else None)
+
+
+@pytest.mark.parametrize(
     ("line", "fits"),
     [
         ("Taksi hijau diduga berulah lagi, kali ini di Margonda", True),
@@ -1268,6 +1306,24 @@ def test_an_opening_that_says_again_needs_the_post_to_say_so(line: str, again: b
     assert not unfounded_again(line, ScriptFacts(description="Taksi hijau berulah lagi!"))
     # Another incident in the footage is no ground: that is the again opening's own path.
     assert unfounded_again(line, ScriptFacts(incidents=["Separate incident: pukul lagi"])) is again
+
+
+@pytest.mark.parametrize(
+    ("line", "other"),
+    [
+        ("Kejadian lain, terduga pelaku diduga nonjok di Margonda", True),
+        ("Insiden lainnya, sopir taksi diduga pukul warga", True),
+        ("Another incident: driver allegedly hits a man", True),
+        ("Sopir taksi diduga nonjok setelah tabrakan di Margonda?", False),
+        ("Sopir taksi diduga pukul orang lain di Margonda", False),
+    ],
+)
+def test_the_opening_never_calls_its_own_story_another_incident(line: str, other: bool) -> None:
+    from adrie_control_plane.application.narration_script import another_story, second_look
+
+    assert another_story(line) is other
+    fault = second_look(line, ScriptFacts(title="Sopir taksi pukul warga"))
+    assert ("another incident" in (fault or "")) is other
 
 
 def test_a_post_that_says_right_now_does_not_say_again() -> None:

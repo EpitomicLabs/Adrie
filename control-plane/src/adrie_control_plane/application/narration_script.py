@@ -434,6 +434,11 @@ _AGAIN_MAYBE = re.compile(
     r"|lancar|bekerja|sekolah|utuh|sehat|aman|di)\b)\w+",
     re.IGNORECASE,
 )
+#: A story's opening never calls that story another incident: those words belong to its footage.
+_ANOTHER_STORY = re.compile(
+    r"\b(?:kejadian|insiden|kasus|peristiwa|cerita) lain(?:nya)?\b|\banother (?:incident|case)\b",
+    re.IGNORECASE,
+)
 #: "Dua minggu lagi" is from now, "siapa lagi" who else, "nggak mau naik lagi" no longer.
 _LAGI_ELSE = re.compile(
     r"\b(?:detik|menit|jam|hari|minggu|pekan|bulan|tahun|sebentar|banyak|apa|siapa|mana|kapan)"
@@ -456,11 +461,21 @@ _BLAME = re.compile(
     r"|melawan|mogok|kabur|curang|ilegal|kegaduhan|mengabaikan)\b",
     re.IGNORECASE,
 )
-_HARMED = re.compile(
+_HIT = (
     r"\b(?:di|ter)(?:tabrak|pukul|tonjok|serempet|seruduk|keroyok|royok|aniaya|seret|hantam"
-    r"|serang|tipu|lecehkan)\b|\b(?:korban|tewas)\b",
-    re.IGNORECASE,
+    r"|serang|tipu|lecehkan)\b"
 )
+_HARMED = re.compile(_HIT + r"|\b(?:korban|tewas)\b", re.IGNORECASE)
+#: "Ditabrak dari belakang oleh armada taksi hijau" blames who comes after "oleh". A kind of
+#: company says whose side that is; "mobil" or "sopir" alone is anybody's.
+_HIT_BY = re.compile(_HIT + r"(?: \w+){0,4}? oleh((?: \w+){1,4})")
+_COMPANY_KINDS = {"taksi", "taxi", "bus", "kereta", "pesawat", "kapal", "ojol", "ojek", "kurir"} | {
+    "toko",
+    "warung",
+    "restoran",
+    "sekolah",
+    "kampus",
+}
 _DENIAL = r"\b(?:tidak|tak|bukan|bukanlah|nggak|enggak|gak|membantah|bantah|hoaks|hoax)\b"
 _DENIED = re.compile(_DENIAL + r"(?:\W+\w+){0,4}\W*$", re.IGNORECASE)
 QUOTE_LIMIT = 130  # with its label it fits one stored source; a cut quote proves less
@@ -485,6 +500,11 @@ def unfounded_again(
     return _says_again(opening, maybe=True) and not _post_says_again(facts, transcript)
 
 
+def another_story(opening: str) -> bool:
+    """Whether the opening calls the story it opens another incident."""
+    return bool(_ANOTHER_STORY.search(opening))
+
+
 def again_fits(opening: str, names: Sequence[str]) -> bool:
     """The limits a prompt alone cannot promise: it says "again", as an allegation, and neither
     a habit, a count, a date nor one of the company's `names`."""
@@ -502,21 +522,38 @@ def side_request(facts: ScriptFacts, incident: EarlierIncident) -> tuple[str, st
     return SIDE_SYSTEM, f"This story: {story}\n\nEarlier caption: {incident.caption}"
 
 
-def _accuses(words: str, caption: str) -> bool:
+def _after_our_hit(told: str, before: str, names: Sequence[str], story: str) -> str:
+    """The words from the doer on, when they say "hit by" this story's own company or its kind of
+    company and the one that was hit is not of that kind too; else all of them."""
+    hit = _HIT_BY.search(told)
+    if hit is None:
+        return told
+    doer, ours = {*hit[1].split()}, {*folded(story).split()}
+    harmed = {*f"{before} {told[: hit.start()]}".split()[-8:]}
+    brands = [name for n in names if len(name := _squashed(n)) > 3 and name in _squashed(story)]
+    if doer & ours & _COMPANY_KINDS - harmed or any(b in _squashed(hit[1]) for b in brands):
+        return told[hit.start(1) :]
+    return told
+
+
+def _accuses(words: str, caption: str, names: Sequence[str] = (), story: str = "") -> bool:
     """Whether the caption holds these words and they tell a wrong: not harm done to someone,
-    and not a denial."""
+    unless by this very side, and not a denial."""
     told, whole = folded(words), f" {folded(caption)} "
+    side = _after_our_hit(told, whole.partition(f" {told} ")[0], names, story)
     return (
         len(told.split()) > 1
         and f" {told} " in whole
         and bool(_BLAME.search(told) or INCIDENT_WORDS.search(told))
-        and not _HARMED.search(told)
+        and not _HARMED.search(side)
         and not re.search(_DENIAL, told)
         and not _DENIED.search(whole.partition(f" {told} ")[0])
     )
 
 
-def parse_side(answer: object, incident: EarlierIncident) -> tuple[str, list[str]] | None:
+def parse_side(
+    answer: object, incident: EarlierIncident, facts: ScriptFacts | None = None
+) -> tuple[str, list[str]] | None:
     """The caption's own words that accuse the shared side and the brand names to keep out of
     the opening, or None."""
     if not isinstance(answer, dict) or answer.get("side") != "accused":
@@ -525,9 +562,11 @@ def parse_side(answer: object, incident: EarlierIncident) -> tuple[str, list[str
     if not isinstance(words, str) or not isinstance(names, list):
         return None
     words = words.strip()
-    if len(words) > QUOTE_LIMIT or not _accuses(words, incident.caption):
+    names = [name for name in names if isinstance(name, str)]
+    story = f"{facts.title} {facts.description}" if facts else ""
+    if len(words) > QUOTE_LIMIT or not _accuses(words, incident.caption, names, story):
         return None
-    return words, [name for name in names if isinstance(name, str)]
+    return words, names
 
 
 def _squashed(text: str) -> str:
@@ -678,6 +717,11 @@ def second_look(
         return (
             "this sentence says it happened before, and the post does not say so. Tell only what "
             "happened this time and keep the rest word for word."
+        )
+    if another_story(opening):
+        return (
+            "this sentence calls the story itself another incident. It is this post's own story: "
+            "leave those words out and keep the rest word for word."
         )
     if points := _POINTS.search(opening):
         return (

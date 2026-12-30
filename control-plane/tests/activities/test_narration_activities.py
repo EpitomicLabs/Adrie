@@ -1320,7 +1320,11 @@ def _again_ports(monkeypatch: pytest.MonkeyPatch, **answers: Any):  # type: igno
     facts = ScriptFacts(
         title=answers.pop("title", "Taksi hijau pukul warga di Margonda"),
         incidents=["Separate incident (Harbor): Taksi hijau diduga tabrak pagar"],
-        earlier=[EarlierIncident(place="Harbor", caption="Taksi hijau diduga tabrak pagar")],
+        earlier=[
+            EarlierIncident(
+                place="Harbor", caption=answers.pop("caption", "Taksi hijau diduga tabrak pagar")
+            )
+        ],
     )
     monkeypatch.setattr(
         "adrie_control_plane.activities.narration.facts_from_materials", lambda *a, **kw: facts
@@ -1417,16 +1421,32 @@ def test_the_again_opening_is_not_offered_twice(monkeypatch: pytest.MonkeyPatch)
     assert [c.text for c in seen["store"].script.opening_choices] == [AGAIN]
 
 
+@pytest.mark.parametrize(
+    "line",
+    ["Taksi hijau berulah lagi di Margonda", "Kejadian lain, sopir taksi diduga pukul warga"],
+)
 def test_an_ordinary_opening_may_not_say_again_without_the_posts_word(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, line: str
 ) -> None:
-    line = "Taksi hijau berulah lagi di Margonda"
     built, seen = _again_ports(monkeypatch, opening=line, side={"side": "unclear", "words": ""})
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
     script = seen["store"].script
     assert seen["asked"].count("plain") == 2  # asked once more, then dropped
     assert script.opening != line
     assert line not in [c.text for c in script.opening_choices]
+
+
+def test_an_earlier_clip_that_says_hit_by_our_side_offers_the_again_opening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    words = "ditabrak dari belakang oleh armada taksi hijau"
+    built, seen = _again_ports(
+        monkeypatch,
+        caption=f"Mobil rusak usai {words}",
+        side={"side": "accused", "words": words, "names": []},
+    )
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen["store"].script.opening_choices[-1].text == AGAIN
 
 
 def test_a_dropped_opening_leaves_the_voice_too(monkeypatch: pytest.MonkeyPatch) -> None:
