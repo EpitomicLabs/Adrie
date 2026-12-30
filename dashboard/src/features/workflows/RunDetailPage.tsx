@@ -190,12 +190,13 @@ export function RunDetailPage({
   const approval = status === "awaiting_approval" ? summary.approval : null;
   const decision = approval && (
     <RunDecision
+      key={approval.approval_id}
       approval={approval}
       report={sourceReport}
       cardSrc={summary.has_post_card ? client.cardUrl(workflowId, "post") : null}
       busy={busy}
-      onDecide={(choose, choice) =>
-        void act(() => client.approveWorkflow(workflowId, { approval_id: approval.approval_id, decision: choose, ...(choice && { choice }) }))
+      onDecide={(choose, choices) =>
+        void act(() => client.approveWorkflow(workflowId, { approval_id: approval.approval_id, decision: choose, ...(choices && { choices }) }))
       }
     />
   );

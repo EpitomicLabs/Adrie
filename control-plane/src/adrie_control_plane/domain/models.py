@@ -225,11 +225,26 @@ class ApprovalRequest(StrictModel):
     allowed_decisions: list[Literal["approve", "reject"]]
     choices: list[ApprovalChoice] = Field(default_factory=list, max_length=8)
 
+    def accepts_choices(self, decision: str, choice: str | None, choices: list[str]) -> bool:
+        if decision != "approve" or not self.choices:
+            return not choices
+        if choice is not None and choices:
+            return False
+        selected = [choice] if choice is not None else choices
+        return (
+            bool(selected)
+            and len(set(selected)) == len(selected)
+            and set(selected) <= {item.choice_id for item in self.choices}
+        )
+
 
 class ApprovalDecision(StrictModel):
     decision: Literal["approve", "reject"]
     note: Annotated[str, Field(max_length=2_000)] | None = None
     choice: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,32}$")] | None = None
+    choices: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{1,32}$")]] = Field(
+        default_factory=list, max_length=4
+    )
     provider_payload: dict[str, Any] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 

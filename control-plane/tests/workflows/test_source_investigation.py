@@ -2024,7 +2024,7 @@ PRE_STAGE_PLAN_FIXTURES = [
 ]
 
 
-async def _replay_pre_stage_plan_history(workflow_id: str, fixture: str) -> None:
+async def _replay_history(workflow_id: str, fixture: str) -> None:
     from temporalio.client import WorkflowHistory
     from temporalio.worker import Replayer
 
@@ -2041,7 +2041,7 @@ async def _replay_pre_stage_plan_history(workflow_id: str, fixture: str) -> None
 async def test_a_history_recorded_before_the_stage_plan_replays(
     workflow_id: str, fixture: str
 ) -> None:
-    await _replay_pre_stage_plan_history(workflow_id, fixture)
+    await _replay_history(workflow_id, fixture)
 
 
 @pytest.mark.asyncio
@@ -2052,7 +2052,7 @@ async def test_a_history_recorded_before_the_stage_plan_replays_a_second_time(
     workflow_id: str, fixture: str
 ) -> None:
     # One more replay of each, from a fresh parse of the same file: replays are repeatable.
-    await _replay_pre_stage_plan_history(workflow_id, fixture)
+    await _replay_history(workflow_id, fixture)
 
 
 async def _subject_run(workflow_env: WorkflowEnvironment, subject: Any, workflow_id: str) -> Any:
@@ -2103,14 +2103,16 @@ async def test_no_main_faces_run_footage_without_the_check(
     assert (footage.subject, footage.face_check) == (None, False)
 
 
-async def _choose(handle: Any, decision: str, choice: str | None) -> None:
+async def _choose(
+    handle: Any, decision: str, choice: str | None, choices: list[str] | None = None
+) -> None:
     await handle.signal(
         SourceInvestigationWorkflow.record_approval,
         ApprovalSignal(
             approval_id=(
                 await handle.query(SourceInvestigationWorkflow.summary)
             ).approval.approval_id,
-            decision=ApprovalDecision(decision=decision, choice=choice),
+            decision=ApprovalDecision(decision=decision, choice=choice, choices=choices or []),
             actor=ACTOR_SNAPSHOT,
             decided_at=datetime(2026, 11, 16, tzinfo=UTC),
         ),
@@ -2143,6 +2145,11 @@ async def test_a_doubtful_subject_waits_for_a_choice(
         assert (await handle.query(SourceInvestigationWorkflow.summary)).status == (
             "awaiting_approval"
         )
+        for ids in ([], ["g0", "g0"], ["g0", "g9"]):
+            await _choose(handle, "approve", None, ids)
+            assert (
+                await handle.query(SourceInvestigationWorkflow.summary)
+            ).status == "awaiting_approval"
         await _choose(handle, "approve", "g1")
         result = await handle.result()
     assert result.status == "succeeded" and result.approval is None
@@ -2245,13 +2252,30 @@ async def test_the_gateway_passes_only_an_offered_face(
                 ),
                 actor=owner,
             )
+        for ids in ([], ["g0", "g0"], ["g0", "g9"]):
+            with pytest.raises(ApprovalNotAllowed):
+                await gateway.record_approval(
+                    started.workflow_id,
+                    approval=ApprovalSubmission(
+                        approval_id=awaiting.approval.approval_id, decision="approve", choices=ids
+                    ),
+                    actor=owner,
+                )
         await gateway.record_approval(
             started.workflow_id,
             approval=ApprovalSubmission(
-                approval_id=awaiting.approval.approval_id, decision="approve", choice="g0"
+                approval_id=awaiting.approval.approval_id, decision="approve", choices=["g0", "g1"]
             ),
             actor=owner,
         )
         assert (await handle.result()).status == "succeeded"
     (footage,) = FOOTAGE_INPUTS
     assert footage.subject == "TEMPLATE-G0"
+    assert footage.additional_subjects == ["TEMPLATE-G1"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["pending", "answered"])
+async def test_replay_single_subject_approval(phase: str) -> None:
+    # Recorded on 13879bd9 with test_a_doubtful_subject_waits_for_a_choice.
+    await _replay_history("wf_test_subject_doubt", f"{phase}.history.json")

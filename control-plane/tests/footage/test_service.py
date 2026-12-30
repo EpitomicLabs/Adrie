@@ -3330,12 +3330,21 @@ def _relations(store: FootageStore) -> dict[str, str]:
 async def test_a_clip_without_the_subject_is_rejected_subject_absent(
     store: FootageStore, tmp_path: Path
 ) -> None:
+    from dataclasses import replace
+
+    import numpy as np
+
+    inputs = replace(
+        _face_inputs(tmp_path),
+        subject=np.vstack([-_saiful_vector()] * 5),
+        additional_subjects=(np.vstack([_saiful_vector()] * 3),),
+    )
     shown = _video(1, caption=SHOWN)
     incident = _video(2, caption="Keributan di Urban Sneaker Society USS")  # no subject name
     search = Search(_hits(shown, incident, query="Mutant USS Denny Sumargo"))
     await _builder(
         store, search=search, card=Cards(_card()), faces=Faces({_url(1)}), context_enabled=True
-    ).build(_face_inputs(tmp_path))
+    ).build(inputs)
     rows = {c.url: c for c in store.candidates("wf_a")}
     assert _relations(store) == {_url(1): "unknown"}  # no main video: no scene asked
     assert rows[_url(2)].reason == "subject_absent"

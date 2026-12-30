@@ -59,10 +59,10 @@ class FootageActivityInput(StrictModel):
     workflow_id: OpaqueId
     attribution: str | None = None
     original_report: str | None = None
-    # Spec 2026-11-15, 10.12: the chosen subject's face template (`encode_template`), and
-    # whether clips must show it.
+    # Older activity histories carry only the first template. Score each person separately.
     subject: str | None = None
     face_check: bool = False
+    additional_subjects: list[str] = Field(default_factory=list)
 
 
 class SubjectChoice(StrictModel):
@@ -176,6 +176,9 @@ async def _run(
                 if input_.face_check and input_.subject is not None
                 else None
             ),
+            additional_subjects=tuple(decode_template(item) for item in input_.additional_subjects)
+            if input_.face_check and input_.subject is not None
+            else (),
             face_check=input_.face_check and input_.subject is not None,
         )
         try:

@@ -722,7 +722,7 @@ def approve(
         _request(
             "POST",
             f"/api/v1/workflows/{workflow_id}/approve",
-            payload=approval.model_dump(mode="json", exclude_none=True),
+            payload=approval.model_dump(mode="json", exclude_none=True, exclude_unset=True),
         )
     )
 

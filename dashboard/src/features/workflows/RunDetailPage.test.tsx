@@ -69,10 +69,10 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function page(fake: ReturnType<typeof client>) {
+function page(fake: ReturnType<typeof client>, language: "en" | "id" = "en") {
   return render(
     <MemoryRouter initialEntries={["/workflows/wf_1"]}>
-      <LocaleProvider serverLocale="en">
+      <LocaleProvider serverLocale={language}>
         <Routes>
           <Route
             path="/workflows/wf_1"
@@ -173,9 +173,31 @@ test("a doubtful subject asks which face the story is about", async () => {
   const card = await screen.findByRole("region", { name: "Who is this story about?" });
   expect(screen.getByText(/Waiting since/)).toBeDefined();  // from the footage stage's wait
   expect(within(card).queryByRole("button", { name: "Approve and continue" })).toBeNull();
-  expect(within(card).getAllByRole("button").length).toBe(3);
-  await user.click(within(card).getByRole("button", { name: "25 s on screen" }));
-  expect(fake.approveWorkflow).toHaveBeenCalledWith("wf_1", { approval_id: "ap_2", decision: "approve", choice: "g1" });
+  const use = within(card).getByRole("button", { name: "Use these" }) as HTMLButtonElement;
+  const first = within(card).getByRole("button", { name: "30 s on screen" });
+  const second = within(card).getByRole("button", { name: "25 s on screen" });
+  expect(within(card).getByText("You can pick more than one person.")).toBeDefined();
+  expect(use.disabled).toBe(true);
+  await user.click(first);
+  expect(first.getAttribute("aria-pressed")).toBe("true");
+  expect(first.textContent).toBe("30 s on screen");  // the mark is an icon, not text
+  await user.keyboard(" ");
+  expect(first.getAttribute("aria-pressed")).toBe("false");
+  expect(use.disabled).toBe(true);
+  await user.click(first);
+  await user.click(second);
+  expect(fake.approveWorkflow).not.toHaveBeenCalled();
+  await user.click(use);
+  expect(fake.approveWorkflow).toHaveBeenCalledWith("wf_1", { approval_id: "ap_2", decision: "approve", choices: ["g0", "g1"] });
+});
+
+test("an Indonesian run can confirm a single face", async () => {
+  const fake = client(doubtfulSubject());
+  page(fake, "id");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "25 detik di layar" }));
+  await user.click(screen.getByRole("button", { name: "Pakai pilihan ini" }));
+  expect(fake.approveWorkflow).toHaveBeenCalledWith("wf_1", { approval_id: "ap_2", decision: "approve", choices: ["g1"] });
 });
 
 test("none of the faces runs footage without the face check", async () => {
