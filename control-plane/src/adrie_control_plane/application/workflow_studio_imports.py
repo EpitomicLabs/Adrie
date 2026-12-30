@@ -43,8 +43,10 @@ from adrie_control_plane.assembly.studio import (
 from adrie_control_plane.domain.editor_assets import EditorAsset, EditorAssetRecord
 from adrie_control_plane.domain.models import Actor
 from adrie_control_plane.domain.studio_imports import (
+    FOOTAGE_ROLES,
     AttachImportAsset,
     ExcludeImportItem,
+    FootageRole,
     MaterialFigure,
     ResolveStudioImportItem,
     StudioImportInventory,
@@ -53,6 +55,7 @@ from adrie_control_plane.domain.studio_imports import (
     StudioSourceInspection,
     WorkflowImportItem,
     WorkflowStudioImport,
+    footage_role,
 )
 
 logger = logging.getLogger(__name__)
@@ -190,6 +193,12 @@ class WorkflowStudioImportService:
             raise WorkflowInOtherProject()
         return run
 
+    async def set_footage_role(
+        self, project_id: str, document_id: str, item_id: str, role: FootageRole
+    ) -> StudioMaterials:
+        await self._imports.set_footage_role(project_id, document_id, item_id, role)
+        return await self.materials(project_id, document_id)
+
     async def materials(self, project_id: str, document_id: str) -> StudioMaterials:
         """The draft's inventory with its run's provenance; any gap degrades, never fails."""
         inventory = await self._imports.get_inventory(project_id, document_id)
@@ -215,6 +224,11 @@ class WorkflowStudioImportService:
                     media_kind=item.media_kind,
                     disposition=item.disposition,
                     asset_id=item.asset_id,
+                    footage_role=footage_role(
+                        provenance.get(item.item_id, {}).get("description"), item.footage_role
+                    )
+                    if item.role in FOOTAGE_ROLES
+                    else None,
                     **{
                         key: value
                         for key, value in provenance.get(item.item_id, {}).items()

@@ -618,3 +618,37 @@ async def test_a_slide_attached_over_a_video_main_goes_on_the_b_roll(
         <= scene["start_frame"] + scene["duration_in_frames"]
     )
     assert clip_of(document, "clip_main_000").get("fit") != "contain"
+
+
+@needs_postgres
+async def test_footage_role_rollback_preserves_the_inventory(
+    imports: PostgresStudioImportRepository,
+) -> None:
+    from pathlib import Path
+
+    import psycopg
+
+    await create(imports)
+    script = Path(__file__).parents[3] / "scripts/ops/footage-role-rollback.sql"
+    with psycopg.connect(DATABASE_URL, autocommit=True) as db:
+
+        def read():
+            return db.execute("SELECT inventory FROM studio_import_drafts").fetchone()[0]
+
+        original = read()
+        assert all("footage_role" not in item for item in original)
+        for item_id, role in (("footage_000", "context"), ("footage_001", "story")):
+            await imports.set_footage_role(
+                project_id=PROJECT, document_id=DOCUMENT, item_id=item_id, role=role
+            )
+        changed = read()
+        assert [i["footage_role"] for i in changed if "footage_role" in i] == ["context", "story"]
+        result = await imports.get_inventory(project_id=PROJECT, document_id=DOCUMENT)
+        assert result and [i.footage_role for i in result.items if i.footage_role] == [
+            "context",
+            "story",
+        ]
+        for _ in range(2):
+            db.execute(script.read_text(encoding="utf-8"))
+            assert read() == original
+            assert db.execute("SELECT inventory FROM footage_role_backup").fetchone()[0] == changed

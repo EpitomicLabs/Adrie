@@ -40,6 +40,25 @@ test("arrow keys move the segmented choice and report it", async () => {
   expect(screen.getByRole("radio", { name: "Failed" }).getAttribute("aria-checked")).toBe("true");
 });
 
+test("a disabled or busy segmented control blocks changes and exposes its state", async () => {
+  const onValueChange = mock();
+  render(
+    <Segmented
+      aria-label="Role"
+      value="story"
+      onValueChange={onValueChange}
+      disabled
+      aria-busy
+      items={[{ value: "story", label: "This story" }, { value: "context", label: "Context" }]}
+    />,
+  );
+  const group = screen.getByRole("radiogroup", { name: "Role" });
+  expect(group.getAttribute("aria-disabled")).toBe("true");
+  expect(group.getAttribute("aria-busy")).toBe("true");
+  await userEvent.click(screen.getByRole("radio", { name: "Context" }));
+  expect(onValueChange).not.toHaveBeenCalled();
+});
+
 test("a status badge keeps its word beside its icon", () => {
   render(<Badge tone="failed"><svg aria-hidden="true" data-testid="icon" />Failed</Badge>);
   expect(screen.getByText("Failed").contains(screen.getByTestId("icon"))).toBe(true);

@@ -516,6 +516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/edit-documents/{document_id}/materials/{item_id}/footage-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Footage Role */
+        put: operations["set_footage_role_api_v1_projects__project_id__edit_documents__document_id__materials__item_id__footage_role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/edit-documents/{document_id}/narration": {
         parameters: {
             query?: never;
@@ -5320,6 +5337,14 @@ export interface components {
             operation_id: string;
             style: components["schemas"]["AppliedStyle"] | null;
         };
+        /** SetFootageRole */
+        SetFootageRole: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "story" | "context";
+        };
         /** SetMarker */
         SetMarker: {
             /** Frame */
@@ -5925,6 +5950,8 @@ export interface components {
              * @enum {string}
              */
             disposition: "unresolved" | "attached" | "excluded";
+            /** Footage Role */
+            footage_role?: ("story" | "context") | null;
             /** Item Id */
             item_id: string;
             /** Label */
@@ -5980,6 +6007,8 @@ export interface components {
             engagement?: {
                 [key: string]: number;
             } | null;
+            /** Footage Role */
+            footage_role?: ("story" | "context") | null;
             /** Host */
             host?: string | null;
             /** Item Id */
@@ -8454,6 +8483,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentRevisionConflictBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_footage_role_api_v1_projects__project_id__edit_documents__document_id__materials__item_id__footage_role_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+                document_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFootageRole"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioMaterials"];
                 };
             };
             /** @description Validation Error */

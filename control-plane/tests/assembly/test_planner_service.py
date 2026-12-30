@@ -552,6 +552,25 @@ async def test_the_posts_own_photos_are_offered_and_title_cards_are_not() -> Non
     )
 
 
+async def test_the_posters_photos_from_another_post_are_offered() -> None:
+    copied: list[str] = []
+
+    async def copy(project: str, _document: str, item_id: str, directory: Path) -> Any:
+        copied.append(item_id)
+        return await Fetcher()(project, "asset_card_photo", directory)
+
+    photo = _slide("creator_photo_000", "@poster").model_copy(
+        update={"role": "creator_photo", "disposition": "attached", "asset_id": "asset_card_photo"}
+    )
+    photo.owner_handle, photo.description = "poster", None
+    photo.caption = "The taxi after the crash."
+    plan, seen = await _with_photos([photo], copy)
+    assert copied == ["creator_photo_000"]
+    shots = [s for s in plan.shots if s.source == "photo"]
+    assert [(s.asset_id, s.handle) for s in shots] == [("asset_card_photo", "@poster")]
+    assert "shows The taxi after the crash." in seen[0]["sources"]
+
+
 async def test_a_photo_that_cannot_be_copied_leaves_the_plan_as_it_was() -> None:
     async def copy(_project: str, _document: str, _item: str, _directory: Path) -> Any:
         raise RuntimeError("store down")
@@ -559,3 +578,30 @@ async def test_a_photo_that_cannot_be_copied_leaves_the_plan_as_it_was() -> None
     plan, seen = await _with_photos([_slide("slide_000", "Slide 1")], copy)
     assert plan is not None and {s.source for s in plan.shots} <= {"main", "footage"}
     assert "photos" not in seen[0] and "PHOTOS" not in seen[0]["sources"]
+
+
+async def test_context_never_covers_another_beat_even_on_reuse() -> None:
+    voices = [voice(b, "satu dua tiga empat lima enam") for b in ("main", "footage")]
+    answers = [PhraseAnswer(p, ["S3", "S4"], None, "") for p in ("P1", "P2")]
+    story = await make(Store(), Model(answers), voices)
+    assert story and story.beats[0].phrases[0].base == ["S3", "S4"]
+    materials = MATERIALS.model_copy(deep=True)
+    materials.items[0].footage_role = "context"
+    for stored, spoken in ((None, voices), (story, voices), (story, voices[1:])):
+        result = await planner(Store(stored), Model(answers)).plan(
+            "project_001", DOC, draft(), materials, spoken
+        )
+        assert result
+        assert [b.phrases[0].base for b in result.beats] == [[], ["S3", "S4"]]
+
+
+async def test_no_context_offered_when_only_main_is_planned() -> None:
+    materials = MATERIALS.model_copy(deep=True)
+    materials.items[0].footage_role = "context"
+    model = Model([PhraseAnswer("P1", ["S3"], None, "")])
+    plan = await planner(Store(), model).plan(
+        "project_001", DOC, draft(), materials, [voice("main", "satu dua tiga empat lima enam")]
+    )
+    assert plan and not plan.beats[0].phrases[0].base
+    assert model.calls[0]["shot_ids"] == {"S1", "S2"}
+    assert "F1" not in model.calls[0]["sources"]

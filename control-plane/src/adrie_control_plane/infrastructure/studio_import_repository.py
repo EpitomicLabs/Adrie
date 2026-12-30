@@ -35,6 +35,7 @@ from adrie_control_plane.domain.studio_imports import (
     STILL_ROLES,
     AttachImportAsset,
     ExcludeImportItem,
+    FootageRole,
     StudioDraft,
     StudioImportInventory,
     StudioImportItem,
@@ -104,7 +105,7 @@ def _draft(row: Any) -> StudioDraft:
 
 
 class PostgresStudioImportRepository:
-    """One short transaction per operation, on the shared editor pool; rows are never updated."""
+    """One short transaction per operation, on the shared editor pool."""
 
     def __init__(self, database_url: str) -> None:
         self._database_url = database_url
@@ -195,6 +196,21 @@ class PostgresStudioImportRepository:
         self, *, project_id: str, document_id: str
     ) -> StudioImportInventory | None:
         return await self._run(lambda session: self._inventory(session, project_id, document_id))
+
+    async def set_footage_role(
+        self, *, project_id: str, document_id: str, item_id: str, role: FootageRole
+    ) -> None:
+        def write(session: Session) -> None:
+            advisory_xact_lock(session, project_id, document_id)
+            row = session.get(StudioImportDraftRow, (project_id, document_id))
+            if row is None:
+                raise EditDocumentNotFound()
+            row.inventory = [
+                {**item, "footage_role": role} if item["item_id"] == item_id else item
+                for item in row.inventory
+            ]
+
+        await self._run(write)
 
     async def resolve_item(
         self,

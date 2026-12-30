@@ -11,7 +11,14 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 from uuid import uuid4
 
-from adrie_control_plane.application.narration_script import STAGE, clean_opening
+from adrie_control_plane.application.narration_script import (
+    STAGE,
+    clean_opening,
+    earlier_source,
+    facts_from_materials,
+    shown_assets,
+    still_told,
+)
 from adrie_control_plane.assembly.style_preview import preview_document
 from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
 from adrie_control_plane.domain.narration import (
@@ -82,7 +89,9 @@ class NarrationService:
         gateway: NarrationGateway | None,
         roles: Callable[[str, str], Awaitable[dict[str, str]]] | None = None,
         styles: Any | None = None,
+        materials: Callable[[str, str], Awaitable[Any]] | None = None,
     ) -> None:
+        self._materials = materials
         self._roles = roles
         #: The workspace templates (spec 2026-11-29, 4.1); None: only built-in styles preview.
         self._styles = styles
@@ -205,6 +214,19 @@ class NarrationService:
             raise
         return state
 
+    async def _still_earlier(
+        self, project_id: str, document_id: str, source: tuple[str, str]
+    ) -> bool:
+        """Whether the cut still shows, as another incident, the clip an "again" title needs."""
+        try:
+            assert self._materials is not None
+            materials = await self._materials(project_id, document_id)
+            document = await self._documents.get_latest(project_id, document_id)
+            facts = facts_from_materials(materials, None, shown_assets=shown_assets(document))
+        except Exception as error:  # unread is not a yes: nothing is spent on it
+            raise NarrationUnavailable() from error
+        return still_told(source, facts)
+
     async def decide(
         self, project_id: str, document_id: str, decision: NarrationDecision
     ) -> NarrationState:
@@ -224,6 +246,10 @@ class NarrationService:
             opening = clean_opening(decision.opening)
             if not opening:
                 raise NarrationRefused("invalid_opening")
+            offered = (c for c in state.script.opening_choices if c.text == opening)
+            source = next((found for c in offered if (found := earlier_source(c))), None)
+            if source and not await self._still_earlier(project_id, document_id, source):
+                raise NarrationRefused("earlier_incident_gone")
             if opening == state.script.opening:
                 opening = None
         if not await self._require().claim(

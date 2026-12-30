@@ -9,6 +9,7 @@ calls `narration_voice` after it.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import logging
 import math
@@ -25,22 +26,35 @@ from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.narration_script import (
     STAGE,
+    EarlierIncident,
     ScriptFacts,
     ScriptInvalid,
+    again_fits,
+    again_request,
     build_script_request,
     clean_opening,
     disputed_numbers,
+    earlier_basis,
     facts_from_materials,
+    nickname_basis,
+    nickname_request,
     only_tone_differs,
     opening_check_request,
     opening_draft,
     other_opening_request,
+    parse_nickname,
     parse_opening_check,
     parse_script,
+    parse_side,
     says_the_same,
     second_look,
+    shown_assets,
+    side_request,
     supported_headline,
+    unfounded_again,
     unsupported_tokens,
+    with_nickname,
+    without_nickname,
 )
 from adrie_control_plane.application.prompt_lab import resolve_style_prompt
 from adrie_control_plane.application.prompt_proposal_ports import (
@@ -72,10 +86,13 @@ from adrie_control_plane.domain.narration import (
     VoiceRef,
     estimate_voice,
     first_sentence,
+    folded,
     with_opening,
+    without_sentence,
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
+from adrie_control_plane.domain.studio_imports import context_assets
 from adrie_control_plane.domain.style_apply import edited_beats
 from adrie_control_plane.domain.style_templates import (
     BUILT_IN_STYLES,
@@ -131,6 +148,8 @@ class NarrationPorts:
     style_templates: Any | None = None
     #: The workspace's skills: list_active_for_target(workspace, target); None: no skills.
     skills: Any | None = None
+    #: The account and caption of every post the draft's run looked at (project, document).
+    captions: Callable[[str, str], Awaitable[list[tuple[str, str]]]] | None = None
 
 
 async def workspace_sfx(
@@ -231,6 +250,7 @@ async def _spoken_title(
     transcript: list[TranscriptSegment],
     language: str,
     complete: Callable[[str, str], Awaitable[dict[str, Any]]],
+    captions: Callable[[], Awaitable[list[tuple[str, str]]]] | None = None,
 ) -> NarrationScript:
     written = clean_opening(answer.get("opening"))
     sentence = written or first_sentence(script.beats[0].text)
@@ -240,6 +260,10 @@ async def _spoken_title(
 
     #: Kept as soon as known, so a second look that fails or runs late loses nothing.
     found: dict[bool, OpeningChoice | None] = {}
+    again: list[OpeningChoice] = []
+
+    def unfounded(line: str) -> bool:
+        return unfounded_again(line, facts, transcript)
 
     async def check(other: bool) -> None:
         try:
@@ -254,15 +278,69 @@ async def _spoken_title(
                 choice = found[other] = parse_opening_check(result, facts, transcript)
                 if choice and len(line) <= OPENING_MAX and only_tone_differs(line, choice.text):
                     choice.text = line
-                if choice and (again := second_look(choice.text, facts)):
+                if choice and (fault := second_look(choice.text, facts, transcript)):
                     result = await complete(
-                        *opening_check_request(choice.text, facts, transcript, again)
+                        *opening_check_request(choice.text, facts, transcript, fault)
                     )
                     found[other] = parse_opening_check(result, facts, transcript) or choice
         except Exception as error:
             logger.warning("opening check failed other=%s: %s", other, type(error).__name__)
 
+    async def side(incident: EarlierIncident) -> tuple[EarlierIncident, str, list[str]] | None:
+        try:
+            told = parse_side(await complete(*side_request(facts, incident)), incident)
+        except Exception as error:
+            logger.warning("earlier incident check failed: %s", type(error).__name__)
+            return None
+        return (incident, *told) if told else None
+
+    async def nickname(names: list[str]) -> str:
+        """What people call this side; nothing at all costs the name only, not the opening."""
+        try:
+            posts = await captions() if captions else []
+            asked = nickname_request(posts, names, facts)
+            return parse_nickname(await complete(*asked), posts, names, facts) if asked else ""
+        except Exception as error:
+            logger.warning("nickname lookup failed: %s", type(error).__name__)
+            return ""
+
+    async def say_again() -> None:
+        """One more opening, "it happened again", when every condition holds (operator,
+        2026-12-29); anything that fails leaves the usual openings as they are."""
+        accused = [a for a in await asyncio.gather(*map(side, facts.earlier)) if a]
+        if not accused:
+            return
+        incident, words, names = accused[0]
+        name = await nickname(names)
+        named = facts.model_copy(update={"nickname": name})
+        try:
+            line = opening_draft(
+                await complete(*again_request(named, incident, transcript, language))
+            )
+            if line is None or not again_fits(line.text, names):
+                return
+            told = facts.model_copy(update={"again": incident})
+            plain = without_nickname(line.text, name, language)
+            result = await complete(*opening_check_request(plain, told, transcript))
+            choice = parse_opening_check(result, told, transcript)
+            if choice:
+                choice.text = with_nickname(choice.text, line.text, name, language)
+        except Exception as error:
+            logger.warning("again opening failed: %s", type(error).__name__)
+            return
+        if choice is None or not again_fits(choice.text, names):
+            return
+        if choice.accent is None and choice.text == line.text:
+            choice.accent = line.accent
+        ground = [earlier_basis(incident, words, language)]
+        if name and name in choice.text.casefold():
+            ground.append(nickname_basis(name, language))
+        choice.basis = [*ground, *choice.basis][:6]
+        again.append(choice)
+
     tasks = [asyncio.create_task(check(other)) for other in (False, True)]
+    if facts.earlier:
+        tasks.append(asyncio.create_task(say_again()))
     try:
         _, pending = await asyncio.wait(tasks, timeout=OPENING_TIMEOUT)
         if pending:
@@ -272,8 +350,21 @@ async def _spoken_title(
             if not task.done():
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-    checked, other = found.get(False), found.get(True)
-    choice = checked or draft or other
+    checked, other = (
+        None if choice and unfounded(choice.text) else choice
+        for choice in (found.get(False), found.get(True))
+    )
+    if draft and unfounded(draft.text) and not checked:
+        # Dropped from the voice as well; the beat's next sentence may open instead. A beat of
+        # that sentence alone keeps it, underlined at approval, unless another one replaces it.
+        script = with_opening(script, draft.text) if other else without_sentence(script, draft.text)
+        following = first_sentence(script.beats[0].text)
+        draft = (
+            None if not following or unfounded(following) else opening_draft({"opening": following})
+        )
+        choice = other or draft
+    else:
+        choice = checked or draft or other
     if choice:
         # A corrected sentence must replace the original claim where the beat already says it.
         base = with_opening(script, sentence) if sentence and checked else script
@@ -282,6 +373,7 @@ async def _spoken_title(
             choices = [choice]
             if other and not says_the_same(choice.text, other.text):
                 choices.append(other)
+            choices += [a for a in again if folded(a.text) != folded(choice.text)]
             script = updated.model_copy(update={"opening_choices": choices})
     if not script.opening:
         logger.warning("no usable opening, keeping the draft title")
@@ -351,7 +443,10 @@ class NarrationActivities:
             # A voice quoting a comment nobody can see reads as made up, so only cards on screen.
             shown = {c.clip_id.removeprefix("clip_") for c in document.clips if not c.hidden}
             facts = facts_from_materials(
-                materials, context, [text for item, text in comments.items() if item in shown]
+                materials,
+                context,
+                [text for item, text in comments.items() if item in shown],
+                shown_assets=shown_assets(document),
             )
             present = {span.beat for span in beat_spans(document, _roles(materials))}
             beats = [beat for beat in BEAT_ORDER if beat in present] or ["main"]
@@ -451,7 +546,15 @@ class NarrationActivities:
                 return await self._fail(step.document_id, "invalid_provider_output")
             if spoken_title:
                 script = await _spoken_title(
-                    script, answer, facts, transcript, preset.language, complete
+                    script,
+                    answer,
+                    facts,
+                    transcript,
+                    preset.language,
+                    complete,
+                    functools.partial(ports.captions, step.project_id, step.document_id)
+                    if ports.captions
+                    else None,
                 )
             # A headline nobody reviews shows only when the facts hold it (2026-11-12).
             script = supported_headline(script, facts, transcript)
@@ -665,6 +768,7 @@ class NarrationActivities:
             opening=script.opening if script else None,
             accent=script.accent if script else None,
             plan=plan,
+            context_assets=context_assets(materials),
         )
         await ports.documents.write_derived_revision(
             step.project_id, step.document_id, document.revision, narrated
@@ -936,6 +1040,7 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             ),
             prices=prices,
             intro_card=intro_card,
+            captions=_run_captions(database),
             library=WorkspaceLibraryService(
                 PostgresWorkspaceAssetRepository(database),
                 None,
@@ -964,6 +1069,26 @@ def _face_reader(settings: Any) -> Any | None:
     except Exception as error:
         logger.warning("planner face models unavailable: %s", type(error).__name__)
         return None
+
+
+def _run_captions(database: str) -> Callable[[str, str], Awaitable[list[tuple[str, str]]]]:
+    """The account and caption of every post the draft's source run looked at."""
+    from adrie_control_plane.infrastructure.footage_store import FootageStore
+    from adrie_control_plane.infrastructure.studio_import_repository import (
+        PostgresStudioImportRepository,
+    )
+
+    imports = PostgresStudioImportRepository(database)
+    footage = FootageStore.connect(database)
+
+    async def captions(project_id: str, document_id: str) -> list[tuple[str, str]]:
+        inventory = await imports.get_inventory(project_id=project_id, document_id=document_id)
+        if inventory is None or inventory.source_workflow_id is None:
+            return []
+        rows = await asyncio.to_thread(footage.candidates, inventory.source_workflow_id)
+        return [(row.owner_handle.casefold(), row.caption) for row in rows if row.caption]
+
+    return captions
 
 
 def _card_people(database: str) -> Callable[[str, str], Awaitable[list[str]]]:

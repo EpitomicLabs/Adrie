@@ -5,11 +5,12 @@ import { Note } from "@/components/Note";
 // with its TTS estimate, then the editable script with per-beat re-voice.
 import { useId, useState } from "react";
 
-import type { BeatName, ControlPlaneClient, NarrationDecision, NarrationState } from "@/api/control-plane";
+import { StudioImportRequestError, type BeatName, type ControlPlaneClient, type NarrationDecision, type NarrationState } from "@/api/control-plane";
 import { useLocale } from "@/lib/locale";
 import type { MessageKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+import { EXPLAINED_REFUSALS } from "./NarrationStatus";
 import { RevoiceConfirm } from "./RevoiceConfirm";
 
 type Client = Pick<
@@ -85,6 +86,7 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
   const [lines, setLines] = useState<Record<string, string>>({});
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [confirmRevoice, setConfirmRevoice] = useState<BeatName | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const beatLabel = (beat: BeatName) => t(`studio.story.beat.${beat}` as MessageKey);
   const script = state.script;
   // Keyed on script content, not object identity: polling the same waiting script keeps the choice,
@@ -102,9 +104,12 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
 
   const act = async (work: () => Promise<NarrationState | void>) => {
     setBusy(true);
+    setRefusal(null);
     try {
       const next = await work();
       if (next) onChange(next);
+    } catch (error) {
+      setRefusal((error instanceof StudioImportRequestError && error.code) || "other");
     } finally {
       setBusy(false);
     }
@@ -119,6 +124,12 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
       </p>
     );
   }
+
+  const refusalNote = refusal ? (
+    <Note tone="warning" role="alert" className="text-xs">
+      {t(EXPLAINED_REFUSALS.has(refusal) ? (`studio.narration.refused.${refusal}` as MessageKey) : "studio.narration.refused.other")}
+    </Note>
+  ) : null;
 
   const cancel = (
     <Button
@@ -294,6 +305,7 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
               <span className="text-faint">{estimate.usd == null ? t("studio.narration.unpriced") : t("studio.narration.price", { usd: ((estimate.usd * characters) / (estimate.characters || 1)).toFixed(4) })}</span>
             </p>
           ) : null}
+          {refusalNote}
           <Button type="button" disabled={busy || customEmpty} size="sm"
             onClick={() => act(() => client.decideNarration(projectId, documentId, approveBody))}>
             {t("studio.narration.approve")}
@@ -369,6 +381,7 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
       ))}
       </div>
       <div className={FOOTER}>
+        {refusalNote}
         {/* A whole new script, approved again before any voice (operator, 2026-10-31). */}
         {confirmRestart ? (
           <div role="alert" className="flex flex-col gap-2 rounded-md bg-surface p-3 text-xs text-muted-ink">

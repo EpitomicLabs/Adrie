@@ -16,6 +16,7 @@ from typing import Literal
 
 from adrie_control_plane.domain.narration import BeatId
 from adrie_control_plane.domain.planner import DraftPlan, PlanPhrase, PlanShot
+from adrie_control_plane.domain.studio_imports import context_credit
 
 #: A model pick must last at least this share of its phrase window (a soundbite need not).
 MIN_SHARE_OF_WINDOW = 0.5
@@ -95,10 +96,16 @@ def assign_beat(
     used: set[str],
     source_frames: Mapping[str, int],
     cap_seconds: float | None = None,
+    context_assets: set[str] | frozenset[str] = frozenset(),
+    language: str = "id",
 ) -> BeatAssignment:
     """The beat's shots and cards in timeline frames. `main_from_frame` is the main video's
     source frame at the beat's start; `background` says the main video plays under this beat."""
-    shots = {shot.shot_id: shot for shot in plan.shots}
+    shots = {
+        shot.shot_id: shot
+        for shot in plan.shots
+        if shot.asset_id not in context_assets or (beat == "footage" and shot.source == "footage")
+    }
     cards = {card.card_id: card for card in plan.cards}
     lengths = [(end - start) / fps for start, end in windows]
     picks = pick_bases(phrases, shots, lengths, used, cap_seconds)
@@ -107,7 +114,7 @@ def assign_beat(
     main_at, ran_out = main_from_frame, False
     chosen = {shot_id for phrase in phrases for shot_id in phrase.base}
     chosen |= {s for b in plan.beats for phrase in b.phrases for s in phrase.base}
-    spare = [s for s in plan.shots if s.source == "photo" and s.shot_id not in used | chosen]
+    spare = [s for s in shots.values() if s.source == "photo" and s.shot_id not in used | chosen]
 
     def frames_of(asset_id: str) -> float:
         return source_frames.get(asset_id, math.inf)
@@ -172,7 +179,9 @@ def assign_beat(
                         source_from_frame=source_from,
                         layer="broll",
                         hold=source_from + duration > frames_of(shot.asset_id),
-                        credit=shot.handle,
+                        credit=context_credit(shot.handle, language)
+                        if shot.asset_id in context_assets
+                        else shot.handle,
                     )
                 )
         card = cards.get(phrase.overlay) if phrase.overlay else None

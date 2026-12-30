@@ -11,7 +11,11 @@ from adrie_control_plane.application.edit_documents import (
     EditDocumentNotFound,
     EditorUnavailable,
 )
-from adrie_control_plane.application.ports import StudioImportConflict
+from adrie_control_plane.application.ports import (
+    StudioImportConflict,
+    StudioImportDecisionRejected,
+    StudioImportItemNotFound,
+)
 from adrie_control_plane.application.workflow_studio_imports import (
     ContentSetInvalid,
     ContentSetUnavailable,
@@ -24,6 +28,7 @@ from adrie_control_plane.application.workflows import WorkflowNotFound
 from adrie_control_plane.domain.editor_assets import EditorAsset
 from adrie_control_plane.domain.models import Actor
 from adrie_control_plane.domain.studio_imports import (
+    SetFootageRole,
     StudioMaterials,
     StudioSourceInspection,
     WorkflowStudioImport,
@@ -34,6 +39,8 @@ PATH = "/projects/{project_id}/workflows/{workflow_id}/studio-import"
 MATERIALS = "/projects/{project_id}/studio-imports/documents/{document_id}/materials"
 #: Each refusal and its fixed code, in the `{detail: {code}}` shape the Studio import routes use.
 REFUSALS: tuple[tuple[type[Exception], int, str | None], ...] = (
+    (StudioImportItemNotFound, status.HTTP_404_NOT_FOUND, None),
+    (StudioImportDecisionRejected, status.HTTP_422_UNPROCESSABLE_CONTENT, "not_footage"),
     (WorkflowNotFound, status.HTTP_404_NOT_FOUND, None),
     (EditDocumentNotFound, status.HTTP_404_NOT_FOUND, None),
     (WorkflowInOtherProject, status.HTTP_409_CONFLICT, "workflow_in_other_project"),
@@ -128,6 +135,28 @@ async def attach_studio_material(
     (spec 2026-10-27, 6.2): Add from materials, drag and Swap card all need one."""
     try:
         return await service.material_asset(project_id, document_id, item_id)
+    except Exception as error:
+        refusal = _refused(error)
+        if refusal is None:
+            raise
+        raise refusal from error
+
+
+@router.put("/projects/{project_id}/edit-documents/{document_id}/materials/{item_id}/footage-role")
+async def set_footage_role(
+    project_id: str,
+    document_id: str,
+    item_id: str,
+    payload: SetFootageRole,
+    _: Annotated[Actor, Depends(current_actor)],
+    service: Annotated[WorkflowStudioImportService, Depends(get_workflow_studio_service)],
+    request: Request,
+) -> StudioMaterials:
+    narration = getattr(request.app.state, "narration_service", None)
+    if narration is not None and await narration.is_locked(project_id, document_id):
+        raise HTTPException(status_code=409, detail={"code": "narration_in_progress"})
+    try:
+        return await service.set_footage_role(project_id, document_id, item_id, payload.role)
     except Exception as error:
         refusal = _refused(error)
         if refusal is None:

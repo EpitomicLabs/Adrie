@@ -1,9 +1,18 @@
 import { PlainButton, PlainInput } from "@/components/ui/plain";
+import { Segmented } from "@/components/ui/segmented";
 import { useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { useState } from "react";
-import { AudioLines, ChevronDown, Film, ImageIcon, Info, Quote } from "lucide-react";
+import { AudioLines, ChevronDown, Film, ImageIcon, Info, LoaderCircle, Quote } from "lucide-react";
 
-import type { EditDocumentV2, EditorAsset, StudioMaterial, StudioMaterials } from "@/api/control-plane";
+import {
+  StudioImportRequestError,
+  type EditDocumentV2,
+  type EditorAsset,
+  type FootageRole,
+  type StudioMaterial,
+  type StudioMaterials,
+} from "@/api/control-plane";
+import type { MessageKey } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale";
 
 import { assetLabel, clipLabel, materialRowLabel, numberRepeats } from "../studio_labels";
@@ -39,10 +48,37 @@ type Props = {
   openBeat?: Beat;
   onAddToOpenBeat?: (itemId: string) => void;
   onShowUse?: (frame: number) => void;
+  /** Switch a footage clip's role (spec 2026-12-29); absent when the client lacks the route. */
+  onSetFootageRole?: (itemId: string, role: FootageRole) => Promise<void>;
+  /** Narration is running: footage role switches are disabled. */
+  roleSwitchDisabled?: boolean;
+  /** The draft already has a narration, so a switch applies on the next script. */
+  hasNarration?: boolean;
 };
 
+function footageRoleError(error: unknown): MessageKey {
+  if (!(error instanceof StudioImportRequestError)) return "studio.materials.footageRole.error.failed";
+  if (error.status === null) return "studio.error.offline";
+  if (error.status === 409) return "studio.materials.footageRole.error.narrationRunning";
+  if (error.status === 404) return "studio.materials.footageRole.error.notFound";
+  if (error.status === 422) return "studio.materials.footageRole.error.notFootage";
+  return "studio.materials.footageRole.error.failed";
+}
+
 /** Spec 2026-10-27 §9: everything the run collected, grouped, with where it came from. */
-export function MaterialsPanel({ materials, uploads, beats, document, previews, openBeat, onAddToOpenBeat, onShowUse }: Props) {
+export function MaterialsPanel({
+  materials,
+  uploads,
+  beats,
+  document,
+  previews,
+  openBeat,
+  onAddToOpenBeat,
+  onShowUse,
+  onSetFootageRole,
+  roleSwitchDisabled = false,
+  hasNarration = false,
+}: Props) {
   const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -71,12 +107,14 @@ export function MaterialsPanel({ materials, uploads, beats, document, previews, 
     (materials?.items ?? []).filter(
       (item) => item.role && GROUP_OF[item.role] === id && matches(item.label, item.owner_handle, item.query, item.author),
     );
+  const voices = (document.clips ?? []).filter((clip) => clip.clip_id.startsWith("clip_narration_"));
+  const narrated = hasNarration || voices.length > 0;
+  const roleControl: RoleControl = { onSetRole: onSetFootageRole, disabled: roleSwitchDisabled, narrated };
   for (const id of ["main", "cards", "footage", "photos"] as const) {
     const rows = items(id);
     const labels = numberRepeats(rows.map((item) => materialRowLabel(item, t)));
-    groups.push({ id, rows: rows.map((item, index) => <MaterialRow menu={rowMenu} key={item.item_id} item={item} label={labels[index]!} provenance={Boolean(materials?.provenance_available)} usedIn={usedIn(item.asset_id)} preview={item.asset_id ? previews[item.asset_id] : undefined} />) });
+    groups.push({ id, rows: rows.map((item, index) => <MaterialRow menu={rowMenu} roleControl={roleControl} key={item.item_id} item={item} label={labels[index]!} provenance={Boolean(materials?.provenance_available)} usedIn={usedIn(item.asset_id)} preview={item.asset_id ? previews[item.asset_id] : undefined} />) });
   }
-  const voices = (document.clips ?? []).filter((clip) => clip.clip_id.startsWith("clip_narration_"));
   if (voices.length) {
     groups.push({
       id: "narration",
@@ -202,6 +240,12 @@ type RowMenu = {
   shownAt: (assetId: string | null | undefined) => number | null;
 };
 
+type RoleControl = {
+  onSetRole?: (itemId: string, role: FootageRole) => Promise<void>;
+  disabled: boolean;
+  narrated: boolean;
+};
+
 function MaterialRow({
   item,
   label,
@@ -209,6 +253,7 @@ function MaterialRow({
   usedIn,
   preview,
   menu: rowMenu,
+  roleControl,
 }: {
   item: StudioMaterial;
   label: string;
@@ -216,9 +261,28 @@ function MaterialRow({
   usedIn: Beat[];
   preview?: string;
   menu?: RowMenu;
+  roleControl?: RoleControl;
 }) {
   const { t, day } = useLocale();
   const [why, setWhy] = useState(false);
+  const [savingRole, setSavingRole] = useState(false);
+  const [roleError, setRoleError] = useState<MessageKey | null>(null);
+  const [roleSwitched, setRoleSwitched] = useState(false);
+  const footageRole: FootageRole | null =
+    roleControl && (item.footage_role === "story" || item.footage_role === "context") ? item.footage_role : null;
+  const switchRole = async (next: FootageRole) => {
+    if (!footageRole || next === footageRole || savingRole || roleControl?.disabled || !roleControl?.onSetRole) return;
+    setRoleError(null);
+    setSavingRole(true);
+    try {
+      await roleControl.onSetRole(item.item_id, next);
+      setRoleSwitched(true);
+    } catch (error) {
+      setRoleError(footageRoleError(error));
+    } finally {
+      setSavingRole(false);
+    }
+  };
   const line = [
     item.platform,
     item.owner_handle ? `@${item.owner_handle}` : item.author ? `@${item.author}` : null,
@@ -297,6 +361,41 @@ function MaterialRow({
           </PlainButton>
         ) : null}
       </div>
+      {footageRole ? (
+        <div className="ml-12 flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented<FootageRole>
+              aria-label={t("studio.materials.footageRole.label", { label })}
+              value={footageRole}
+              onValueChange={(next) => void switchRole(next)}
+              disabled={Boolean(roleControl?.disabled) || savingRole || !roleControl?.onSetRole}
+              aria-busy={savingRole}
+              className="*:min-h-6 *:px-2 *:text-xs"
+              items={[
+                { value: "story", label: t("studio.materials.footageRole.story") },
+                { value: "context", label: t("studio.materials.footageRole.context") },
+              ]}
+            />
+            {savingRole ? (
+              <span role="status" className="inline-flex items-center gap-1 text-xs text-muted-ink">
+                <LoaderCircle aria-hidden="true" size={12} className="animate-spin" />
+                {t("studio.materials.footageRole.saving")}
+              </span>
+            ) : null}
+          </div>
+          {footageRole === "context" ? (
+            <p className="text-xs text-muted-ink">{t("studio.materials.footageRole.contextNote")}</p>
+          ) : null}
+          {roleSwitched && roleControl?.narrated ? (
+            <p className="text-xs text-muted-ink">{t("studio.materials.footageRole.rewrittenNote")}</p>
+          ) : null}
+          {roleError ? (
+            <p role="alert" className="text-xs text-status-failed">
+              {t(roleError)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {why ? (
         <div role="note" className="ml-12 rounded-md border border-hairline bg-raised p-2 text-xs text-muted-ink">
           {reasons.map((reason) => (

@@ -12,6 +12,7 @@ from pydantic import AfterValidator, Field, model_validator
 
 from adrie_control_plane.domain.edit_documents import BodyText, ShortText
 from adrie_control_plane.domain.models import OpaqueId, ProjectId, StrictModel
+from adrie_control_plane.domain.prompts import CONTEXT_NOTE
 
 SourceRole: TypeAlias = Literal[
     "main",
@@ -159,6 +160,14 @@ class StudioSourceProjection(StrictModel):
         return self
 
 
+FOOTAGE_ROLES = frozenset({"footage", "creator_footage"})
+FootageRole = Literal["story", "context"]
+
+
+class SetFootageRole(StrictModel):
+    role: FootageRole
+
+
 class StudioImportItem(StrictModel):
     """Public inventory entry: a media item to attach or a field to exclude. Never an address."""
 
@@ -180,6 +189,7 @@ class StudioImportItem(StrictModel):
         default_factory=list
     )
     reading_seconds: Annotated[float, Field(gt=0, le=60)] | None = None
+    footage_role: FootageRole | None = Field(default=None, exclude_if=lambda role: role is None)
 
 
 class StudioDraft(StrictModel):
@@ -239,6 +249,12 @@ class SpokenLine(StrictModel):
     end_seconds: float
 
 
+def footage_role(description: str | None, chosen: FootageRole | None = None) -> FootageRole:
+    """What a footage clip is for: the operator's choice, else what the run found (spec
+    2026-12-29 footage roles)."""
+    return chosen or ("context" if (description or "").startswith(CONTEXT_NOTE) else "story")
+
+
 class StudioMaterial(StrictModel):
     """One inventory item and, when the run's Content Set is readable, where it came from.
 
@@ -266,6 +282,8 @@ class StudioMaterial(StrictModel):
     # A footage item's source caption and what the vision check saw (spec 2026-11-26, 4.1).
     caption: str | None = None
     description: str | None = None
+    # A footage item only: this story, or a separate event (spec 2026-12-29 footage roles).
+    footage_role: FootageRole | None = None
     author: str | None = None
     verdict: Literal["original", "replaced", "unresolved", "none"] | None = None
     ocr_outcome: Literal["clean", "cover", "subtitle", "overlay"] | None = None
@@ -273,6 +291,21 @@ class StudioMaterial(StrictModel):
     # A carousel photo's printed text and what it shows (spec 2026-12-01).
     ocr_text: str | None = None
     objects: list[str] = Field(default_factory=list)
+
+
+def context_credit(credit: str | None, language: str = "id") -> str:
+    label = "Another incident" if language.lower().startswith("en") else "Kejadian lain"
+    return f"{label} · {credit}"[:300] if credit else label
+
+
+def context_assets(materials: StudioMaterials) -> set[str]:
+    return {
+        item.asset_id
+        for item in materials.items
+        if item.role in FOOTAGE_ROLES
+        and item.asset_id
+        and footage_role(item.description, item.footage_role) == "context"
+    }
 
 
 class StudioMaterials(StrictModel):
@@ -364,6 +397,11 @@ def inventory(projection: StudioSourceProjection) -> list[StudioImportItem]:
             role=item.role,
             order=item.order,
             label=_media_label(item),
+            # Losing access to a run must never promote another incident to the story.
+            # Only new context clips need a value before the first operator choice.
+            footage_role="context"
+            if item.role in FOOTAGE_ROLES and footage_role(item.text) == "context"
+            else None,
             platform=item.platform,
             media_kind=item.media_kind,
             scene_id=scenes.get((item.role, item.order)),

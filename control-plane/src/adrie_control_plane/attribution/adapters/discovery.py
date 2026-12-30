@@ -4,7 +4,7 @@ The platform's access mode decides, as it does for acquisition (operator, 2026-1
 `anonymous` never leases; `always` leases first and runs anonymously when no account is
 free; `fallback` runs anonymously and leases once when the platform answered with a captcha
 or a block. TikTok profile pages captcha an anonymous browser, so they need an account.
-Threads has no profile discovery yet.
+A Threads profile is listed for footage only (`_threads`): attribution does not search there.
 """
 
 from __future__ import annotations
@@ -53,6 +53,8 @@ CHALLENGE_REASONS = frozenset({DiscoveryReason.CHALLENGE, DiscoveryReason.CAPTCH
 THIN_LISTING = 10
 # Platforms whose listings never need an account: X goes through FxEmbed (spec 2026-10-23).
 ACCOUNT_FREE = frozenset({"x"})
+# A short signed-out listing is all these show; only a refusal is worth an account.
+SHORT_LISTING = frozenset({"threads"})
 DiscoveryFactory = Callable[[SessionAccess | None, Path], Any]
 
 
@@ -173,6 +175,14 @@ def _youtube(
     )
 
 
+def _threads(access: SessionAccess | None, scratch: Path) -> Any:
+    from adrie_control_plane.acquisition.registry import _request_get
+    from adrie_control_plane.acquisition.threads_discovery import ThreadsProfileDiscovery
+    from adrie_control_plane.acquisition.threads_service import ThreadsRequestFetcher
+
+    return ThreadsProfileDiscovery(ThreadsRequestFetcher(_request_get(access)))
+
+
 DEFAULT_FACTORIES: Mapping[str, DiscoveryFactory] = {
     "tiktok": _tiktok,
     "instagram": _instagram,
@@ -260,7 +270,9 @@ class ProfileDiscoverer:
             # keyword search is capped by its own limit, so it leases only on a block (ruling P5)
             # or when the page answered nothing at all (operator, 2026-12-23).
             thin = (
-                isinstance(request, ProfileDiscovery) and 0 < len(anonymous.videos) < THIN_LISTING
+                isinstance(request, ProfileDiscovery)
+                and platform not in SHORT_LISTING
+                and 0 < len(anonymous.videos) < THIN_LISTING
             )
             blocked = not anonymous.videos and anonymous.reason in RETRY_REASONS
             silent = (
@@ -282,7 +294,7 @@ class ProfileDiscoverer:
         proxy_result: str | None = None
         try:
             result = await self._run(platform, request, lease.access)
-            if result.videos:
+            if result.videos or result.photos:
                 outcome = "success"
             elif result.reason is DiscoveryReason.PROXY_FAILED:
                 # Spec 2026-11-30: one proxy test; a failing proxy is marked, the account is not.

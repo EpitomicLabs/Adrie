@@ -186,3 +186,29 @@ async def test_material_asset_route_answers_the_asset_or_not_attachable(
     assert found.json()["kind"] == "video"
     assert "location" not in found.text and "uploads/" not in found.text
     assert (refused.status_code, code_of(refused)) == (409, "item_not_attachable")
+
+
+async def test_footage_role_is_a_draft_choice(tmp_path, monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    async with client(tmp_path, monkeypatch) as api:
+        opened = await api.post(PATH, headers=AUTH | {"Idempotency-Key": "roles"})
+        doc = opened.json()["draft"]["document_id"]
+        base = f"/api/v1/projects/project_001/edit-documents/{doc}/materials"
+
+        async def choose(item="footage_000", role="context", path=base):
+            return await api.put(f"{path}/{item}/footage-role", headers=AUTH, json={"role": role})
+
+        assert (await choose("main_000")).status_code == 422
+        assert (await choose("missing")).status_code == 404
+        assert (await choose(role="unknown")).status_code == 422
+        assert (await choose(path=base.replace("project_001", "project_002"))).status_code == 404
+        for role in ("context", "story"):
+            response = await choose(role=role)
+            assert response.status_code == 200
+            roles = {i["item_id"]: i["footage_role"] for i in response.json()["items"]}
+            assert roles == {"main_000": None, "footage_000": role, "footage_001": "story"}
+        locked = AsyncMock()
+        locked.is_locked.return_value = True
+        api._transport.app.state.narration_service = locked
+        assert (await choose()).status_code == 409

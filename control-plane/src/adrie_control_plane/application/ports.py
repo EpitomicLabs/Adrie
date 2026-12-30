@@ -25,6 +25,7 @@ from adrie_control_plane.domain.prompts import (
 from adrie_control_plane.domain.studio_imports import (
     AttachImportAsset,
     ExcludeImportItem,
+    FootageRole,
     StudioDraft,
     StudioImportInventory,
     StudioImportItem,
@@ -186,7 +187,7 @@ class StudioImportDecisionRejected(Exception):
 
 
 class StudioImportRepository(Protocol):
-    """Append-only storage for Studio drafts, their source inventory, and its decisions."""
+    """Storage for Studio drafts, their source inventory, and item decisions."""
 
     async def create_draft(
         self,
@@ -208,6 +209,10 @@ class StudioImportRepository(Protocol):
     async def get_inventory(
         self, *, project_id: str, document_id: str
     ) -> StudioImportInventory | None: ...
+
+    async def set_footage_role(
+        self, *, project_id: str, document_id: str, item_id: str, role: FootageRole
+    ) -> None: ...
 
     async def resolve_item(
         self,

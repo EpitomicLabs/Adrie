@@ -363,6 +363,7 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
         DEFAULT_FACTORIES,
         ProfileDiscoverer,
         StoreLeases,
+        _threads,
         _youtube,
     )
     from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FfprobeDuration
@@ -410,7 +411,11 @@ def build_production_footage(settings: Settings) -> FootageBuilder:
             # account access policy as every other listing.
             creator=CreatorListings(
                 ProfileDiscoverer(
-                    {**DEFAULT_FACTORIES, "youtube": partial(_youtube, route=route)},
+                    {
+                        **DEFAULT_FACTORIES,
+                        "threads": _threads,
+                        "youtube": partial(_youtube, route=route),
+                    },
                     leases=leases,
                 )
             ),

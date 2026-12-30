@@ -424,3 +424,85 @@ test("Show in Timeline on a Shown item opens the Timeline with that clip selecte
   expect(screen.getByRole("button", { name: "Timeline" }).getAttribute("aria-pressed")).toBe("true");
   expect(document.querySelector('[id^="timeline-clip-"][aria-pressed="true"]')?.id).toBe("timeline-clip-clip_comment_card_000");
 });
+
+// Spec 2026-12-29: switching a footage clip's role in Story mode.
+test("switching a footage clip's role saves through setFootageRole and warns when narrated", async () => {
+  const baseMaterials = {
+    document_id: "edoc_story",
+    provenance_available: true,
+    items: [
+      {
+        item_id: "footage_000",
+        role: "footage" as const,
+        footage_role: "story" as const,
+        label: "Traffic clip",
+        media_kind: "video" as const,
+        disposition: "attached" as const,
+        asset_id: "asset_clip_footage_000",
+      },
+    ],
+    figures: [],
+  };
+  const setFootageRole = mock(async (_projectId: string, _documentId: string, itemId: string, role: "story" | "context") => ({
+    ...baseMaterials,
+    items: baseMaterials.items.map((entry) => (entry.item_id === itemId ? { ...entry, footage_role: role } : entry)),
+  }));
+  const narrationStubs = {
+    startNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "completed" as const })),
+    getNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "completed" as const })),
+    decideNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "completed" as const })),
+    editNarrationBeat: mock(async () => ({ beats: [] })),
+    revoiceNarrationBeat: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "completed" as const })),
+    cancelNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "cancelled" as const })),
+    restartNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+  };
+  await mountStory("en", {
+    getStudioMaterials: mock(async () => baseMaterials),
+    setFootageRole,
+    ...narrationStubs,
+  });
+
+  const group = await screen.findByRole("radiogroup", { name: "Role for Footage · Traffic clip" });
+  expect(group.getAttribute("aria-disabled")).toBeNull();
+  fireEvent.click(within(group).getByRole("radio", { name: "Context" }));
+
+  await waitFor(() => expect(setFootageRole).toHaveBeenCalledWith("project_001", "edoc_story", "footage_000", "context"));
+  expect(await screen.findByText("Shown only in the footage part, marked Another incident.")).toBeDefined();
+  expect(screen.getByText("Takes effect when the script is written again.")).toBeDefined();
+});
+
+test("while a narration runs, the footage role switch is disabled", async () => {
+  const setFootageRole = mock(async () => {
+    throw new Error("should not be called");
+  });
+  await mountStory("en", {
+    getStudioMaterials: mock(async () => ({
+      document_id: "edoc_story",
+      provenance_available: true,
+      items: [
+        {
+          item_id: "footage_000",
+          role: "footage" as const,
+          footage_role: "story" as const,
+          label: "Traffic clip",
+          media_kind: "video" as const,
+          disposition: "attached" as const,
+        },
+      ],
+      figures: [],
+    })),
+    setFootageRole,
+    startNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+    getNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+    decideNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+    editNarrationBeat: mock(async () => ({ beats: [] })),
+    revoiceNarrationBeat: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+    cancelNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "cancelled" as const })),
+    restartNarration: mock(async () => ({ document_id: "edoc_story", workflow_id: "wf_n", status: "scripting" as const })),
+  });
+
+  const group = await screen.findByRole("radiogroup", { name: "Role for Footage · Traffic clip" });
+  await waitFor(() => expect(group.getAttribute("aria-disabled")).toBe("true"));
+  fireEvent.click(within(group).getByRole("radio", { name: "Context" }));
+  expect(setFootageRole).not.toHaveBeenCalled();
+});

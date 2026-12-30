@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Offer an "it happened again" opening on conditions
+
+- Branch `feat/footage-roles`. The operator chose the middle way for their own example, "taksi hijau berulah lagi": allowed on conditions, built up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md), last section).
+- **Now** the approval offers one more opening, last and never preset, when the cut holds an incident that surely came earlier and accuses the same side. It must say "diduga", and no habit, count or date. When a condition or a call fails, the approval shows what it showed before.
+- **Earlier** is decided in code: the clip was posted on a day before the event. **The same side** is decided by a model that must copy the caption's words; code checks that they are there, tell a wrong, and are neither harm done to someone nor a denial.
+- An ordinary opening that says "again" while the post does not is checked once more, then dropped. None of 213 stored openings is touched by this.
+- Choosing the sentence after its clip was hidden, removed or switched to "Satu cerita" is refused, and the approval screen now says why. Before, a refused approval showed nothing.
+- A separate incident whose clip is not in the cut is no longer told in the script.
+- **Two reviews by Codex** found real gaps, each closed with a test that failed first: an old day in a caption passed for proof although the caption also told a later one; a quote such as "di Tebet" passed; "lagi" before a noun was missed; brand names, "kedua kalinya" and "tiap Senin" were let through; a dropped sentence stayed in the voice; another clip with the same words kept the approval open; a hidden track counted as shown. The second found quotes that deny or tell harm ("tidak menabrak warga", "sopir taksi tewas"), and "tidak kapok berulah lagi" and "kembali pukul" missed as "again".
+- **Stored Margonda captions** (free, no model): 16 pass as context; 14 are earlier, and the 2 from the same day are not. Two agents labelled 31 captions blind for who is blamed and agreed on 28. Of the 14, both say the taxi's side is accused in 6 and somebody else in 1.
+- **Quotes:** the rule for them keeps 29 of the 31 quotes the two labellers took from captions that blame the taxi. It cannot tell who a quote blames: "menabrak ... sopir taksi", with the driver as the victim, passes when the model misreads it.
+- **Checks:** 6,607 Python tests passed and 274 skipped; Ruff clean; 2,319 dashboard tests, types, lint and build. Twenty-seven deliberate breaks, at least one per condition, were each caught, and the unbroken control passed.
+- **Known limit:** the word rules are lists. A post that says "kembali" about something else ("kembali berjualan") still opens "again" to an ordinary opening; the fact check and the person who approves are what is left then.
+- **Paid test** (operator approved; 86 calls, USD 0.0096, bar written before the first call): of 14 captions both labellers call other or unclear, none was accepted as accused, in two rounds; of 14 both call taxi, 11 were, and the quote rule refused the other 3. All 6 captions that are earlier context and blame the taxi were accepted. All 12 openings kept every limit after the check.
+- **How the side is named** (operator chose "Taksi hijau diduga berulah lagi, kali ini di Margonda"): the first test's drafts took "hijau" from the example in the prompt, and the fact check cut it from 9 of 12. The example is neutral now. The name comes from the captions of the run's own search: two accounts must use it, a caption must tie it to the company this story names, and it may hold no company name, number or accusation. Without such a name the opening still comes, in plain words.
+- **Second paid test** (30 calls, USD 0.0062, bar written first): the name was found in both tries on the earlier Margonda run, and no colour in four controls. All 12 drafts then used it, but the fact check still cut it, and only 3 of 12 kept it: **failed**, the bar was 10. Now the check reads the plain word and code puts the proven name back, with a line at approval that it comes from other posts.
+- **Third paid test** (12 calls, USD 0.0023, same bar): the same 12 drafts through that check: 11 kept "taksi hijau" and every limit, **passed**. In the twelfth the check cut "lagi", so code does not offer it. All 12 rest on one story, Margonda.
+- In the last Margonda run 6 of 184 captions say "taksi hijau", but none says whose taxi it is, so that run would not offer the name. The run before it had 2 that do.
+- The real post says "saya suapin lagi" (told once more), which passed as ground for "again". A bare "lagi" at the end of a phrase in the post no longer counts.
+- **Not checked:** whether a new Margonda run keeps an earlier clip: the stored draft holds only the same-day one, so it cannot offer this opening. Also how the sentence reads to the operator.
+- **Rollback:** nothing new is stored.
+- **Next steps:** rehearse the rollback on a copy of the database, deploy, then a new Margonda run that stops at the script; a voice only once the opening is among its choices (operator, 2026-12-29).
+
+## 2026-12-29 - Give footage two roles: this story, or context
+
+- Branch `feat/footage-roles`, on top of `feat/carousel-photos`. Approved by the operator to build up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md)). Split between Claude (search, gate, Threads posts, joining), Codex (cut, script, stored choice) and Antigravity (Materials).
+- **Another incident is context.** The card plans one search for other incidents of the same company or group. Such a clip needs an incident and its own place or date in the caption; at most two are kept. It plays only in the footage part, whatever the model answers. The script must call it another incident, and its credit opens with "Kejadian lain". Without one, the script may not say that it happened before.
+- **The poster's own posts are the story.** Threads profiles are listed too, photos included, when the post is at most 3 days from the main one and says two of the event's own words. The operator had found a post of four photos that Adrie never listed. Three of them can now reach the planner, for any part of the video.
+- **Materials** shows "Satu cerita" or "Konteks" on each clip, and the operator can switch it.
+- **Gate:** on 273 captions of two runs, labelled blind by another agent, no other incident passed as the story and none of the 241 unrelated ones passed at all. 16 of 31 other incidents became context.
+- **On the stored draft that showed the fault:** cut again with its own voice, the other incident's clip went from 5.1 s in the part that tells the event to none, and its label covers all 24.9 s it still plays. The old voice does not speak of a second incident, so this shows place and label only.
+- **Found while joining the parts, each with a test that failed first:**
+  - PostgreSQL would have refused the planned `relation` value, which SQLite took. The role now travels in the clip's note.
+  - The content set dropped a Threads photo without an error, and the planner was never offered a photo from the poster's other posts.
+  - A new voice failed on a doubled label id when an earlier clip had been deleted and a second context clip was added.
+  - A place name took the rest of a title with it ("Tomang Akhirnya Minta Maaf").
+- **Rollback:** image `523c943e` refuses a draft with a stored role. Pause draft writes and run `scripts/ops/footage-role-rollback.sql` first; it backs the inventories up. That image also refuses the content set of a run that kept a Threads photo: the run cannot be imported and its drafts lose their notes in Materials until the newer image is back. Nothing is deleted.
+- **Checks:** 6,504 Python tests passed and 274 skipped, then the 1,817 footage, assembly and attribution tests again after the last changes to place names; 51 storage tests on PostgreSQL; Ruff clean; 2,318 dashboard tests, types, lint and build.
+- **Not checked:** whether the card's model writes a good search for other incidents, whether the vision check accepts the poster's photos, how the voice tells a second incident (each a paid call), and the Threads listing from the VPS address.
+- **Deploy record of `feat/carousel-photos`:** `523c943e` runs on the VPS since 2026-12-29 14:02 UTC (api, worker, web; renderers `3e2badd5`; schema 0044), PR #230.
+- **Next steps:** the operator compares one story with and without the context part; then push, pull request and deploy with a rehearsed rollback, each with its own yes; then the Margonda story again, with its script and voice.
+
 ## 2026-12-29 - Use a post's photos and keep another incident out
 
 - Branch `feat/carousel-photos`, on top of `feat/spoken-title`; it also holds the disputed-numbers change below. Local commits only.

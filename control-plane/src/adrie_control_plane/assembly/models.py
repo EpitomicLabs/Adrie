@@ -194,7 +194,7 @@ class Photo(StrictModel):
 
     source: Literal["creator"]
     url: HttpUrl
-    platform: Literal["tiktok", "instagram", "x"]
+    platform: Literal["tiktok", "instagram", "x", "threads"]
     owner_handle: TikTokHandle
     caption: Annotated[str, Field(max_length=2_000)] = ""
     image: MediaRef

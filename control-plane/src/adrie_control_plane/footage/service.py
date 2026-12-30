@@ -24,6 +24,8 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, TypeVar
 
+from pydantic import HttpUrl
+
 from adrie_control_plane import progress
 from adrie_control_plane.acquisition.cards import CardRejected, write_card
 from adrie_control_plane.acquisition.models import (
@@ -50,7 +52,13 @@ from adrie_control_plane.attribution.candidates import (
 from adrie_control_plane.attribution.credit import PLAIN_HANDLE, normalize
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import AttributionError, Frame, Transcriber
-from adrie_control_plane.domain.prompts import BACKGROUND_NOTE, OTHER_MOMENT_NOTE
+from adrie_control_plane.domain.prompts import (
+    BACKGROUND_NOTE,
+    CONTEXT_NOTE,
+    EARLIER_MARK,
+    OTHER_MOMENT_NOTE,
+)
+from adrie_control_plane.domain.studio_imports import footage_role
 from adrie_control_plane.footage.adapters.downloader import ClipError
 from adrie_control_plane.footage.adapters.embedder import cosine
 from adrie_control_plane.footage.adapters.photos import PhotoError
@@ -66,9 +74,12 @@ from adrie_control_plane.footage.context import (
     CardModel,
     ContextCard,
     account_ref,
+    accused_event,
+    alike_event,
     angle_of,
     another_event,
     background_report,
+    before_event,
     card_material,
     card_names,
     card_objects,
@@ -89,14 +100,17 @@ from adrie_control_plane.footage.context import (
     names_discussed_with_context,
     names_subject,
     names_subject_with_context,
+    own_report,
     planned_angles,
     related_terms,
     same_event,
+    separate_event,
     strip_names,
     subject_names,
     tells_event,
     wide_story,
     with_accused,
+    with_first_alike,
     with_first_angles,
 )
 from adrie_control_plane.footage.creator import (
@@ -182,6 +196,7 @@ MAX_FOOTAGE = 8  # spec 10.6
 MAX_OLD = 2  # clips older than 30 days per run (spec 10.12, revision 5)
 # What a background clip has to show, whatever its search asked for.
 BACKGROUND_VISUAL = "victims telling what happened, or people or police at a police station"
+MAX_CONTEXT = 2  # clips of another incident per run (spec footage roles, 2)
 MAX_DISCUSSES = 1  # clips that talk about the subject without showing them (10.12)
 PER_QUERY = 2
 RESULTS_PER_QUERY = 8
@@ -202,7 +217,9 @@ SCRATCH_GLOB = "adrie-footage-*"  # the clip downloader's scratch directories
 # back (operator, 2026-10-22): its listing page now solves the drag captchas TikTok raises over
 # the grid (`acquisition/captcha.py`), so a main lists its creator like the other platforms.
 CREATOR_PLATFORMS = frozenset({"tiktok", "instagram", "x", "youtube"})
-PHOTO_PLATFORMS = frozenset({"tiktok", "instagram", "x"})
+# The poster's own profile is listed on Threads too; a credited account there is not traced.
+POSTER_PLATFORMS = CREATOR_PLATFORMS | {"threads"}
+PHOTO_PLATFORMS = frozenset({"tiktok", "instagram", "x", "threads"})
 PAGE_CARD = "profile-page.png"
 # The context path (footage library spec 2026-11-15): queries per round, titles round two reads.
 REFINE_QUERIES = 3
@@ -212,12 +229,14 @@ SPEECH_SECONDS = 180.0
 REFINE_TITLES = 15
 OWN_SCORE = 1.0  # own accounts are screened first
 PASS_SCORE = 0.5
+CONTEXT_SCORE = 0.25  # another incident waits behind the story's own clips
 REFINED = "refined"  # set in the stored card once round two ran
 # Every long video a run finds gets its captions (live wf_4ac021d9: the podcast was 5th of
 # 6 and never cut), a few seconds apart so YouTube does not answer 429.
 MAX_LONG_VIDEOS = 6
 CAPTION_SPACING = 3.0
 CAPTION_LANGUAGE = "id"
+PHOTO_MARK = "#photo="
 SECTION_MARK = "#t="
 LIBRARY = "library"  # the query library clips are counted under
 # Long-video sections have a quota of their own: under their parent's query, the search clips
@@ -308,6 +327,7 @@ class _Build:
     # One template per selected person. An empty tuple disables the face check.
     subjects: tuple[Any, ...] = ()
     discussing: set[str] = field(default_factory=set)
+    context: set[str] = field(default_factory=set)  # kept clips of another incident
     media_causes: Counter[str] = field(default_factory=Counter)  # spec 10.8
     recordings: dict[str, _Recording] = field(default_factory=dict)
     displaced: list[str] = field(default_factory=list)
@@ -506,6 +526,20 @@ def quota_key(candidate: CandidateView) -> str:
     if candidate.source == "section":
         return SECTIONS
     return candidate.query
+
+
+def _each_photo(post: DiscoveredPhoto) -> list[DiscoveredPhoto]:
+    """One entry per photo of a post, each with its own address."""
+    return [
+        post.model_copy(
+            update={
+                "post_id": f"{post.post_id}-{number}",
+                "canonical_url": HttpUrl(f"{post.canonical_url}{PHOTO_MARK}{number}"),
+                "image_urls": [url],
+            }
+        )
+        for number, url in enumerate(post.image_urls, 1)
+    ]
 
 
 def _label_moment(description: str, published_at: str | None) -> str:
@@ -937,7 +971,7 @@ class FootageBuilder:
         workflow, root = inputs.workflow_id, inputs.artifact_root
         platform, handle = main.source.platform, main.post.owner_handle
         repost = unresolved_repost(inputs.attribution)
-        if self._ports.creator is None or platform not in CREATOR_PLATFORMS:
+        if self._ports.creator is None or platform not in POSTER_PLATFORMS:
             return 0
         known = await asyncio.to_thread(self._store.candidates, workflow)
         if any(c.source == "creator" for c in known):
@@ -964,6 +998,25 @@ class FootageBuilder:
         photos = [p for p in listing.photos if str(p.canonical_url) not in seen]
         if platform not in PHOTO_PLATFORMS:
             photos = []
+
+        def reported(post: DiscoveredVideo | DiscoveredPhoto) -> bool:
+            # Someone else's words on a repost are no report of the event by its account.
+            return (
+                card is not None
+                and not repost
+                and own_report(post.caption, post.published_at, main.post.published_at, card)
+            )
+
+        # Every photo of a report shows the event, not only its first.
+        photos = [
+            photo
+            for post in photos
+            for photo in (
+                _each_photo(post)
+                if reported(post) and str(post.canonical_url) not in identity.urls
+                else [post]
+            )
+        ]
         posts: list[DiscoveredVideo | DiscoveredPhoto] = [*videos, *photos]
         texts = [enriched_text(post.caption, post.hashtags) for post in posts]
         if card is None:
@@ -971,7 +1024,8 @@ class FootageBuilder:
         else:  # spec 2026-11-15, 4.3.6: the creator's posts pass the context gate too
             scores = [
                 0.0
-                if self._off_story(
+                if not reported(post)
+                and self._off_story(
                     text, post.published_at, main, card, normalize(handle) if repost else ""
                 )
                 else OWN_SCORE
@@ -1131,10 +1185,47 @@ class FootageBuilder:
             if card.main_kind == "commentary"
             else names_subject(said, card, exclude_account=reposter)
         )
+        # Nothing tells an event before its day; a suspect known by name may have older clips.
+        if accused_event(card) and not named_suspect(card) and before_event(published_at, card):
+            return True
         if on_person:
             return not in_window(published_at, main_published, self._clock(), before=PERSON_WINDOW)
         return not in_window(published_at, main_published, self._clock()) or (
             context_reason(text, card, exclude_account=reposter) is not None
+        )
+
+    def _separate(
+        self, candidate: CandidateView, main_published: str | None, card: ContextCard
+    ) -> str | None:
+        """Where or when a searched clip's own incident happened, when it tells another one of
+        the card's company; only for a clip that is off the story (spec footage roles, 2)."""
+        if candidate.source != "search" or not in_window(
+            candidate.published_at, main_published, self._clock(), before=PERSON_WINDOW
+        ):
+            return None
+        return separate_event(candidate.caption, card)
+
+    def _context_of(self, candidate: CandidateView, state: _Build) -> str | None:
+        """`_separate` for a clip at its check, by the card as round two left it."""
+        card = state.card
+        if card is None or not self._off_searched(candidate, state):
+            return None
+        return self._separate(candidate, state.main_published, card)
+
+    def _off_searched(self, candidate: CandidateView, state: _Build) -> bool:
+        return (
+            state.card is not None
+            and candidate.source == "search"
+            and candidate.url != state.shown
+            and self._off_story_at(
+                candidate.caption,
+                candidate.published_at,
+                state.main_published,
+                state.card,
+                state.reposter,
+                candidate.owner_handle,
+                candidate.query,
+            )
         )
 
     async def _context_gate(
@@ -1152,7 +1243,11 @@ class FootageBuilder:
             if self._off_story(
                 c.caption, c.published_at, main, card, reposter, owner=c.owner_handle, query=c.query
             ):
-                await asyncio.to_thread(self._store.reject, workflow, c.url, "story")
+                if self._separate(c, main.post.published_at, card) is None:
+                    await asyncio.to_thread(self._store.reject, workflow, c.url, "story")
+                    continue
+                await asyncio.to_thread(self._store.score, workflow, c.url, CONTEXT_SCORE)
+                passing += 1
                 continue
             score = OWN_SCORE if is_own_account(c.owner_handle, card) else PASS_SCORE
             await asyncio.to_thread(self._store.score, workflow, c.url, score)
@@ -1218,7 +1313,7 @@ class FootageBuilder:
         closed: set[str] = set()
         limit = REFINE_QUERIES
         if follows_post(card) and not wide_story(card):
-            refined = with_accused(refined, card)
+            refined = with_first_alike(with_accused(refined, card), card)
         if wide_story(card) and wide_story(refined):
             refined = with_first_angles(planned_angles(refined, several=several), card)
             limit = 1
@@ -1245,14 +1340,17 @@ class FootageBuilder:
             if c.url in closed:
                 continue
             story = c.status == "rejected" and c.reason == "story" and c.media_kind == "video"
-            if story and not self._off_story(
-                c.caption,
-                c.published_at,
-                main,
-                refined,
-                reposter,
-                owner=c.owner_handle,
-                query=c.query,
+            if story and (
+                not self._off_story(
+                    c.caption,
+                    c.published_at,
+                    main,
+                    refined,
+                    reposter,
+                    owner=c.owner_handle,
+                    query=c.query,
+                )
+                or self._separate(c, main.post.published_at, refined) is not None
             ):
                 await asyncio.to_thread(self._store.reopen, workflow, c.url)
         await self._context_gate(workflow, main, refined, reposter)
@@ -2409,6 +2507,14 @@ class FootageBuilder:
     ) -> bool:
         steps = state.steps
         path = root / location
+        separate = self._context_of(candidate, state)
+        # Before the download: the places are taken, or round two's card no longer takes it.
+        if (separate is not None and len(state.context) >= MAX_CONTEXT) or (
+            separate is None
+            and candidate.story_score == CONTEXT_SCORE
+            and self._off_searched(candidate, state)
+        ):
+            return await self._reject(workflow, root, candidate, location, owned, "story", state)
         source, _, moment = candidate.url.partition(SECTION_MARK)
         window = clip_window(candidate.source_duration) if owned else None
         if owned and moment:  # a long video's caption moment (spec 2026-11-15, 4.4)
@@ -2450,7 +2556,7 @@ class FootageBuilder:
             # An overlay band is rejected too: the renderer blurs bands on the main only. So are
             # paragraphs that the caption check cleared, for they transcribe nobody (wf_46377350).
             recording = candidate.url == state.shown
-            background = not recording and self._background(candidate, state)
+            background = not recording and separate is None and self._background(candidate, state)
             texted = ocr.outcome in ("subtitle", "overlay")
             if texted and (
                 recording
@@ -2540,7 +2646,9 @@ class FootageBuilder:
         if accuses or (background and SUSPECT_WORDS.search(screen)):
             return await self._reject(workflow, root, candidate, location, owned, "story", state)
         shown = True
-        if not background and self._needs_subject_face(candidate, state):
+        # Another incident shows someone else: it is asked for as that, never as the subject.
+        alike = alike_event(state.card) if separate is not None and state.card else None
+        if not background and alike is None and self._needs_subject_face(candidate, state):
             # Spec 10.12: before the paid call, so a clip without the subject costs nothing.
             steps[candidate.url] = "faces"
             shown = await self._shows_subject(path, state)
@@ -2552,8 +2660,12 @@ class FootageBuilder:
         try:
             answer = await self._ports.judge.judge(
                 frames,
-                BACKGROUND_VISUAL if background else candidate.visual or DEFAULT_VISUAL,
-                person=person or background,
+                BACKGROUND_VISUAL
+                if background
+                else (strip_names(alike.event, state.card) or DEFAULT_VISUAL)[:300]
+                if alike is not None and state.card is not None
+                else candidate.visual or DEFAULT_VISUAL,
+                person=(person and alike is None) or background,
                 reference=state.reference,
                 **({"background": True} if background else {}),
             )
@@ -2578,6 +2690,18 @@ class FootageBuilder:
         relation: Relation = (
             "related" if commentary else relation_of(answer, state.reference is not None)
         )
+        if separate is not None:
+            if relation == "same_event":  # the caption says another incident, the picture this one
+                return await self._reject(
+                    workflow, root, candidate, location, owned, "same_event", state, **seen
+                )
+            # The note is the role (`footage_role`): the relation column takes no other value.
+            # Only the day it was posted proves the order; a day named in a caption may be of
+            # something else (review, 2026-12-29).
+            first = state.card is not None and before_event(candidate.published_at, state.card)
+            where = f"{separate}{EARLIER_MARK if first else ''}"
+            note = f"{CONTEXT_NOTE} ({where}): {answer.description}".strip()[:300]
+            answer = answer.model_copy(update={"description": note})
         if not shown:
             # One clip may talk about the subject without showing them; never the incident.
             if relation == "same_event":
@@ -2676,7 +2800,11 @@ class FootageBuilder:
                 return await self._reject(
                     workflow, root, candidate, location, owned, "subject_absent", state, **seen
                 )
-            old = self._old(candidate, state)
+            if separate is not None and len(state.context) >= MAX_CONTEXT:
+                return await self._reject(
+                    workflow, root, candidate, location, owned, "story", state, **seen
+                )
+            old = separate is None and self._old(candidate, state)
             if old and len(state.old) >= MAX_OLD:
                 return await self._reject(
                     workflow, root, candidate, location, owned, "too_old", state, **seen
@@ -2687,7 +2815,8 @@ class FootageBuilder:
             admitted_hashes.append(hashes)
             position = next(state.positions)
             description = answer.description
-            if relation != "same_event" and self._other_moment(candidate, state):
+            moment = relation != "same_event" and separate is None
+            if moment and self._other_moment(candidate, state):
                 description = _label_moment(description, candidate.published_at)
             clip = AdmittedClip(
                 kind=answer.kind,
@@ -2718,6 +2847,8 @@ class FootageBuilder:
                 state.old.add(candidate.url)
             if relation == "discusses":
                 state.discussing.add(candidate.url)
+            if separate is not None:
+                state.context.add(candidate.url)
             if relation == "same_event":
                 # A holder beaten as a copy in `_settle` is gone already (final review, 1).
                 if held is not None and state.same_event is held:
@@ -2730,8 +2861,10 @@ class FootageBuilder:
                     facts,
                     hashes,
                 )
-            # The library files a clip under this card's names, which a background clip never says.
-            if state.card is not None and state.workspace is not None and not background:
+            # The library files a clip under this card's names, which a background clip or another
+            # incident never says.
+            named = not background and separate is None
+            if state.card is not None and state.workspace is not None and named:
                 await self._remember(workflow, candidate, clip, window, hashes, state)
             return True
 
@@ -3268,6 +3401,8 @@ class FootageBuilder:
         """A clip an earlier attempt kept holds its cap again on a retry (final review, 2)."""
         if candidate.relation == "discusses":
             state.discussing.add(candidate.url)
+        if footage_role(candidate.description) == "context":
+            state.context.add(candidate.url)
         if candidate.relation == "same_event":
             state.same_event = state.recordings.get(candidate.url) or _Recording(
                 candidate.url,

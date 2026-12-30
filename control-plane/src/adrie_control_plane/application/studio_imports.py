@@ -26,8 +26,10 @@ from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2, Timeline
 from adrie_control_plane.domain.models import OpaqueId, ProjectId
 from adrie_control_plane.domain.studio_imports import (
     DRAFT_LIST_LIMIT,
+    FOOTAGE_ROLES,
     SCENE_LIMIT,
     CreateStudioImport,
+    FootageRole,
     ResolveStudioImportItem,
     StudioDraft,
     StudioDraftList,
@@ -35,6 +37,8 @@ from adrie_control_plane.domain.studio_imports import (
     StudioSourceInspection,
     StudioSourceItem,
     StudioSourceProjection,
+    context_credit,
+    footage_role,
     inspect_source,
     inventory,
     scene_items,
@@ -68,6 +72,8 @@ def _fit(title: str) -> str:
 
 
 def _heading(item: StudioSourceItem) -> str:
+    if item.role in FOOTAGE_ROLES and footage_role(item.text) == "context":
+        return context_credit(item.title)
     if item.title:
         return _fit(item.title) if item.role == "main" else item.title
     if item.role == "main":
@@ -77,6 +83,8 @@ def _heading(item: StudioSourceItem) -> str:
 
 def _slot(item: StudioSourceItem, body: str, default: str) -> str:
     # A source's bare @account is a credit in a lower corner (operator, 2026-11-12).
+    if item.role in FOOTAGE_ROLES and footage_role(item.text) == "context":
+        return "credit"
     if item.role != "main" and not body and _heading(item).startswith("@"):
         return "credit"
     return "title_top" if item.role in HEADING_ONLY_ROLES else default
@@ -228,6 +236,24 @@ class StudioImportService:
         if result is None:
             raise EditDocumentNotFound()
         return result
+
+    async def set_footage_role(
+        self, project_id: str, document_id: str, item_id: str, role: FootageRole
+    ) -> None:
+        inventory = await self.get_inventory(project_id, document_id)
+        item = next((i for i in inventory.items if i.item_id == item_id), None)
+        if item is None:
+            raise StudioImportItemNotFound()
+        if item.role not in FOOTAGE_ROLES:
+            raise StudioImportDecisionRejected("not_footage")
+        try:
+            await self._store().set_footage_role(
+                project_id=project_id, document_id=document_id, item_id=item_id, role=role
+            )
+        except PASSTHROUGH:
+            raise
+        except Exception as error:
+            raise EditorUnavailable() from error
 
     async def resolve(
         self,

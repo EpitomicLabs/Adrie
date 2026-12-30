@@ -147,6 +147,12 @@ BACKGROUND_NOTE = "Background: victims' reports in general, not one suspect."
 #: Opens the description of a clip from another moment of a wide story (spec 2026-12-29, 7),
 #: followed by "(<Month YYYY>):" when its month is known, else ":", then what Vision saw.
 OTHER_MOMENT_NOTE = "Another moment, not the event"
+#: Opens the description of a clip of a separate, alike event (spec 2026-12-29 footage roles),
+#: followed by "(<its place or date, as its caption gives it>):", then what Vision saw. The clip
+#: is context: it plays only in the footage part, and the script says that it is another event.
+CONTEXT_NOTE = "Another incident, not this story"
+#: Ends the brackets when that event surely came first: only then may an opening say "again".
+EARLIER_MARK = "; earlier"
 #: The same for one line that Story Assist rewrites, short enough to leave room for the prompt.
 ACCUSED_LINE_RULE = (
     'Someone accused of wrongdoing is only accused: keep or add "terduga" or "diduga", and give a '

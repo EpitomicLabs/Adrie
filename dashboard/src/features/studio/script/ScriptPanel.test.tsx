@@ -4,6 +4,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 
 import type { NarrationState } from "@/api/control-plane";
+import { StudioImportRequestError } from "@/api/control-plane";
 import { render } from "@/test-render";
 
 import { revoiceCost } from "./RevoiceConfirm";
@@ -448,4 +449,20 @@ test("the estimate follows the chosen opening", () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "a".repeat(52) } });
   expect(screen.getByText("About 110 characters · ElevenLabs")).toBeTruthy();
   expect(screen.getByText(/0\.1100/)).toBeTruthy();
+});
+
+test("a refused approval says why above the buttons and clears on the next try", async () => {
+  const api = client();
+  api.decideNarration = mock(async () => {
+    throw new StudioImportRequestError(409, "earlier_incident_gone");
+  }) as never;
+  render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />);
+  const approve = screen.getByRole("button", { name: "Approve and voice" });
+  await act(async () => fireEvent.click(approve));
+  expect(screen.getByRole("alert").textContent).toContain("earlier incident");
+  expect((approve as HTMLButtonElement).disabled).toBe(false);
+
+  api.decideNarration = mock(async () => withOpening) as never;
+  await act(async () => fireEvent.click(approve));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

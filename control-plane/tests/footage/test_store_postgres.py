@@ -201,3 +201,16 @@ def test_relation_round_trips_on_candidates_and_library(store: FootageStore) -> 
         "ws1", ["mutant"], datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
     )
     assert found[0].relation == "related"
+
+
+async def test_another_incident_is_stored(store: FootageStore, tmp_path: Path) -> None:
+    # The design first put the role in `relation`, which its CHECK refuses (0035): SQLite took it.
+    from tests.footage import test_service as scenarios
+
+    await scenarios.test_round_two_keeps_the_first_alike_search(store, tmp_path)
+
+
+async def test_the_posters_threads_photos_are_stored(store: FootageStore, tmp_path: Path) -> None:
+    from tests.footage import test_service as scenarios
+
+    await scenarios.test_the_posters_own_threads_photos_of_the_event_are_the_story(store, tmp_path)
