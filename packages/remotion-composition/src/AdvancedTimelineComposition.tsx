@@ -62,7 +62,7 @@ const TEXT_CLIP: CSSProperties = {
 };
 const HEADING: CSSProperties = { maxWidth: "80%", fontSize: 60, fontWeight: 700, lineHeight: 1.25 };
 const BODY: CSSProperties = { maxWidth: "72%", fontSize: 30, color: "#d4d4d8" };
-/** A placed heading: two lines on a scrim, the draft keeping whatever the ellipsis cuts. */
+/** A placed heading: three lines on a scrim, the draft keeping whatever the ellipsis cuts. */
 const PLACED_TEXT: CSSProperties = {
   alignItems: "center",
   textAlign: "center",
@@ -76,6 +76,8 @@ const HEADING_SCRIM: CSSProperties = {
   borderRadius: 22,
   backgroundColor: "rgba(0, 0, 0, 0.65)",
 };
+/** Two cut 3 of 17 written titles, and with them the place or the point (2026-12-30). */
+const HEADING_LINES = 3;
 const PLACED_HEADING: CSSProperties = {
   margin: 0,
   fontSize: 60,
@@ -83,11 +85,12 @@ const PLACED_HEADING: CSSProperties = {
   lineHeight: 1.25,
   display: "-webkit-box",
   WebkitBoxOrient: "vertical",
-  WebkitLineClamp: 2,
-  lineClamp: 2,
+  WebkitLineClamp: HEADING_LINES,
+  lineClamp: HEADING_LINES,
   overflow: "hidden",
 };
-const HEADING_CHAR_WIDTH = 30;
+/** Poppins Bold at 60 px with the room a wrapped word leaves: 26 characters a line, measured. */
+const HEADING_CHAR_WIDTH = 34;
 /** Above TikTok's top interface; lower keeps clear of its bottom 18% and of the caption lane. */
 const HEADING_TOP_SAFE = 0.08;
 const HEADING_LOWER_SAFE = 0.3;
@@ -125,12 +128,12 @@ const BLUR_FILL_LAYER: CSSProperties = {
 const BLUR_FILL_MEDIA: CSSProperties = { width: "100%", height: "100%", objectFit: "cover" };
 
 /**
- * About how many characters two lines of a placed heading hold on this canvas.
+ * About how many characters a placed heading holds on this canvas.
  * ponytail: an average glyph width, not a measurement; measure the font if wide scripts cut early.
  */
 export function headingFitChars(canvas: { width: number }): number {
   const inner = canvas.width * 0.88 - 72;
-  return 2 * Math.floor(inner / HEADING_CHAR_WIDTH);
+  return HEADING_LINES * Math.floor(inner / HEADING_CHAR_WIDTH);
 }
 const CAPTION_LANE: CSSProperties = {
   alignItems: "center",

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Show the whole title
+
+- Branch `fix/titles-cut-short`, on top of `fix/earlier-incident-title`.
+- **Why:** a title at the top stopped at two lines and ended in "…". Measured in the composition's own font, 3 of 17 written titles did not fit, and what went missing was the point: "... tuntut keadilan" lost its last word, another its place. The Studio warning counted 58 characters as fitting; the longest title that did fit had 53.
+- **Now** a placed title may take three lines, which holds every stored narration title (the longest has 67 characters; a narration allows 72). The warning uses the measured width and starts above 75 characters. Smaller letters were not chosen: a title has to be read at once on a phone.
+- **Checked:** the test failed first; dashboard suite 2,306 passed, 0 failed, type check clean; four real titles rendered and looked at. The released template frames have one-line titles, so only the line limit in their markup differs.
+- **Rollback:** the renderer and web images before. Nothing is stored.
+- **Next steps:** the renderer and web images with this change are not deployed.
+
 ## 2026-12-30 - Offer the "it happened again" title when a caption says "hit by" our side
 
 - What was wrong, seen on the first real run with a separate incident: the title "... diduga berulah lagi" was not offered. The model read the earlier caption right in five calls of five ("ditabrak dari belakang oleh armada taksi hijau"), and `_accuses` refused it each time: the word "ditabrak" made it take our side for the one that was hit. The same script opened with "Kejadian lain, ...", which called the story itself another incident.
