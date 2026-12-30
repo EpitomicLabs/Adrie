@@ -49,6 +49,7 @@ from adrie_control_plane.application.narration_script import (
     parse_script,
     parse_side,
     says_the_same,
+    script_words,
     second_look,
     shown_assets,
     side_request,
@@ -504,7 +505,7 @@ class NarrationActivities:
             )
             script = None
             short = None  # a script far below its length, kept in case the retry is no better
-            wanted = round(preset.target_seconds * preset.words_per_second)
+            wanted = script_words(preset, facts, transcript, story_arc=story_arc)
             for attempt in range(1, SCRIPT_ATTEMPTS + 1):
                 try:
                     answer = await complete(system, user)

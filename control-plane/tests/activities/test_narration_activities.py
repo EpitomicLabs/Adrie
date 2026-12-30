@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import math
+import re
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
@@ -703,6 +704,9 @@ def test_a_short_script_with_an_arc_is_shown_to_the_writer(
     # The writer sees its own script; without an arc the request stays as it was.
     assert (json.dumps(GOOD_ANSWER, ensure_ascii=False) in added) is arc
     assert ("spread over the beats." in added) is not arc
+    # Both ask for one length: with an arc, what the facts fill.
+    length = re.search(r"Length: about (\d+) words", first)
+    assert length and f"about {length[1]}" in added and (length[1] != "135") is arc
 
 
 def test_an_unstyled_script_keeps_the_project_prompt() -> None:
