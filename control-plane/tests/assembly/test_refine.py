@@ -316,6 +316,90 @@ def test_both_lines_of_a_two_line_caption_are_followed() -> None:
     assert {round(region.y, 3) for region in followed} == {0.655, 0.685}
 
 
+# Captions of three and four lines (two news videos, 2026-12-30): the lines above were blurred and
+# the last one stayed readable under Adrie's own words, because it had said one thing or little.
+NEWS_LINES = (
+    ("soalnya mereka ini", "sebenarnya bisa dipenjara"),
+    ("terduga pelaku kasus itu", "masih di bawah umur"),
+    ("jadi pertanyaannya sekarang", "apakah mereka tetap diadili"),
+)
+
+
+def lines(*texts: str, top: float = 0.73, half: float = 0.3) -> tuple[OcrBox, ...]:
+    """Caption lines one under the other, 0.032 apart, as the reader boxes them."""
+    return tuple(
+        OcrBox(text, 0.5 - half, top + i * 0.032, 0.5 + half, top + 0.04 + i * 0.032)
+        for i, text in enumerate(texts)
+    )
+
+
+def bottoms(followed: tuple[Region, ...]) -> list[float]:
+    return sorted({round(region.y + region.h, 2) for region in followed})
+
+
+def test_the_last_line_of_a_longer_caption_is_followed_though_it_says_one_thing() -> None:
+    third = "nggak sih apabila terbukti"
+    read = half_seconds(
+        *(lines(*NEWS_LINES[0], third) for _ in range(5)),
+        *(lines(*words) for words in NEWS_LINES[1:] for _ in range(5)),
+    )
+
+    followed = follow_captions(read, 0.0, 7.5)
+
+    last = [region for region in followed if region.y + region.h > 0.83]
+    assert spans(tuple(last)) == [(0.0, 2.75)]
+
+
+def test_a_last_line_of_one_short_word_is_followed() -> None:
+    word_below = OcrBox("umur", 0.45, 0.794, 0.55, 0.834)
+    read = half_seconds(
+        *(lines(*words) for words in NEWS_LINES for _ in range(4)),
+        *((*lines("bisa dikenakan pidana", "meskipun masih di bawah"), word_below),) * 3,
+    )
+
+    assert max(bottoms(follow_captions(read, 0.0, 7.5))) >= 0.83
+
+
+def test_a_fourth_line_is_followed_through_the_third() -> None:
+    read = half_seconds(
+        *(lines(*NEWS_LINES[0], "nggak sih apabila", "terbukti nanti") for _ in range(4)),
+        *(lines(*words) for words in NEWS_LINES[1:] for _ in range(4)),
+    )
+
+    assert max(bottoms(follow_captions(read, 0.0, 6.0))) >= 0.86
+
+
+def test_a_watermark_that_stays_while_the_captions_change_is_no_line_of_theirs() -> None:
+    read = half_seconds(
+        *(lines(*words, "@akun_pembuat") for words in NEWS_LINES for _ in range(4)),
+    )
+
+    assert max(bottoms(follow_captions(read, 0.0, 6.0))) < 0.83
+
+
+def test_a_sign_a_caption_passes_over_now_and_then_is_no_line_of_it() -> None:
+    sign = OcrBox("KANTOR POLISI", 0.3, 0.794, 0.7, 0.834)
+    read = half_seconds(
+        *((sign,),) * 6,
+        *((*lines(*NEWS_LINES[0]), sign),) * 3,
+        *(lines(*words) for words in NEWS_LINES[1:] for _ in range(4)),
+    )
+
+    assert max(bottoms(follow_captions(read, 0.0, 9.0))) < 0.83
+
+
+def test_text_apart_from_the_captions_larger_or_out_of_line_is_no_line_of_theirs() -> None:
+    apart = OcrBox("KANTOR POLISI", 0.3, 0.88, 0.7, 0.92)
+    larger = OcrBox("POLISI", 0.3, 0.79, 0.7, 0.87)
+    aside = OcrBox("SUTUDIAS", 0.32, 0.794, 0.42, 0.834)  # neither centred nor on the left edge
+    for text in (apart, larger, aside):
+        read = half_seconds(
+            *((*lines(*NEWS_LINES[0]), text),) * 4,
+            *(lines(*words) for words in NEWS_LINES[1:] for _ in range(4)),
+        )
+        assert max(bottoms(follow_captions(read, 0.0, 6.0))) < 0.83
+
+
 def test_a_line_with_two_sentences_of_a_longer_caption_is_followed() -> None:
     lines = ("kecantikan miliknya fenty beauty", "ternama")
     read = half_seconds(*((OcrBox(t, 0.09, 0.8, 0.88, 0.84),) for t in lines for _ in range(4)))

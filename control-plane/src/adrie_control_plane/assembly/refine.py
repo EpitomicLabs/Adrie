@@ -20,6 +20,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from adrie_control_plane.assembly.subtitles import (
     COVER_MAX,
@@ -60,6 +61,8 @@ SAME_TEXT = 0.6  # a misread of the same words; sentences of a caption share les
 CONSTANT_SHARE = 0.6
 MOVED_SHARE = 0.5  # this share of reads also seen on another spot makes a track text in the shot
 ANOTHER_SPOT = 0.1  # nearer, it is the same line with a taller read: not another spot
+NEXT_LINE = 1.5  # a caption's next line is at most this many letter heights up or down
+BESIDE_SHARE = 0.8  # this share of a line's reads has the caption's other line next to it
 
 
 @dataclass(frozen=True)
@@ -134,11 +137,16 @@ def follow_seconds(trim_start: float, duration: float) -> list[float]:
     return [second for second in seconds if second >= trim_start - SLACK]
 
 
-def _on_line(first: OcrBox, box: OcrBox) -> bool:
-    return abs((box.y0 + box.y1) - (first.y0 + first.y1)) / 2 <= TRACK_Y and (
+def _aligned(first: OcrBox, box: OcrBox) -> bool:
+    """Centred on one another or starting at one left edge, as the lines of a caption are."""
+    return (
         abs((box.x0 + box.x1) - (first.x0 + first.x1)) / 2 <= TRACK_X
         or abs(box.x0 - first.x0) <= TRACK_X
     )
+
+
+def _on_line(first: OcrBox, box: OcrBox) -> bool:
+    return abs((box.y0 + box.y1) - (first.y0 + first.y1)) / 2 <= TRACK_Y and _aligned(first, box)
 
 
 def _on_track(first: OcrBox, box: OcrBox) -> bool:
@@ -182,6 +190,38 @@ def _moves(track: list[tuple[int, OcrBox]], tracks: list[list[tuple[int, OcrBox]
     return seen / len(track) >= MOVED_SHARE
 
 
+def _further_line(
+    track: list[tuple[int, OcrBox]], followed: list[list[tuple[int, OcrBox]]]
+) -> bool:
+    """The third line of a caption: it comes with the lines above it and goes when they change.
+
+    Seen for one or two captions only, it says one thing, as a sign does (2026-12-30). A
+    watermark next to the captions stays while they change.
+    """
+    beside: list[str] = []
+    for index, box in track:
+        height = box.y1 - box.y0
+        near = [
+            (abs(o.y0 + o.y1 - box.y0 - box.y1) / 2, o)
+            for other in followed
+            for i, o in other
+            if i == index
+            and abs((o.y1 - o.y0) - height) <= TRACK_HEIGHT * height
+            and _aligned(o, box)
+        ]
+        distance, line = min(near, key=lambda pair: pair[0], default=(math.inf, None))
+        beside.append(norm_text(line.text) if line and distance <= NEXT_LINE * height else "")
+    if sum(map(bool, beside)) < BESIDE_SHARE * len(track):
+        return False
+    texts = [norm_text(box.text) for _, box in track]
+    outlived = sum(
+        1
+        for (a, b), (x, y) in zip(pairwise(texts), pairwise(beside), strict=True)
+        if x and y and _same_words(a, b) and not _same_words(x, y)
+    )
+    return outlived <= 1  # one: the reader's own slip
+
+
 def follow_captions(
     frames: Sequence[OcrFrame], trim_start: float, duration: float
 ) -> tuple[Region, ...]:
@@ -212,10 +252,15 @@ def follow_captions(
             else:
                 track.append((index, box))
 
+    still = [track for track in tracks if not _moves(track, tracks)]
+    followed = [track for track in still if _changes(track)]
+    others = [track for track in still if not _changes(track)]
+    while further := [track for track in others if _further_line(track, followed)]:
+        followed += further
+        others = [track for track in others if track not in further]
+
     regions: list[Region] = []
-    for track in tracks:
-        if not _changes(track) or _moves(track, tracks):
-            continue
+    for track in followed:
         runs: list[list[tuple[int, OcrBox]]] = []
         for read in track:
             if runs and read[0] <= runs[-1][-1][0] + 1:
