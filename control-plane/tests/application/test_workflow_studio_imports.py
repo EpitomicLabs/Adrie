@@ -8,11 +8,13 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from adrie_control_plane import metering
+from adrie_control_plane.application.edit_documents import EditorUnavailable
 from adrie_control_plane.application.editor_asset_ports import (
     EditorAssetMediaInvalid,
     EditorAssetPersistenceError,
@@ -849,6 +851,36 @@ async def test_story_context_is_the_runs_title_and_description(tmp_path: Path) -
     )
     built.service._reports = MemoryReports(None)
     assert await built.service.story_context(PROJECT, opened.draft.document_id) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["inventory", "runs", "reports"])
+async def test_a_story_that_cannot_be_read_now_is_not_a_story_without_text(
+    tmp_path: Path, broken: str
+) -> None:
+    # 2026-12-31: with the database out of connections the writer got no title, no description
+    # and no comments, and made a story up.
+    built = world(tmp_path)
+    opened = await built.service.open(PROJECT, WF, ACTOR, "open-1")
+
+    async def down(*_: object) -> None:
+        raise EditorUnavailable()
+
+    class Down:
+        def get(self, *_: object) -> None:
+            raise OSError("too many clients already")
+
+    if broken == "inventory":
+        built.service._imports = SimpleNamespace(get_inventory=down)
+    else:
+        setattr(built.service, f"_{broken}", Down())
+
+    for read in (built.service.story_context, built.service.story_comments):
+        with pytest.raises(WorkflowStudioUnavailable):
+            await read(PROJECT, opened.draft.document_id)
+    if broken != "inventory":  # the Materials list still shows what the draft holds
+        materials = await built.service.materials(PROJECT, opened.draft.document_id)
+        assert not materials.provenance_available and materials.items
 
 
 @pytest.mark.asyncio

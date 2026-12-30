@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from adrie_control_plane.application.ports import EditDocumentRevisionConflict
 from adrie_control_plane.application.skills import active_skills_prompt
+from adrie_control_plane.application.workflow_studio_imports import WorkflowStudioUnavailable
 from adrie_control_plane.domain.edit_document_operations import ReplaceText
 from adrie_control_plane.domain.edit_document_v2 import TimelineCaptionClip, TimelineTextClip
 from adrie_control_plane.domain.prompts import ACCUSED_LINE_RULE, PROMPT_STARTERS
@@ -116,9 +117,11 @@ class StoryAssistService:
             raise StoryAssistUnavailable()
 
         current = target.heading if isinstance(target, TimelineTextClip) else target.cues[0].text
-        title, description = (
-            await self._context(project_id, document_id) if self._context else None
-        ) or ("", "")
+        try:
+            story = await self._context(project_id, document_id) if self._context else None
+        except WorkflowStudioUnavailable as error:
+            raise StoryAssistUnavailable() from error
+        title, description = story or ("", "")
         user = "\n".join(
             line
             for line in (

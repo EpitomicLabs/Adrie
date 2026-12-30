@@ -20,6 +20,7 @@ from typing import Any, Literal, Protocol
 from uuid import uuid4
 
 from adrie_control_plane import metering
+from adrie_control_plane.application.edit_documents import EditDocumentNotFound
 from adrie_control_plane.application.editor_asset_ports import EditorAssetMediaInvalid
 from adrie_control_plane.application.editor_asset_uploads import (
     UPLOAD_TYPES,
@@ -202,7 +203,11 @@ class WorkflowStudioImportService:
     async def materials(self, project_id: str, document_id: str) -> StudioMaterials:
         """The draft's inventory with its run's provenance; any gap degrades, never fails."""
         inventory = await self._imports.get_inventory(project_id, document_id)
-        source = await self._readable_source(project_id, inventory.source_workflow_id)
+        try:
+            source = await self._readable_source(project_id, inventory.source_workflow_id)
+        except WorkflowStudioUnavailable:  # the materials degrade, they do not fail
+            logger.warning("run store unavailable; materials are listed without provenance")
+            source = None
         provenance = source.provenance if source else {}
         known = {item.item_id for item in inventory.items}
         # Judged comments carry no media, so the inventory never lists them: they are quotes.
@@ -276,12 +281,11 @@ class WorkflowStudioImportService:
         return record.asset
 
     async def story_context(self, project_id: str, document_id: str) -> tuple[str, str] | None:
-        """Story Assist's context: the run's title and post description, when still readable."""
-        try:
-            inventory = await self._imports.get_inventory(project_id, document_id)
-        except Exception:  # a draft made in Studio has no import, and the store may be down
-            return None
-        source = await self._readable_source(project_id, inventory.source_workflow_id)
+        """The run's title and post description; None when the draft has no readable run.
+
+        A store that cannot be reached now raises instead: a writer told the story has no text
+        makes one up (2026-12-31)."""
+        source = await self._story(project_id, document_id)
         main = (
             next((item for item in source.projection.items if item.role == "main"), None)
             if source
@@ -290,13 +294,9 @@ class WorkflowStudioImportService:
         return (main.title or "", main.text or "") if main else None
 
     async def story_comments(self, project_id: str, document_id: str) -> dict[str, str]:
-        """What the run's commenters wrote by inventory item, most-liked cards first, when still
-        readable."""
-        try:
-            inventory = await self._imports.get_inventory(project_id, document_id)
-        except Exception:  # a draft made in Studio has no import, and the store may be down
-            return {}
-        source = await self._readable_source(project_id, inventory.source_workflow_id)
+        """What the run's commenters wrote by inventory item, most-liked cards first; read like
+        `story_context`."""
+        source = await self._story(project_id, document_id)
         items = source.projection.items if source else []
         return {
             f"{item.role}_{item.order:03d}": item.text
@@ -304,22 +304,30 @@ class WorkflowStudioImportService:
             if item.role in {"comment", "comment_card"} and item.text
         }
 
+    async def _story(self, project_id: str, document_id: str) -> WorkflowProjection | None:
+        try:
+            inventory = await self._imports.get_inventory(project_id, document_id)
+        except EditDocumentNotFound:  # a draft made in Studio has no import
+            return None
+        except Exception as error:
+            raise WorkflowStudioUnavailable() from error
+        return await self._readable_source(project_id, inventory.source_workflow_id)
+
     async def _readable_source(
         self, project_id: str, workflow_id: str | None
     ) -> WorkflowProjection | None:
         """The run's Content Set when the run still lives in this project (B9: any member)."""
-        if workflow_id is None or self._runs is None:
+        if workflow_id is None or self._runs is None or self._reports is None:
             return None
         try:
             run = await asyncio.to_thread(self._runs.get, workflow_id)
-        except Exception:  # the run store is down: the materials degrade, they do not fail
-            logger.warning("run store unavailable; materials are listed without provenance")
-            return None
+        except Exception as error:
+            raise WorkflowStudioUnavailable() from error
         if run is None or run.project_id != project_id:
             return None
         try:
             return (await self._source(workflow_id))[1]
-        except (ContentSetUnavailable, ContentSetInvalid, WorkflowStudioUnavailable):
+        except (ContentSetUnavailable, ContentSetInvalid):
             return None
 
     async def _source(self, workflow_id: str) -> tuple[str, WorkflowProjection]:
