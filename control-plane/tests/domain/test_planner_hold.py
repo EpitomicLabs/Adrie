@@ -83,9 +83,9 @@ def test_a_style_without_a_limit_cuts_as_before() -> None:
     assert cut([ph("S1"), ph("S2", hold=True)], None) == cut([ph("S1"), ph("S2")], None)
 
 
-def test_no_built_in_style_holds_yet() -> None:
+def test_the_built_in_styles_hold_and_a_template_does_not_unless_it_asks() -> None:
     assert CutRules(max_shot_seconds=2.4).hold_seconds is None
-    assert all(style.cuts.hold_seconds is None for style in BUILT_IN_STYLES.values())
+    assert all(style.cuts.hold_seconds == 7.0 for style in BUILT_IN_STYLES.values())
 
 
 def test_a_hold_ends_at_the_limit_and_the_phrase_takes_its_own_picture() -> None:
@@ -97,6 +97,16 @@ def test_a_hold_never_runs_past_the_end_of_the_take() -> None:
     held = cut([ph("S2", "S1"), ph(hold=True)])  # S2 is a take of 3 s; two phrases are 4 s
     assert layer(held, "broll") == [("f1", 0, 60), ("f1", 60, 60)]
     assert [s.source_from_frame for s in held.shots if s.layer == "broll"] == [600, 0]
+
+
+def test_a_picture_from_another_video_ends_the_hold() -> None:
+    """The operator liked holds over one video and not one that hid another (2026-12-30)."""
+    held = cut([ph("S1"), ph("S3", hold=True), ph(hold=True)])
+    assert layer(held, "broll") == [("f1", 0, 60), ("photo", 60, 120)]
+    # The same video, or a picture the viewer has already seen, does not end it.
+    assert layer(cut([ph("S1"), ph("S2", hold=True)]), "broll") == [("f1", 0, 120)]
+    again = cut([ph("S3"), ph("S1"), ph("S3", hold=True)])
+    assert layer(again, "broll") == [("photo", 0, 60), ("f1", 60, 120)]
 
 
 def test_a_photo_stays_for_several_phrases() -> None:

@@ -119,7 +119,8 @@ def hold_bases(
     where a held picture starts in its video. A held phrase stays on the picture before it, a
     shot or a card that fills the screen, while the style's limit and the take allow, starting it
     earlier in the take when that is what it needs, and never over a shot already shown or one a
-    soundbite needs. After that it takes a picture of its own (spec 2026-12-30). Where neither
+    soundbite needs. After that it takes a picture of its own (spec 2026-12-30), and so it does when
+    the planner found it one in another video, which a hold would hide. Where neither
     phrase has one, the main video running under them is the picture, if its `main_seconds` last."""
     leads: list[int] = []
     picks: list[str | None] = []
@@ -132,6 +133,12 @@ def hold_bases(
             seconds = (end - windows[lead][0]) / fps
             full_card = not phrases[lead].base and phrases[lead].overlay in cards
             fits = seconds <= hold_seconds and (shot is not None or full_card)
+            if shot is not None and fits:
+                window = [(end - start) / fps]
+                wanted = shots.get(
+                    pick_bases([phrase], shots, window, set(used), cap_seconds)[0] or ""
+                )
+                fits = wanted is None or wanted.asset_id == shot.asset_id
             if shot is not None and fits:
                 first, last = _take(shot)
                 shown = (used | spoken_shots) - own

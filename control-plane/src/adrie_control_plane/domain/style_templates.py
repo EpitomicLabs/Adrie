@@ -103,7 +103,8 @@ class NarrationRules(StrictModel):
     #: 2026-12-29). Off unless a style asks for it; written only when on, for older images.
     spoken_title: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: The writer settles question, evidence, change and ending first, and closes on that ending
-    #: (spec 2026-12-30). Off until the operator has compared two versions.
+    #: (spec 2026-12-30). The operator chose it on a Style A story. Style B closes on its opening
+    #: metaphor instead, and both blind raters preferred its two stories without this.
     story_arc: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: Its own copy of the default, so no two templates share one instance.
     delivery: DeliveryRules = Field(default_factory=DeliveryRules)
@@ -219,7 +220,7 @@ def _a() -> StyleTemplate:
         template_id="style_a",
         name="Style A",
         # Revision 3 (operator, 2026-11-17, item 88): Style B's b-roll rhythm, Style A's look.
-        revision=4,
+        revision=5,
         origin="built_in",
         beats={
             "hook": moving.model_copy(update={"heading_place": "title_top"}),
@@ -229,11 +230,12 @@ def _a() -> StyleTemplate:
             "footage": moving,
             "outro": moving,
         },
-        cuts=CutRules(max_shot_seconds=2.4, min_shot_seconds=0.9, planned=True),
+        cuts=CutRules(max_shot_seconds=2.4, min_shot_seconds=0.9, planned=True, hold_seconds=7.0),
         captions=CaptionRules(style="boxed", words_per_caption=4),
         narration=NarrationRules(
             starter=_STARTER_A,
             spoken_title=True,
+            story_arc=True,
             # Measured on the references (item 94): Style A stretches contrast words, names
             # and numbers, not sentence ends.
             delivery=DeliveryRules(
@@ -256,7 +258,7 @@ def _b() -> StyleTemplate:
     return StyleTemplate(
         template_id="style_b",
         name="Style B",
-        revision=3,
+        revision=4,
         origin="built_in",
         beats={
             "hook": dimmed.model_copy(update={"heading_place": "title_top"}),
@@ -267,7 +269,11 @@ def _b() -> StyleTemplate:
             "outro": dimmed,
         },
         cuts=CutRules(
-            max_shot_seconds=2.4, min_shot_seconds=0.9, card_between_facts=True, planned=True
+            max_shot_seconds=2.4,
+            min_shot_seconds=0.9,
+            card_between_facts=True,
+            planned=True,
+            hold_seconds=7.0,
         ),
         captions=CaptionRules(style="kinetic", words_per_caption=3),
         narration=NarrationRules(

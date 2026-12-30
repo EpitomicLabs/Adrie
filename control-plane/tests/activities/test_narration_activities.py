@@ -669,7 +669,9 @@ def test_the_style_overrides_target_length_and_sfx() -> None:
     a = style_templates.BUILT_IN_STYLES["style_a"]
     longer = a.model_copy(
         update={
-            "narration": a.narration.model_copy(update={"target_seconds": 60, "max_sfx_cues": 1})
+            "narration": a.narration.model_copy(
+                update={"target_seconds": 60, "max_sfx_cues": 1, "story_arc": False}
+            )
         }
     )
     original = dict(style_templates.BUILT_IN_STYLES)
@@ -788,6 +790,9 @@ class SlowPlanner:
         await asyncio.sleep(self.seconds)
         return self.plan_value
 
+    async def hold(self, document_id, plan):  # type: ignore[no-untyped-def]
+        return plan
+
 
 def test_a_planned_style_asks_the_planner_once() -> None:
     from adrie_control_plane.domain.planner import DraftPlan
@@ -816,10 +821,10 @@ def test_only_a_style_that_holds_asks_the_planner_for_it() -> None:  # spec 2026
 
     plans: list[DraftPlan | None] = [DraftPlan(), DraftPlan(), None]  # a style without holds first
     a = style_templates.BUILT_IN_STYLES["style_a"]
-    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
+    plain = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": None})})
     original = dict(style_templates.BUILT_IN_STYLES)
     try:
-        for style in (a, holding, holding):
+        for style in (plain, a, a):
             style_templates.BUILT_IN_STYLES["style_a"] = style
             built, stored = styled_ports("style_a")
             built.planner = Recording()
@@ -862,13 +867,9 @@ def test_write_draft_survives_a_planner_timeout(monkeypatch: pytest.MonkeyPatch)
 def test_a_late_hold_does_not_cost_a_plan_made_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """The planner's deadline covers the pictures only; the hold question has its own."""
     from adrie_control_plane.activities import narration
-    from adrie_control_plane.domain import style_templates
     from adrie_control_plane.domain.planner import DraftPlan
 
     monkeypatch.setattr(narration, "PLANNER_DEADLINE_SECONDS", 0.05)
-    a = style_templates.BUILT_IN_STYLES["style_a"]
-    holding = a.model_copy(update={"cuts": a.cuts.model_copy(update={"hold_seconds": 7.0})})
-    monkeypatch.setitem(style_templates.BUILT_IN_STYLES, "style_a", holding)
     used: list[Any] = []
     cut = narration.narrate_document
     monkeypatch.setattr(
