@@ -20,6 +20,7 @@ from adrie_control_plane.application.prompt_proposal_ports import (
     ProviderInvalidOutput,
     ProviderUnavailable,
 )
+from adrie_control_plane.application.workflow_studio_imports import WorkflowStudioUnavailable
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2
 from adrie_control_plane.domain.editor_assets import EditorAsset
 from adrie_control_plane.domain.narration import (
@@ -271,7 +272,7 @@ def ports(**overrides: Any) -> tuple[NarrationPorts, dict[str, Any]]:
 
     built = NarrationPorts(
         store=seen["store"],
-        studio=Studio(),
+        studio=overrides.get("studio") or Studio(),
         documents=seen["documents"],
         main_video=main_video,
         transcribe=transcribe,
@@ -1130,6 +1131,53 @@ def test_old_style_revision_checks_both_openings_and_estimates_final_text() -> N
         and script.beats[0].text.startswith("Ikan diduga hilang. ")
     )
     assert seen["store"].estimate.characters == sum(len(b.text) for b in script.beats)
+
+
+class ShakyStudio(Studio):
+    """The database is out of connections for the first `failing` reads of the story."""
+
+    def __init__(self, failing: int) -> None:
+        self.failing = failing
+
+    async def story_context(self, _p: str, _d: str) -> tuple[str, str]:
+        self.failing -= 1
+        if self.failing >= 0:
+            raise WorkflowStudioUnavailable()
+        return await super().story_context(_p, _d)
+
+
+@pytest.mark.parametrize(("failing", "written"), [(1, True), (99, False)])
+def test_no_script_is_written_without_the_facts_of_a_story_that_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, failing: int, written: bool
+) -> None:
+    monkeypatch.setattr("adrie_control_plane.activities.narration.FACTS_RETRY_SECONDS", 0.0)
+    built, seen = ports(studio=ShakyStudio(failing))
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    if written:
+        assert result.code is None
+        assert "Kucing mencuri ikan" in seen["provider_requests"][0]["user"]
+    else:
+        assert result.code == "story_unavailable"
+        assert seen["provider_calls"] == 0
+
+
+def test_materials_that_lost_their_run_are_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("adrie_control_plane.activities.narration.FACTS_RETRY_SECONDS", 0.0)
+
+    class Half(Studio):
+        reads = 0
+
+        async def materials(self, _p: str, _d: str) -> StudioMaterials:
+            self.reads += 1
+            found = await super().materials(_p, _d)
+            return found.model_copy(update={"provenance_available": self.reads > 1})
+
+    studio = Half()
+    built, _ = ports(studio=studio)
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    assert result.code is None and studio.reads == 2
 
 
 def test_short_retry_keeps_selected_draft_if_checks_fail() -> None:

@@ -25,6 +25,7 @@ from temporalio import activity
 
 from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
+from adrie_control_plane.application.edit_documents import EditorUnavailable
 from adrie_control_plane.application.narration_script import (
     ARC_LONGER,
     STAGE,
@@ -66,6 +67,7 @@ from adrie_control_plane.application.prompt_proposal_ports import (
     ProviderUnavailable,
 )
 from adrie_control_plane.application.skills import active_skills_prompt
+from adrie_control_plane.application.workflow_studio_imports import WorkflowStudioUnavailable
 from adrie_control_plane.assembly.narration_timeline import (
     NARRATION_PREFIX,
     PlacedSfx,
@@ -96,7 +98,7 @@ from adrie_control_plane.domain.narration import (
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
-from adrie_control_plane.domain.studio_imports import context_assets
+from adrie_control_plane.domain.studio_imports import StudioMaterials, context_assets
 from adrie_control_plane.domain.style_apply import edited_beats
 from adrie_control_plane.domain.style_templates import (
     BUILT_IN_STYLES,
@@ -119,6 +121,9 @@ logger = logging.getLogger(__name__)
 SCRIPT_ATTEMPTS = 2
 #: A script under this share of its target words is asked for once more (2026-11-17).
 MIN_LENGTH_SHARE = 0.8
+#: A story that cannot be read now is read again; without its facts the writer makes one up.
+FACTS_ATTEMPTS = 3
+FACTS_RETRY_SECONDS = 5.0
 PROVIDER_RETRY_SECONDS = 5.0  # a 5xx or a dropped connection is asked once more
 #: The planner's share of the draft write (5 min): past it, the draft cuts on phrases only.
 PLANNER_DEADLINE_SECONDS = 180.0
@@ -432,6 +437,25 @@ class NarrationActivities:
             await self._ports.store.set_status(step.document_id, "scripting")
         return NarrationStepResult()
 
+    async def _story(
+        self, step: NarrationScriptInput
+    ) -> tuple[StudioMaterials, tuple[str, str] | None, dict[str, str]]:
+        """The run's materials, title with description, and comments, all of them read."""
+        studio, ids = self._ports.studio, (step.project_id, step.document_id)
+        for attempt in range(1, FACTS_ATTEMPTS + 1):
+            try:
+                context = await studio.story_context(*ids)
+                comments = await studio.story_comments(*ids)
+                materials = await studio.materials(*ids)
+                if context is None or materials.provenance_available:
+                    return materials, context, comments
+            except (WorkflowStudioUnavailable, EditorUnavailable):
+                pass
+            logger.warning("narration story unreadable attempt=%d", attempt)
+            if attempt < FACTS_ATTEMPTS:
+                await asyncio.sleep(FACTS_RETRY_SECONDS)
+        raise WorkflowStudioUnavailable()
+
     @activity.defn(name="narration_write_script")
     async def write_script(self, step: NarrationScriptInput) -> NarrationStepResult:
         ports = self._ports
@@ -443,9 +467,10 @@ class NarrationActivities:
                 return await self._fail(step.document_id, "prompt_not_configured")
             preset = await ports.store.get_preset_of(step.document_id)
             document = await ports.documents.get_latest(step.project_id, step.document_id)
-            materials = await ports.studio.materials(step.project_id, step.document_id)
-            context = await ports.studio.story_context(step.project_id, step.document_id)
-            comments = await ports.studio.story_comments(step.project_id, step.document_id)
+            try:
+                materials, context, comments = await self._story(step)
+            except WorkflowStudioUnavailable:
+                return await self._fail(step.document_id, "story_unavailable")
             # A voice quoting a comment nobody can see reads as made up, so only cards on screen.
             shown = {c.clip_id.removeprefix("clip_") for c in document.clips if not c.hidden}
             # The planner's cards carry names of their own: those are known by their picture.

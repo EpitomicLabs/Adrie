@@ -2,13 +2,23 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-31 - No script without the story's facts
+
+- Branch `fix/no-script-without-facts`, on top of `feat/everyday-narration`.
+- **Why:** when the database could not be reached for a moment, reading the run's title, description and comments gave "nothing" instead of an error, and the writer made a story up from what was left. Seen on 2026-12-31 in a test that used up the database's connections: one story came back with 110 characters of facts where 4,135 are stored.
+- **Now** `story_context` and `story_comments` raise when a store cannot be reached, and still give nothing for a draft without a run. The narration reads the story three times, five seconds apart, then stops with `story_unavailable` and asks the model nothing. It does the same when the Materials lost their run between two reads. Story Assist answers that it is unavailable. The Materials list still opens.
+- **Measured:** all 36 stored narrations can read their story today, and none holds fewer than 25 words, so an empty story comes from a failed read and not from a thin post.
+- **Checked:** 7 new tests, seen failing first and failing again with the guard taken out; full Python suite, 7,125 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration.
+- **Next steps:** deploy to the VPS (api and worker); merge after #251.
+
 ## 2026-12-31 - A first script in everyday speech
 
 - Branch `feat/everyday-narration`, on top of `fix/blur-whole-headline`.
 - **Why:** the operator wants relaxed narration. Style A asked for it in one line, and nothing said what to do with sources written officially, so scripts took over the wording of company statements and news captions.
 - **Now** (`application/narration_script.py`) every first script is told to say what the facts mean the way a person tells a friend, unless the style or the saved prompt asks for another tone. Who said it, names, numbers, conditions and doubts stay, and someone accused stays "terduga pelaku". A rewrite after a note is not told this, so it still changes only what the note asks.
 - **Measured** against bars set beforehand, nothing stored and no voice made. A first wording failed: it dropped "terduga" in one accusation story, so it was changed and tried on ten stories not used before. Stiff words from a fixed list: 4.94 per 100 words before, 1.04 now. Two raters who did not know which was new each called the new one more casual in 10 of 10; both saw a factual fault in 9 old and 8 new scripts. Over four accusation stories written three times each, someone was called pelaku or pembunuh without "terduga" 3 times before and once now. Length: 3.5 % shorter.
-- **Known limit, older than this change:** when a draft has almost no facts, the writer makes some up, with and without this rule.
+- **Correction, same day:** three of the ten stories had lost part of their facts to a failed read during the test. On the other seven the result holds: stiff words 6.26 to 1.15 per 100, the new one more casual in 7 of 7 for both raters. Factual faults are not fewer: 21 and 17 before, 20 and 17 now. The invented stories came from the failed read, see the entry above.
 - **Checked:** one new test, seen failing first; full Python suite, 7,118 collected, 0 failed; Ruff clean.
 - **Rollback:** the image before. No migration; stored scripts stay as they are.
 - **Next steps:** deploy to the VPS (worker and api), then the operator reads the next first script; merge after #244 to #250.

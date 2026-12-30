@@ -19,6 +19,7 @@ from adrie_control_plane.application.story_assist import (
     StoryAssistService,
     StoryAssistUnavailable,
 )
+from adrie_control_plane.application.workflow_studio_imports import WorkflowStudioUnavailable
 from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
 from adrie_control_plane.domain.prompts import ACCUSED_LINE_RULE, PROMPT_STARTERS
 from adrie_control_plane.domain.story_assist import (
@@ -262,6 +263,17 @@ async def test_assist_without_a_gateway_is_unavailable() -> None:
 
     with pytest.raises(StoryAssistUnavailable):
         await assist.propose("project_001", "edoc_abc123", ask("clip_hook"))
+
+
+async def test_assist_does_not_guess_when_the_story_cannot_be_read() -> None:
+    async def down(_p: str, _d: str) -> None:
+        raise WorkflowStudioUnavailable()
+
+    assist, gateway = service(answer("x"), context=down)
+
+    with pytest.raises(StoryAssistUnavailable):
+        await assist.propose("project_001", "edoc_abc123", ask("clip_hook"))
+    assert gateway.inputs == []
 
 
 async def test_story_assist_stage_listed() -> None:
