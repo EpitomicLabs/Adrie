@@ -93,6 +93,13 @@ Rules, from the editor who judges this:
    people". Cut only to footage that directly shows the phrase; return to MAIN for the
    speaker's own opinion, reaction or summary."""
 
+#: Sent only when the post has photos of its own.
+PHOTO_RULE = """\
+14. PHOTOS are still pictures from the post itself. Take one, at most once each, as the base of the
+   phrase that speaks of what it shows or of the text on it, and never for an earlier phrase: a
+   photo shown too soon gives the story away. A main-video shot that shows the action itself comes
+   first."""
+
 #: The answer's shape stays last, after any workspace skills (Codex review, 2026-11-29).
 ANSWER_CONTRACT = """\
 For every phrase answer:
@@ -201,11 +208,13 @@ class PlannerModel:
         shot_ids: set[str],
         card_ids: set[str],
         skill_notes: str = "",
+        photos: bool = False,
     ) -> list[PhraseAnswer]:
         """`skill_notes`, the workspace's planner skills, follow the planner's own rules and
         come before the answer's shape."""
         content = _content(sources, sheets, cards, script, phrases)
-        system = f"{with_skills(PLANNER_RULES, skill_notes)}\n\n{ANSWER_CONTRACT}"
+        rules = f"{PLANNER_RULES}\n{PHOTO_RULE}" if photos else PLANNER_RULES
+        system = f"{with_skills(rules, skill_notes)}\n\n{ANSWER_CONTRACT}"
         asked = {p.phrase_id for p in phrases}
         client = self._client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
         try:

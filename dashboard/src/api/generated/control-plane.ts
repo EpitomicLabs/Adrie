@@ -3960,6 +3960,8 @@ export interface components {
             accusation?: boolean;
             /** Beats */
             beats: components["schemas"]["ScriptBeat"][];
+            /** Disputed */
+            disputed?: string[];
             /** Headline */
             headline?: string | null;
             /** Opening */

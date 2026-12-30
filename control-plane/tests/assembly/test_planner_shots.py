@@ -114,3 +114,35 @@ async def test_a_cancelled_command_is_killed(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(asyncio.CancelledError):
         await task
     assert started[0].returncode is not None
+
+
+def _picture(path: Path, size: tuple[int, int], panel_from: float | None) -> Path:
+    """Noise from edge to edge; below `panel_from` a black panel with a grey box in it."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    noise = np.random.default_rng(1).integers(0, 255, (size[1], size[0], 3), dtype="uint8")
+    image = Image.fromarray(noise)
+    if panel_from is not None:
+        top = round(size[1] * panel_from)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle([0, top, size[0], size[1]], fill=(0, 0, 0))
+        draw.rectangle([size[0] // 10, top + 20, size[0] * 9 // 10, size[1] - 20], fill=(40,) * 3)
+    image.save(path, quality=95)
+    return path
+
+
+def test_a_phone_gallery_panel_is_cut_off_below_its_photo(tmp_path: Path) -> None:
+    from adrie_control_plane.assembly.planner_shots import phone_photo
+
+    box = phone_photo(_picture(tmp_path / "a.png", (430, 932), 0.46))
+    assert box is not None and box[:3] == (0, 0, 430) and abs(box[3] / 932 - 0.46) < 0.01
+
+
+def test_only_a_phone_screen_with_a_photo_on_top_is_cut(tmp_path: Path) -> None:
+    from adrie_control_plane.assembly.planner_shots import phone_photo
+
+    assert phone_photo(_picture(tmp_path / "whole.png", (430, 932), None)) is None
+    assert phone_photo(_picture(tmp_path / "square.png", (600, 600), 0.46)) is None
+    # A chat's input bar at the bottom is not a panel under a photo.
+    assert phone_photo(_picture(tmp_path / "chat.png", (430, 932), 0.9)) is None

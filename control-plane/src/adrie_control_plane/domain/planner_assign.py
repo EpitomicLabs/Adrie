@@ -3,6 +3,8 @@
 A plan says which shots and card suit each phrase; this turns that into frames. The main video
 keeps running underneath on the beats it plays under, a soundbite jump-cuts it, footage rides
 over it on the b-roll with its credit, and a card sits on top. No shot is used twice in a draft.
+Once the main video has run out, a photo of the post covers it and it starts again underneath: a
+draft of an 8 s video stood still for 20 of its 62 seconds (edoc_b6dad6b9).
 """
 
 from __future__ import annotations
@@ -102,10 +104,18 @@ def assign_beat(
     picks = pick_bases(phrases, shots, lengths, used, cap_seconds)
     placed: list[PlannedShot] = []
     placed_cards: list[PlannedCard] = []
-    main_at = main_from_frame
+    main_at, ran_out = main_from_frame, False
+    chosen = {shot_id for phrase in phrases for shot_id in phrase.base}
+    chosen |= {s for b in plan.beats for phrase in b.phrases for s in phrase.base}
+    spare = [s for s in plan.shots if s.source == "photo" and s.shot_id not in used | chosen]
 
     def frames_of(asset_id: str) -> float:
         return source_frames.get(asset_id, math.inf)
+
+    def fitted(asset_id: str, source_from: int, length: int) -> int:
+        """The latest start that still fills the window, when the source is long enough to."""
+        latest = frames_of(asset_id) - length
+        return source_from if latest < 0 else int(min(source_from, latest))
 
     def main(start: int, length: int, source_from: int, asset_id: str) -> None:
         placed.append(
@@ -120,22 +130,40 @@ def assign_beat(
             )
         )
 
-    for phrase, pick, (start, end) in zip(phrases, picks, windows, strict=True):
+    # Where the main video starts under each phrase, and the phrases it only repeats itself for.
+    under: list[int] = []
+    repeats: list[int] = []
+    for index, (pick, (start, end)) in enumerate(zip(picks, windows, strict=True)):
         length = end - start
         shot = shots.get(pick) if pick is not None else None
         if shot is not None and shot.source == "main":
-            source_from = round(shot.start_seconds * fps)
-            main(start, length, source_from, shot.asset_id)
-            main_at = source_from + length
+            main_at = fitted(shot.asset_id, round(shot.start_seconds * fps), length)
+        elif main_asset is not None:
+            if main_at + length > frames_of(main_asset) >= length:
+                main_at = 0
+                ran_out = True
+            if ran_out and shot is None and not phrases[index].overlay:
+                repeats.append(index)
+        under.append(main_at)
+        main_at += length
+    longest = sorted(repeats, key=lambda i: windows[i][0] - windows[i][1])[: len(spare)]
+    for index, photo in zip(sorted(longest) if background else [], spare, strict=False):
+        picks[index] = photo.shot_id
+        used.add(photo.shot_id)
+
+    for phrase, pick, (start, end), main_at in zip(phrases, picks, windows, under, strict=True):
+        length = end - start
+        shot = shots.get(pick) if pick is not None else None
+        if shot is not None and shot.source == "main":
+            main(start, length, main_at, shot.asset_id)
         else:
             if background and main_asset is not None:
                 main(start, length, main_at, main_asset)
-                main_at += length
             if shot is not None:
-                source_from = round(shot.start_seconds * fps)
                 own = max(1, round((shot.end_seconds - shot.start_seconds) * fps))
                 # Over the main video a short shot ends at its own end; alone it plays on.
                 duration = min(length, own) if background and main_asset is not None else length
+                source_from = fitted(shot.asset_id, round(shot.start_seconds * fps), duration)
                 placed.append(
                     PlannedShot(
                         from_frame=start,

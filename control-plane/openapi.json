@@ -4587,6 +4587,15 @@
             "title": "Beats",
             "type": "array"
           },
+          "disputed": {
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Disputed",
+            "type": "array"
+          },
           "headline": {
             "anyOf": [
               {

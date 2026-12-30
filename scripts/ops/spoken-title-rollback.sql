@@ -37,8 +37,8 @@ CREATE TABLE edit_document_revisions_title_backup AS
 
 CREATE TABLE narrations_title_backup AS
     SELECT * FROM narrations
-     WHERE script ?| array['opening', 'accent', 'opening_choices', 'accusation']
-        OR previous -> 'script' ?| array['opening', 'accent', 'opening_choices', 'accusation'];
+     WHERE script ?| array['opening', 'accent', 'opening_choices', 'accusation', 'disputed']
+        OR previous -> 'script' ?| array['opening', 'accent', 'opening_choices', 'accusation', 'disputed'];
 
 CREATE TABLE style_templates_title_backup AS
     SELECT * FROM style_templates WHERE body -> 'narration' ? 'spoken_title';
@@ -62,12 +62,12 @@ UPDATE edit_document_revisions
    AND document_json #>> '{style,revision}' = '3';
 
 UPDATE narrations
-   SET script = script - 'opening' - 'accent' - 'opening_choices' - 'accusation'
- WHERE script ?| array['opening', 'accent', 'opening_choices', 'accusation'];
+   SET script = script - 'opening' - 'accent' - 'opening_choices' - 'accusation' - 'disputed'
+ WHERE script ?| array['opening', 'accent', 'opening_choices', 'accusation', 'disputed'];
 UPDATE narrations
    SET previous = jsonb_set(previous, '{script}',
-           (previous -> 'script') - 'opening' - 'accent' - 'opening_choices' - 'accusation')
- WHERE previous -> 'script' ?| array['opening', 'accent', 'opening_choices', 'accusation'];
+           (previous -> 'script') - 'opening' - 'accent' - 'opening_choices' - 'accusation' - 'disputed')
+ WHERE previous -> 'script' ?| array['opening', 'accent', 'opening_choices', 'accusation', 'disputed'];
 
 UPDATE style_templates SET body = body #- '{narration,spoken_title}'
  WHERE body -> 'narration' ? 'spoken_title';

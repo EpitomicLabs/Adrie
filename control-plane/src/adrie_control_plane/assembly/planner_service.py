@@ -23,6 +23,7 @@ from adrie_control_plane.assembly.adapters.planner_model import (
     PlannerUnavailable,
 )
 from adrie_control_plane.assembly.planner_shots import (
+    GRID,
     card_sheet,
     contact_sheets,
     detect_shots,
@@ -44,7 +45,7 @@ from adrie_control_plane.domain.planner import (
     split_phrases,
     words_key,
 )
-from adrie_control_plane.domain.studio_imports import StudioMaterials
+from adrie_control_plane.domain.studio_imports import SKIPPED_SLIDE_TITLES, StudioMaterials
 from adrie_control_plane.footage.faces import (
     MAIN_SECONDS,
     group_faces,
@@ -56,7 +57,10 @@ from adrie_control_plane.footage.reposts import credit_label
 logger = logging.getLogger(__name__)
 
 CARD_ROLES = ("post_card", "comment_card")
+PHOTO_SECONDS = 10.0  # a still fills any phrase
 FetchAsset = Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
+#: (project, document, item, directory): a photo of the post as a project asset, with its file.
+FetchPhoto = Callable[[str, str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
 
 
 class Planner:
@@ -72,6 +76,7 @@ class Planner:
         frames: Callable[..., Awaitable[list[Path]]] = keyframes,
         faces: Any | None = None,
         people: Callable[[str, str], Awaitable[list[str]]] | None = None,
+        photo: FetchPhoto | None = None,
     ) -> None:
         self._store = store
         self._fetch = fetch_asset
@@ -82,6 +87,7 @@ class Planner:
         self._frames = frames
         self._faces = faces  # a FaceReader; with `people`, the planner learns who is on screen
         self._people = people
+        self._photo = photo
 
     async def plan(
         self,
@@ -328,6 +334,47 @@ class Planner:
                     )
                 )
                 labels[shots[-1].shot_id] = label
+        photos: list[PlanShot] = []
+        for item in materials.items if self._photo is not None and main else []:
+            # A cover or a closing card repeats the headline; a photo already on the timeline
+            # is no candidate either.
+            if (
+                item.role != "slide"
+                or item.media_kind != "image"
+                or item.disposition != "excluded"
+                or item.label in SKIPPED_SLIDE_TITLES
+                or len(photos) == GRID * GRID
+            ):
+                continue
+            try:
+                fetched = await self._photo(project_id, document_id, item.item_id, directory)  # type: ignore[misc]
+            except Exception as error:  # a photo is a bonus: the draft is planned without it
+                logger.warning("post photo unavailable error=%s", type(error).__name__)
+                continue
+            if fetched is None or fetched[1].asset_id in seen:
+                continue
+            path, ref = fetched
+            seen.add(ref.asset_id)
+            assets.append(ref)
+            shot_id = old_shots.get((ref.asset_id, 0.0, PHOTO_SECONDS)) or new_id("S")
+            photos.append(
+                PlanShot(
+                    shot_id=shot_id,
+                    asset_id=ref.asset_id,
+                    source="photo",
+                    start_seconds=0.0,
+                    end_seconds=PHOTO_SECONDS,
+                )
+            )
+            files[f"P:{shot_id}"] = path
+            shows = " ".join((item.description or "").split())[:140]
+            text = " ".join((item.ocr_text or "").split())[:160]
+            if len(photos) == 1:
+                sources.append("- PHOTOS: still pictures from the post itself")
+            sources.append(
+                f"  {shot_id}: shows {shows or 'a photo'}"
+                + (f"; text on it: {text}" if text else "")
+            )
         cards: list[PlanCard] = []
         for asset_id, item_id, role in card_items:
             if asset_id in seen:
@@ -348,7 +395,7 @@ class Planner:
         if said:
             sources += ["", "WHAT EACH VIDEO SAYS DURING EACH SHOT:", *said]
         sources += await self._on_screen(project_id, document_id, shots, labels, files)
-        return shots, cards, assets, files, sources
+        return [*shots, *photos], cards, assets, files, sources
 
     async def _on_screen(
         self,
@@ -414,9 +461,11 @@ class Planner:
             return [], None
         sheets = []
         by_asset: dict[str, list[PlanShot]] = {}
+        photos = [shot for shot in shots if shot.source == "photo"]
         for shot in shots:
-            by_asset.setdefault(shot.asset_id, []).append(shot)
-        labels = [label for label in files if not label.startswith("C")]
+            if shot.source != "photo":
+                by_asset.setdefault(shot.asset_id, []).append(shot)
+        labels = [label for label in files if not label.startswith(("C", "P:"))]
         for label, group in zip(labels, by_asset.values(), strict=False):
             tiles_dir = directory / f"frames_{label}"
             tiles_dir.mkdir()
@@ -425,6 +474,7 @@ class Planner:
             sheets += contact_sheets(
                 label, list(zip([s.shot_id for s in group], frames, strict=True))
             )
+        sheets += contact_sheets("PHOTOS", [(s.shot_id, files[f"P:{s.shot_id}"]) for s in photos])
         cards_jpeg = card_sheet([(c.card_id, files[c.card_id]) for c in cards])
         script = "\n".join(f"[{v.beat}] " + " ".join(word.text for word in v.words) for v in voices)
         try:
@@ -438,6 +488,7 @@ class Planner:
                 {c.card_id for c in cards},
                 # An older model fake takes no notes; only skills that exist are sent.
                 **({"skill_notes": skill_notes} if skill_notes else {}),
+                **({"photos": True} if photos else {}),
             )
         except PlannerUnavailable:
             logger.warning("planner model unavailable; soundbites only")

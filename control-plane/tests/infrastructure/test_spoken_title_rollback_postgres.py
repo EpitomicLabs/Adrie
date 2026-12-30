@@ -16,7 +16,8 @@ pytestmark = needs_postgres
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ops" / "spoken-title-rollback.sql"
 QUOTED = 'Kata "accent": true, di teks'
 OLD_SCRIPT = {"beats": [{"beat": "main", "text": "Halo. Dunia."}], "headline": "Halo"}
-NEW_SCRIPT = OLD_SCRIPT | {
+DISPUTED = OLD_SCRIPT | {"disputed": ["ZZ5570 / ZZ55470"]}
+NEW_SCRIPT = DISPUTED | {
     "opening": "Halo",
     "accent": "Halo",
     "opening_choices": [{"text": "Halo"}],
@@ -53,7 +54,8 @@ def test_the_rollback_removes_only_the_new_keys_and_keeps_a_copy() -> None:
             )
         for name, script, previous in [
             ("new", NEW_SCRIPT, {"status": "done", "script": NEW_SCRIPT}),
-            ("undo", OLD_SCRIPT, {"status": "done", "script": NEW_SCRIPT}),
+            ("undo", OLD_SCRIPT, {"status": "done", "script": DISPUTED}),
+            ("number", DISPUTED, None),
             ("old", OLD_SCRIPT, None),
             ("empty", None, {"status": "done", "script": None}),
         ]:
@@ -83,6 +85,7 @@ def test_the_rollback_removes_only_the_new_keys_and_keeps_a_copy() -> None:
         assert {name: (script, previous) for name, script, previous in rows.fetchall()} == {
             "new": (OLD_SCRIPT, {"status": "done", "script": OLD_SCRIPT}),
             "undo": (OLD_SCRIPT, {"status": "done", "script": OLD_SCRIPT}),
+            "number": (OLD_SCRIPT, None),
             "old": (OLD_SCRIPT, None),
             "empty": (None, {"status": "done", "script": None}),
         }
@@ -92,7 +95,7 @@ def test_the_rollback_removes_only_the_new_keys_and_keeps_a_copy() -> None:
 
         backups = {
             "edit_document_revisions": 3,
-            "narrations": 2,
+            "narrations": 3,
             "style_templates": 1,
             "gallery_items": 1,
         }

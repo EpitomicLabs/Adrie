@@ -61,7 +61,8 @@ SOUNDBITE_SHARE = 0.5
 class PlanShot(StrictModel):
     shot_id: str
     asset_id: str
-    source: Literal["main", "footage"]
+    #: A `photo` is one of the post's own stills; an older image re-plans a draft that has one.
+    source: Literal["main", "footage", "photo"]
     start_seconds: float
     end_seconds: float
     #: What the main video says during the shot (spec 4: a sentence covering >= 1 s or half).

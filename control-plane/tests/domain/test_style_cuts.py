@@ -75,9 +75,19 @@ def test_no_sources_gives_no_shots() -> None:
     assert plan_shots(0, 100, [], rules(3.0), FPS) == []
 
 
-def test_a_single_movie_that_runs_out_holds_its_last_frame() -> None:
-    # Deferred minor (2026-11-10): one main video holds its last frame, as narration does,
-    # instead of starting again from its first frame.
+def test_a_single_movie_that_runs_out_starts_again() -> None:
+    # Operator, 2026-12-29: 20 of a draft's 62 seconds stood still on a last frame.
+    movie = ShotSource(
+        asset_id="asset_m", kind="video", source_from_frame=150, source_frames=240, restart_from=10
+    )
+    shots = plan_shots(0, 270, [movie], rules(3.0), FPS)
+    assert sum(shot.duration for shot in shots) == 270
+    assert not any(s.hold for s in shots) and 10 in [s.source_from_frame for s in shots]
+    assert all(s.source_from_frame + s.duration <= 240 for s in shots)
+
+
+def test_a_single_movie_shorter_than_a_shot_holds_its_last_frame() -> None:
+    # Started again within every shot it would flicker (2026-11-10, narrowed 2026-12-29).
     short = ShotSource(asset_id="asset_short", kind="video", source_from_frame=0, source_frames=40)
     shots = plan_shots(0, 200, [short], rules(3.0), FPS)
     assert sum(shot.duration for shot in shots) == 200

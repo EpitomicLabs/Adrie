@@ -919,6 +919,24 @@ def test_an_unreadable_draft_voices_with_the_default_stability_and_warns(
     assert any("default delivery" in record.message for record in caplog.records)
 
 
+@pytest.mark.parametrize("styled", [False, True])
+def test_disputed_numbers_even_if_unspoken(monkeypatch: pytest.MonkeyPatch, styled: bool) -> None:
+    from adrie_control_plane.application.narration_script import ScriptFacts, SlideFact
+
+    facts = ScriptFacts(
+        description="ZZ5570 ZZ2200 ZZ3300 ZZ4400",
+        slides=[SlideFact(label="1", ocr_text="ZZ55470 ZZ2201 ZZ3301 ZZ4401")],
+    )
+    monkeypatch.setattr(
+        "adrie_control_plane.activities.narration.facts_from_materials", lambda *a, **kw: facts
+    )
+    built, seen = styled_ports("style_a") if styled else ports()
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.disputed == ["ZZ5570 / ZZ55470", "ZZ2200 / ZZ2201", "ZZ3300 / ZZ3301"]
+    assert "ZZ5570" not in script.beats[0].text
+
+
 def test_old_style_revision_checks_both_openings_and_estimates_final_text() -> None:
     answer = _long_answer(150) | {"opening": "x" * 80}
     built, seen = styled_ports(
@@ -1137,3 +1155,39 @@ def test_a_check_that_only_takes_the_tone_out_changes_nothing(
     run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
     script = seen["store"].script
     assert script.opening == shown and script.opening_choices[0].checked
+
+
+@pytest.mark.parametrize(
+    ("size", "panel", "cut"), [((430, 932), 430, True), ((600, 600), None, False)]
+)
+async def test_a_phone_gallery_screen_reaches_the_planner_as_its_photo(
+    tmp_path: Path, size: tuple[int, int], panel: int | None, cut: bool
+) -> None:
+    import numpy as np
+    from PIL import Image
+
+    from adrie_control_plane.activities.narration import planner_photo
+
+    noise = np.random.default_rng(1).integers(1, 255, (size[1], size[0], 3), dtype="uint8")
+    if panel is not None:
+        noise[panel:] = 0
+    Image.fromarray(noise).save(tmp_path / "photo.png")
+    stored: list[bytes] = []
+
+    class Studio:
+        async def material_asset(self, *_: str) -> Any:
+            return SimpleNamespace(asset_id="asset_photo")
+
+    async def fetch(*_: Any) -> tuple[Path, str]:
+        return tmp_path / "photo.png", "whole"
+
+    async def upload(_project: str, data: bytes, media_type: str) -> str:
+        assert media_type == "image/png"
+        stored.append(data)
+        return "cut"
+
+    found = await planner_photo(Studio(), fetch, upload, "p", "d", "slide_000", tmp_path)
+    assert found is not None and found[1] == ("cut" if cut else "whole")
+    assert len(stored) == cut
+    if cut:
+        assert Image.open(found[0]).size == (430, 430)

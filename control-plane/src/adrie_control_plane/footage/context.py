@@ -232,6 +232,12 @@ DESCRIBED = frozenset(
     {"pria", "wanita", "perempuan", "lelaki", "laki", "pemuda", "remaja", "bocah", "anak", "ibu"}
     | {"bapak", "oknum", "orang", "seorang", "pelaku", "terduga", "tersangka", "penipu", "maling"}
 )
+# What a person does, which a card may list as an alias ("pengemudi taksi").
+JOBS = frozenset(
+    {"pengemudi", "sopir", "supir", "driver", "pengendara", "penumpang", "pedagang", "petugas"}
+    | {"pegawai", "karyawan", "mahasiswa", "mahasiswi", "siswa", "guru", "kasir", "satpam"}
+    | {"tukang"}
+)
 
 
 def follows_post(card: ContextCard) -> bool:
@@ -498,6 +504,9 @@ GENERIC_TERMS = frozenset(
         "publik",
         "pemerintah",
         "sosial",
+        # A road accident's report says both, whichever the accident (wf_995f40ec).
+        "insiden",
+        "jalan",
     }
 )
 TOKEN = re.compile(r"[A-Za-z0-9]+")
@@ -652,9 +661,20 @@ def _person(card: ContextCard, query: str) -> CardPerson | None:
 def names_subject(text: str, card: ContextCard, *, exclude_account: str = "") -> bool:
     """Whether normalised `text` names people[0] in any of its forms (spec 10.12, revision 1),
     or says one of its accounts whole (spec 2026-12-06); `exclude_account` (a reposter the card
-    may echo) never counts."""
+    may echo) never counts. On an incident whose subject is accused, a job or a description
+    ("pengemudi taksi") is anybody's: it names them only in a text that tells the event too, or a
+    clip shows someone else as the suspect (wf_995f40ec; 21 of 6,818 stored clips change)."""
     names = [*subject_names(card), *_subject_account_forms(card, exclude=exclude_account)]
-    return any(mentions(text, name) for name in names)
+    said = [name for name in names if mentions(text, name)]
+    if card.main_kind == "commentary" or not (card.people and ACCUSED.search(card.people[0].role)):
+        return bool(said)
+    if any(
+        name.split()[0] not in DESCRIBED | JOBS or any(c.isdigit() for c in name) for name in said
+    ):
+        return True
+    named = _named_words(card)
+    told = {term for term in event_terms(card) if term not in named and _says(text, term)}
+    return bool(said) and _event_match(told, _terms(card.event) - named)
 
 
 _ACCOUNT_URL = re.compile(

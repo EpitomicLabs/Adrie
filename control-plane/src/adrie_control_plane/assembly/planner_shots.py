@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 SCENE_THRESHOLD = 0.3
@@ -24,6 +25,7 @@ SPLIT_TO = 3.0
 TILE = 384
 GRID = 3
 CARD_WIDTH = 900
+PHONE_RATIO = 1.9  # a phone's whole screen; a photo is never this tall
 _FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 _LABEL = (255, 220, 0)
 
@@ -138,6 +140,29 @@ def contact_sheets(source: str, tiles: Sequence[tuple[str, Path]]) -> list[Sheet
             draw.rectangle([x, y, x + TILE - 1, y + TILE - 1], outline=(90, 90, 90), width=2)
         sheets.append(Sheet(source, [shot_id for shot_id, _ in group], _jpeg(canvas, 85)))
     return sheets
+
+
+def phone_photo(path: Path) -> tuple[int, int, int, int] | None:
+    """The photo's own box inside a phone gallery's info screen: a picture from edge to edge over
+    a panel whose side margins keep one colour down to the bottom. None for any other picture; of
+    the 23 distinct photos stored on 2026-12-29 only the one gallery screen has a box."""
+    with Image.open(path) as opened:
+        picture = opened.convert("RGB")
+    width, height = picture.size
+    if height < PHONE_RATIO * width:
+        return None
+    small = np.asarray(picture.resize((300, round(300 * height / width)))).astype(int)
+    edges = np.concatenate([small[:, :6], small[:, -6:]], axis=1)
+    rows = len(edges)
+    panel = np.median(edges[rows * 3 // 4 :].reshape(-1, 3), axis=0)
+    flat = (np.abs(edges - panel).max(axis=2) <= 6).mean(axis=1) > 0.95
+    drawn = np.flatnonzero(~flat)
+    if not len(drawn):
+        return None
+    cut = int(drawn[-1]) + 1
+    if not 0.25 <= cut / rows <= 0.75 or flat[:cut].mean() > 0.1:
+        return None
+    return (0, 0, width, int(cut * height / rows))
 
 
 def card_sheet(cards: Sequence[tuple[str, Path]]) -> bytes | None:
