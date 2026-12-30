@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Keep source credits off one another
+
+- The planner added a credit per shot but left the imported main credit in place. A re-voice could also keep an old footage credit. The final narration cut now fits the automatic account credit around shots and labels before recording the cut. It prefers the main beat and aims for at least one second. Locked and hand-edited imports stay in place.
+- Frame replay on 34 stored narrated drafts changed only the six affected cuts. Overlap fell from 609 frames to zero. All 40 shot labels stayed intact and all 827 main credit frames had the main picture. The 1,777 domain, assembly and activity tests and Ruff passed. No full suite, live voice or rendered playback check.
+
 ## 2026-12-29 - Offer an "it happened again" opening on conditions
 
 - Branch `feat/footage-roles`. The operator chose the middle way for their own example, "taksi hijau berulah lagi": allowed on conditions, built up to a local commit ([design](docs/superpowers/specs/2026-12-29-footage-roles-design.md), last section).
