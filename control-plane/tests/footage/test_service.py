@@ -7,6 +7,7 @@ import copy
 import dataclasses
 import gc
 import hashlib
+import inspect
 import json
 import logging
 import time
@@ -871,6 +872,15 @@ async def test_the_deadline_stops_after_the_running_batch(
     assert result.status == "ok" and result.admitted == 3
     assert len(downloader.calls) == 3  # the fourth query's candidate was never started
     assert [c.status for c in store.candidates("wf_a")].count("pending") == 1
+
+
+def test_the_run_leaves_time_for_clips_inside_the_activity_limit() -> None:
+    # wf_89ab57be: 720 s went to reading and searching, and 76 candidates were never judged.
+    limits = inspect.signature(FootageBuilder.__init__).parameters
+    deadline = limits["deadline_seconds"].default
+    assert deadline == 900.0
+    # The workflow stops the activity after 20 minutes; publishing needs a part of it.
+    assert deadline + limits["overrun_seconds"].default + limits["grace_seconds"].default < 1_100
 
 
 async def test_a_carousel_slide_is_scored_before_it_is_admitted(
@@ -2726,6 +2736,75 @@ async def test_a_copy_of_the_main_is_rejected_duplicate(
     await _builder(store, search=search, **ports).build(_inputs(tmp_path, main))
     rows = {c.url: c for c in store.candidates("wf_a")}
     assert (rows[_url(3)].status, rows[_url(3)].reason) == ("rejected", "duplicate")
+
+
+async def test_a_long_main_is_searched_for_the_moment_not_compared_whole(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    # An 18 minute main took over 400 s a clip on the VPS, past the 90 s a check has, so every
+    # clip that had passed the other checks was lost there (wf_7beee9acdde88b64f735ad4e).
+    import cv2
+    import numpy as np
+
+    from adrie_control_plane.attribution.adapters.visual import OrbMatcher
+
+    def picture(seed: int) -> Any:
+        spots = np.random.default_rng(seed).integers(0, 255, (18, 32), dtype=np.uint8)
+        return cv2.resize(spots, (480, 270), interpolation=cv2.INTER_NEAREST)
+
+    def features_of(images: list[Any]) -> list[Frame]:
+        return [
+            Frame(second=float(n), jpeg=cv2.imencode(".jpg", image)[1].tobytes())
+            for n, image in enumerate(images)
+        ]
+
+    class Counting(OrbMatcher):
+        pairs = 0
+
+        async def compare(self, repost: list[Any], candidate: list[Any]) -> list[int]:
+            self.pairs += len(repost) * len(candidate)
+            return await super().compare(repost, candidate)
+
+        async def matrix(self, a: list[Any], b: list[Any]) -> list[list[int]]:
+            self.pairs += len(a) * len(b)
+            return await super().matrix(a, b)
+
+    matcher = Counting(step=1)
+    main = [picture(n) for n in range(300)]
+    zoomed = [cv2.resize(image[30:240, 50:430], (480, 270)) for image in main[201:231]]
+    long = await matcher.prepare(features_of(main))
+    copy = await matcher.prepare(features_of(zoomed))
+    other = await matcher.prepare(features_of([picture(n) for n in range(1000, 1030)]))
+    ports = {**_copies(), "matcher": matcher}
+    builder = _builder(store, search=Search(_hits(_video(1))), **ports)
+    assert await builder._copy_of(copy, long)
+    assert not await builder._copy_of(other, long)
+    assert matcher.pairs < 1_000  # 9,900 before for the zoomed copy alone
+
+    # A clip cut together from three moments sits at no one offset, so it is no copy, as the
+    # whole matrix says. Aligning only the seconds around one place called it a copy, and two
+    # moments of a stored podcast filmed on one set as well.
+    mixed = [*long[100:110], *long[200:210], *long[50:60]]
+    assert not await builder._copy_of(mixed, long)
+    # Every frame counts: 18 of 30 on one offset is a copy and 17 is not, where nine frames
+    # picked from each said the opposite (review, 2026-12-29).
+    assert await builder._copy_of([*long[0:18], *long[27:39]], long)
+    assert not await builder._copy_of([*long[30:36], *long[6:23], *long[53:60]], long)
+
+
+async def test_a_moment_is_found_past_the_frames_opencv_can_number() -> None:
+    import numpy as np
+
+    from adrie_control_plane.attribution.adapters.visual import OrbMatcher
+
+    def frame(seed: int) -> Any:
+        draw = np.random.default_rng(seed)
+        points = draw.uniform(0, 250, (32, 2)).astype(np.float32)
+        return points, draw.integers(0, 256, (32, 32), dtype=np.uint8)
+
+    # A stored post is a podcast of 9,671 seconds; OpenCV refuses more than 8,191 frames.
+    sought, filler = frame(1), frame(2)
+    assert await OrbMatcher().moments([sought], [filler] * 9_000 + [sought]) == [[9_000]]
 
 
 async def test_a_photo_main_skips_the_main_comparison(  # Review Focus 3

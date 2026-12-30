@@ -13,6 +13,7 @@ import itertools
 import json
 import logging
 import shutil
+import statistics
 import time
 import unicodedata
 from collections import Counter
@@ -224,6 +225,10 @@ OCR_TRACED = "ocr_trace"
 MAX_TRACE_QUERY = 80
 MAX_TRACE_LISTINGS = 3  # creator listings are browser work; a run traces few accounts
 COPY_SHARES = (0.2, 0.5, 0.8)  # the frames a copy is first tried on, and read for text
+# Frame pairs a copy check may compare one by one, about 10 ms each on the VPS; above it the
+# matching moments are looked up first.
+MATRIX_PAIRS = 3_000
+FAR_FRAMES = 8
 ORIGINAL_SOURCES = ("creator", "trace")
 # Spec 2026-12-06 overlaid repost, goal 3: the credited account's most played uploads before
 # the repost, listed although off the story, only to be tried as the main's original.
@@ -583,7 +588,7 @@ class FootageBuilder:
         story_min: float,
         max_frames: int,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-        deadline_seconds: float = 720.0,
+        deadline_seconds: float = 900.0,
         per_candidate_seconds: float = 90.0,
         concurrency: int = 3,
         grace_seconds: float = 10.0,
@@ -847,6 +852,7 @@ class FootageBuilder:
             except DurationError:
                 logger.warning("footage speech skipped; a video has no readable length")
         left = SPEECH_SECONDS
+        started = time.monotonic()
         said: dict[int, str] = {}
         for index, (duration, number, path) in enumerate(sorted(lengths)):
             seconds = min(duration, left / (len(lengths) - index))
@@ -860,6 +866,7 @@ class FootageBuilder:
                 continue
             if text := " ".join(segment.text for segment in heard.segments).strip():
                 said[number] = text
+        logger.info("footage speech took=%.0fs", time.monotonic() - started)
         if len(videos) < 2:
             return "".join(said.values())
         share = MAX_TRANSCRIPT // max(1, len(said))
@@ -2701,10 +2708,32 @@ class FootageBuilder:
         """Stage 1 on three frames against every second frame, then the 1 fps alignment."""
         if not frames or not other:
             return False
+        if len(frames) * len(other) > MATRIX_PAIRS and hasattr(self._ports.matcher, "moments"):
+            return await self._copy_of_long(frames, other)
         trigger = [frames[int(len(frames) * share)] for share in COPY_SHARES]
         if not triggered(await self._ports.matcher.compare(trigger, other[::2])):
             return False
         return is_copy(await self._ports.matcher.matrix(frames, other))
+
+    async def _copy_of_long(self, frames: list[Any], other: list[Any]) -> bool:
+        """The same verdict where the whole matrix would outlast the check: each frame is looked
+        up in all of `other`, only its best places are compared, and frames spread over `other`
+        stand for the rest of the row. Three frames first, as above, then all."""
+        matcher: Any = self._ports.matcher
+        far = other[:: max(1, len(other) // FAR_FRAMES)]
+        matrix: list[list[int]] = [[] for _ in frames]
+        first = {int(len(frames) * share) for share in COPY_SHARES}
+        for at in (sorted(first), [i for i in range(len(frames)) if i not in first]):
+            found = await matcher.moments([frames[index] for index in at], other)
+            for index, places in zip(at, found, strict=True):
+                near = [other[place] for place in places]
+                (counts,) = await matcher.matrix([frames[index]], [*near, *far])
+                matrix[index] = [int(statistics.median(counts[len(near) :]))] * len(other)
+                for place, count in zip(places, counts, strict=False):
+                    matrix[index][place] = count
+            if not any(triggered(row) for row in matrix):
+                return False
+        return is_copy(matrix)
 
     async def _copy_facts(
         self, candidate: CandidateView, frames: list[Frame], state: _Build

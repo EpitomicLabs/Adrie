@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from adrie_control_plane.footage.moments import (
     CaptionLine,
@@ -87,6 +91,12 @@ class _Client:
         return self.info
 
 
+def _connect(handler: Callable[[Any], Any]) -> Callable[[str], Any]:
+    import httpx
+
+    return lambda way: httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
 async def test_the_fetcher_takes_the_json3_track_in_the_language() -> None:
     import httpx
 
@@ -107,28 +117,84 @@ async def test_the_fetcher_takes_the_json3_track_in_the_language() -> None:
         fetched.append(str(request.url))
         return httpx.Response(200, content=CAPTIONS)
 
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    fetcher = YtDlpCaptionFetcher(_Client(info), http)  # type: ignore[arg-type]
+    fetcher = YtDlpCaptionFetcher(_Client(info), connect=_connect(handler))  # type: ignore[arg-type]
     assert await fetcher.captions("https://youtu.be/x", "id") == CAPTIONS
     assert fetched == ["https://captions/id"]
-    assert await YtDlpCaptionFetcher(_Client({}), http).captions("u", "id") is None  # type: ignore[arg-type]
+    empty = YtDlpCaptionFetcher(_Client({}), connect=_connect(handler))  # type: ignore[arg-type]
+    assert await empty.captions("u", "id") is None
 
 
-async def test_the_fetcher_retries_a_rate_limited_track_once() -> None:  # live wf_a91d3f0f
+def test_a_translated_track_is_never_asked_for() -> None:
+    # YouTube refused 5 of 5 translated tracks and served 7 of 7 as spoken (wf_89ab57be).
+    from adrie_control_plane.footage.adapters.captions import _json3_url
+
+    def track(url: str) -> list[dict[str, str]]:
+        return [{"ext": "json3", "url": url}]
+
+    translated = {"id": track("https://c/t?lang=en&tlang=id")}
+    assert _json3_url({"automatic_captions": translated}, "id") is None
+    spoken = {**translated, "id-orig": track("https://c/t?lang=id"), "en": track("https://c/en")}
+    assert _json3_url({"automatic_captions": spoken}, "id") == "https://c/t?lang=id"
+    english = {**translated, "en-orig": track("https://c/t?lang=en")}
+    assert _json3_url({"automatic_captions": english}, "id") == "https://c/t?lang=en"
+
+
+async def test_captions_go_the_way_the_page_did_and_a_refusal_ends_the_asking() -> None:
     import httpx
 
+    from adrie_control_plane.acquisition.accounts.route import SignedOutRoute
     from adrie_control_plane.footage.adapters.captions import YtDlpCaptionFetcher
 
     info = {"automatic_captions": {"id": [{"ext": "json3", "url": "https://captions/id"}]}}
-    answers = iter([429, 200, 429, 429])
+    answers = iter([200, 429, 200])
+    asked: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(next(answers), content=CAPTIONS)
+    def connect(way: str) -> httpx.AsyncClient:
+        asked.append(way)
+        status = next(answers)
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda r: httpx.Response(status, content=CAPTIONS))
+        )
 
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    fetcher = YtDlpCaptionFetcher(_Client(info), http, retry_seconds=0.0)  # type: ignore[arg-type]
-    assert await fetcher.captions("https://youtu.be/x", "id") == CAPTIONS
-    assert await fetcher.captions("https://youtu.be/x", "id") is None  # one retry only
+    async def lookup() -> str | None:
+        return "http://proxy.test:1"
+
+    route = SignedOutRoute(lookup)
+    route.worked("http://proxy.test:1")
+    fetcher = YtDlpCaptionFetcher(_Client(info), route=route, connect=connect)  # type: ignore[arg-type]
+    assert await fetcher.captions("u", "id") == CAPTIONS
+    assert await fetcher.captions("u", "id") is None  # refused
+    assert await fetcher.captions("u", "id") is None  # not asked again
+    assert asked == ["http://proxy.test:1"] * 2
+    # A refused caption says nothing about pages: they keep the way that works.
+    assert await anext(route.ways()) == "http://proxy.test:1"
+    route.worked("http://other.test:1")  # another address was not refused
+    assert await fetcher.captions("u", "id") == CAPTIONS
+    assert asked[-1] == "http://other.test:1"
+
+
+async def test_a_proxy_captions_cannot_use_or_wait_for_gives_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    import httpx
+
+    from adrie_control_plane.footage.adapters import captions
+
+    info = {"automatic_captions": {"id": [{"ext": "json3", "url": "https://captions/id"}]}}
+
+    def socks(way: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(proxy="socks5://proxy.test:1")  # socksio is not installed
+
+    async def trickle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, content=CAPTIONS)
+
+    monkeypatch.setattr(captions, "TIMEOUT_SECONDS", 0.05)
+    for connect in (socks, _connect(trickle)):
+        fetcher = captions.YtDlpCaptionFetcher(_Client(info), connect=connect)  # type: ignore[arg-type]
+        assert await fetcher.captions("u", "id") is None
 
 
 def test_malformed_events_are_skipped() -> None:  # final review, Minor 5 raised to Important
@@ -230,10 +296,9 @@ async def test_hints_come_from_one_metadata_call() -> None:
 
     info = {"automatic_captions": {"id": _track("id")}, "chapters": CHAPTERS, "heatmap": HEAT}
     client = _Counting(info)
-    http = httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=CAPTIONS))
-    )
-    hints = await YtDlpCaptionFetcher(client, http).hints("https://youtu.be/x", "id")  # type: ignore[arg-type]
+    connect = _connect(lambda r: httpx.Response(200, content=CAPTIONS))
+    fetcher = YtDlpCaptionFetcher(client, connect=connect)  # type: ignore[arg-type]
+    hints = await fetcher.hints("https://youtu.be/x", "id")
     assert hints == LongVideoHints(
         CAPTIONS, [Chapter(5400.0, 5700.0, "Pidato Pemenang")], [HeatPoint(5500.0, 5510.0, 0.95)]
     )

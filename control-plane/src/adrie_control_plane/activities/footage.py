@@ -343,7 +343,7 @@ def context_ports(
         "card": OpenRouterCardModel(
             key, [settings.ADRIE_FOOTAGE_CARD_MODEL, settings.ADRIE_FOOTAGE_QUERY_MODEL]
         ),
-        "captions_text": YtDlpCaptionFetcher(YtDlpClient(route=route)),
+        "captions_text": YtDlpCaptionFetcher(YtDlpClient(route=route), route=route),
         "library_media": library_media,
     }
 
