@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Keep a comment card readable, whole and steady
+
+- What was wrong, counted on nine stored drafts cut again with the code before this change (six of them show cards, 30 card clips): in the kinetic style a card with no picture of its own under it sat in the middle of the frame, where that style's captions run, and they covered its text for 8.9 s; in the other style the slow push in made a card as wide as the frame grow past its edges, so profile pictures and emoji were cut for 29.9 s; and one card over several phrases was placed as several clips, so it jumped or its move began again 12 times.
+- What changed (`domain/style_apply.py`): with kinetic captions every planned card takes the place above them; the push in of a card as wide as the frame ends at the full width instead of starting there; one card over phrases in a row is one clip. A tall card still scrolls and a small card still grows, as before.
+- Result on the same nine drafts: 0 s under captions, 0 s past the edges, 0 restarts, 18 card clips. Two stories were rendered before and after and looked at: the comments can be read, with no black screen and no missing sound.
+- Tests: five new ones, each seen failing or proven by breaking the code on purpose.
+- Way back: revert this commit; stored drafts keep their cut until a style is applied again.
+
 ## 2026-12-30 - Do not show the same moment twice while unseen ones are left
 
 - Branch `fix/same-moment-twice`, on top of `fix/made-up-speech`.
