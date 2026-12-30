@@ -1,6 +1,7 @@
 """X keyword search for footage: a plain signed-in request for the search page of each query.
 Since 2026-12 the page holds its answer as text and asks for no `SearchTimeline` afterwards, so a
-browser waits for nothing (wf_9e29226f). Only video tweets are kept.
+browser waits for nothing (wf_9e29226f). On 2026-12-30 the answer moved from a JavaScript string to
+a JSON block of its own (wf_9c019dd5); both places are read. Only video tweets are kept.
 
 Operator decision 2026-10-15 (option A): one lease, one unit of the X budget, serves every query
 of a footage run, 5-10 s apart. A refusal (HTTP 400 or above, or a GraphQL error body) stops the
@@ -45,6 +46,8 @@ logger = logging.getLogger(__name__)
 VIDEO_TYPES = frozenset({"video", "animated_gif"})
 # An answer in the page's own script: a JSON text inside a JavaScript string.
 ANSWER = re.compile(r'"\{\\"(?:data|errors)\\":')
+# The same answer since 2026-12-30, as JSON in a script of its own.
+STREAM = re.compile(r"<script[^>]*\bdata-graphql-request-stream\b[^>]*>(.*?)</script>", re.DOTALL)
 # JavaScript's `\x3C`, which JSON does not know; a doubled backslash before it is no escape.
 HEX_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\x([0-9A-Fa-f]{2})")
 X_PAUSE_SECONDS = (5.0, 10.0)
@@ -138,10 +141,18 @@ def parse_search(roots: Iterable[object], limit: int) -> DiscoveryResult:
 
 
 def _bodies(page: str) -> list[dict[str, Any]]:
-    """The GraphQL bodies the page's script holds, the search's own and others."""
+    """The GraphQL bodies the page's scripts hold, the search's own and others."""
+    bodies: list[dict[str, Any]] = []
+    for block in STREAM.findall(page):
+        try:
+            items = json.loads(block)
+        except ValueError:
+            continue
+        items = items if isinstance(items, list) else []
+        values = [_get(item, "result", "value") for item in items]
+        bodies += [value for value in values if isinstance(value, dict)]
     page = HEX_ESCAPE.sub(r"\1\\u00\2", page)
     decoder = json.JSONDecoder()
-    bodies: list[dict[str, Any]] = []
     for match in ANSWER.finditer(page):
         try:
             body = json.loads(decoder.raw_decode(page, match.start())[0])

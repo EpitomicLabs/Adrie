@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Read X's search answers again after X moved them
+
+- Branch `fix/x-search-page`, on top of `feat/skip-source-title`.
+- **Why:** a run about a story that began on X got nothing from X and ended without footage. X answered (status 200, 457 kB) but moved the answer from a JavaScript string into a JSON script block of its own, some time between 22:40 UTC on 2026-12-29, the last search that was answered, and 09:10 UTC on 2026-12-30. The search saw no answer and stopped, as it should.
+- **Now** (`footage/adapters/x_search.py`) both places are read. The account, the number of requests and the rules for a refusal are unchanged.
+- **Measured** on one real search page, fetched once with the account: 0 videos with the code before, 6 with this one, among them three posts of that very story. What a refusal looks like in the new block is not known; a page without an answer is still reported as unreadable.
+- **Checked:** two new tests, seen failing first; full Python suite, 7,105 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration.
+- **Next steps:** deploy, then run the same story again.
+
 ## 2026-12-30 - Start after the source's own title, hold pictures and settle the story first
 
 - Branch `feat/skip-source-title`, on top of `feat/chosen-styles` and `fix/third-caption-line`.

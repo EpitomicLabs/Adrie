@@ -57,6 +57,22 @@ def _page(*bodies: dict[str, Any]) -> str:
     return f"<html><body><script>{answers}</script></body></html>"
 
 
+def _block(*bodies: dict[str, Any]) -> str:
+    """The page since 2026-12-30: each answer is JSON in a data block of its own."""
+    asked = [{"kind": 0, "requestId": n, "name": "SearchByRawQuery"} for n in range(len(bodies))]
+    said = [
+        [{"kind": 1, "requestId": n, "result": {"kind": 0, "value": body}}]
+        for n, body in enumerate(bodies)
+    ]
+    blocks = "".join(
+        '<script type="application/json" data-graphql-request-stream>'
+        + json.dumps(block).replace("<", "\\u003c")
+        + "</script>"
+        for block in [asked, *said]
+    )
+    return f"<html><body>{blocks}</body></html>"
+
+
 def test_parse_search_keeps_video_tweets_in_order() -> None:
     result = parse_search(
         [
@@ -713,6 +729,27 @@ async def test_an_error_beside_real_results_keeps_them() -> None:
     body = {**_timeline(_tweet("1000000001")), "errors": [{"code": 1}]}
     batch = await _x([_Response(_page(body))], []).search_many(["a"], 8)
     assert not batch.refused and len(batch.found["a"]) == 1
+
+
+async def test_an_answer_in_a_data_block_is_read_too() -> None:
+    """X moved its answer again on 2026-12-30: a run about a story that began on X got none."""
+    viewer = {"data": {"viewer": {"id": "1"}}}
+    pages = [
+        _Response(_block(viewer, _timeline(_tweet("1000000001")))),
+        _Response(_block(viewer, _timeline())),
+        _Response(_block({"errors": [{"message": "Rate limit exceeded", "code": 88}]})),
+    ]
+    batch = await _x(pages, []).search_many(["a", "b", "c"], 8)
+    assert [v.caption for v in batch.found["a"]] == ['banjir & macet <b>"di kemang" 1000000001']
+    assert batch.found["b"] == [] and list(batch.found) == ["a", "b"]
+    assert batch.refused and not batch.unavailable
+
+
+@pytest.mark.parametrize("block", ["{not json", "1", "{}", '["x", {"result": 1}]'])
+async def test_a_data_block_without_an_answer_is_never_silent(block: str) -> None:
+    page = f"<script data-graphql-request-stream>{block}</script>"
+    batch = await _x([_Response(page)], []).search_many(["a"], 8)
+    assert batch.unavailable and batch.found == {}
 
 
 async def test_a_lock_page_of_x_is_a_refusal() -> None:
