@@ -5,7 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from adrie_control_plane.domain.planner import DraftPlan, PlanCard, PlanPhrase, PlanShot, soundbite
+from adrie_control_plane.domain.planner import (
+    BeatPlan,
+    DraftPlan,
+    PlanCard,
+    PlanPhrase,
+    PlanShot,
+    soundbite,
+)
 from adrie_control_plane.domain.planner_assign import assign_beat, pick_bases
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "planner"
@@ -249,3 +256,82 @@ def test_a_photo_takes_the_longest_phrase_after_the_main_video_ran_out() -> None
 
 def test_a_photo_is_not_spent_under_a_card() -> None:
     assert _photo_run([ph(), ph(overlay="C2"), ph()], set()) == [90]
+
+
+# The same moment twice (2026-12-30): 9 of 9 cuts showed one again while other shots were unseen.
+def _main_run(phrases: list[PlanPhrase], at: int, **more: object) -> list[int]:
+    """Where in its source the main video starts under each 1.4 s phrase."""
+    windows = [(n * 42, n * 42 + 42) for n in range(len(phrases))]
+    given = {"used": set(), "shown": [], **more}
+    a = assign_beat(
+        "main", phrases, windows, PLAN, FPS, "main_asset", at, True,
+        given["used"], SRC, shown=given["shown"],
+    )  # fmt: skip
+    return [s.source_from_frame for s in a.shots if s.layer == "main"]
+
+
+def test_the_main_video_does_not_run_over_a_moment_it_has_shown() -> None:
+    # S2 (90-180) is spoken over first; back at 0 the video would run into it again.
+    shown: list[tuple[str, int, int]] = [("main_asset", 0, 90)]
+    assert _main_run([ph()], 30, shown=shown) == [90]  # S1 was seen, S2 was not
+    assert shown[-1] == ("main_asset", 90, 132)
+    assert _main_run([ph()], 300, shown=[("main_asset", 0, 90)]) == [300]  # new: it runs on
+
+
+def test_a_glimpse_of_a_shown_moment_does_not_move_the_main_video() -> None:
+    assert _main_run([ph()], 80, shown=[("main_asset", 0, 95)]) == [80]
+    assert _main_run([ph()], 79, shown=[("main_asset", 0, 95)]) == [90]
+
+
+def test_the_main_video_leaves_a_later_phrase_its_shot() -> None:
+    # S2 is asked for by the second phrase, so the first may not spend it.
+    shown = [("main_asset", 0, 90)]
+    assert _main_run([ph(), ph(base=["S2"])], 30, shown=shown) == [600, 90]
+
+
+def test_a_main_video_with_nothing_unseen_runs_as_before() -> None:
+    assert _main_run([ph()], 30, shown=[("main_asset", 0, 9000)]) == [30]
+
+
+def test_what_footage_hides_of_the_main_video_was_not_shown() -> None:
+    shown: list[tuple[str, int, int]] = []
+    _main_run([ph(base=["S40"])], 300, shown=shown)
+    assert shown == []
+    _main_run([ph(base=["S41"], soundbite=True)], 300, shown=shown)  # half a second of it
+    assert shown == [("main_asset", 315, 342)]
+
+
+def test_a_shot_the_main_video_ran_over_is_not_picked_again() -> None:
+    used: set[str] = set()
+    _main_run([ph(), ph()], 0, used=used)
+    assert "S1" in used and "S2" not in used
+    # A soundbite plays on its words, seen or not.
+    said: set[str] = set()
+    shown: list[tuple[str, int, int]] = []
+    windows = [(0, 90)]
+    spoken = [ph(base=["S1"], soundbite=True)]
+    plan = PLAN.model_copy(
+        update={"beats": [BeatPlan(beat="reactions", words_key="k", phrases=spoken)]}
+    )
+    assign_beat("main", [ph()], windows, plan, FPS, "main_asset", 0, True, said, SRC, shown=shown)
+    assert "S1" not in said
+
+
+def test_another_movie_seen_says_nothing_about_the_main_video() -> None:
+    assert _main_run([ph()], 30, shown=[("f1", 0, 90)]) == [30]
+
+
+def test_a_main_shot_a_phrase_asked_for_was_shown() -> None:
+    shown: list[tuple[str, int, int]] = []
+    _main_run([ph(base=["S2"])], 300, shown=shown)
+    assert shown == [("main_asset", 90, 132)]
+
+
+def test_a_main_video_at_its_end_goes_to_an_unseen_shot_before_starting_over() -> None:
+    shown = [("main_asset", 0, 90)]
+    windows = [(0, 42)]
+    a = assign_beat(
+        "main", [ph()], windows, PLAN, FPS, "main_asset", 610, True, set(),
+        {"main_asset": 640}, shown=shown,
+    )  # fmt: skip
+    assert [s.source_from_frame for s in a.shots] == [90]

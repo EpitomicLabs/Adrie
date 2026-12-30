@@ -1003,7 +1003,10 @@ except urllib.error.HTTPError as error:
 print(body if os.environ.get("BODY") == "1" else status)
 ' "$@"
 }
-BODY=1 web /studio/p/d | grep -q '<div id="root">' || fail web_serves_the_spa_on_deep_paths
+# The page is kept first: `grep -q` closes a pipe at its first match, and under pipefail the writer it
+# cuts off then counts as a failure, or hides a leak from the check of the second workspace below.
+page=$(BODY=1 web /studio/p/d) || fail web_serves_the_spa_on_deep_paths
+grep -q '<div id="root">' <<<"$page" || fail web_serves_the_spa_on_deep_paths
 echo web_serves_the_spa_on_deep_paths=true
 [ "$(web /assets/missing-0000.js)" = "404" ] || fail web_missing_asset_is_404
 echo web_missing_asset_is_404=true
@@ -1030,7 +1033,8 @@ second_project=$(BODY=1 web /api/v1/projects POST "$second_token" '{"name":"Seco
     || fail workspaces_are_isolated
 [ "$(web "/api/v1/projects/$second_project" GET "$second_token")" = "200" ] || fail workspaces_are_isolated
 [ "$(web "/api/v1/projects/$second_project" GET "$first_token")" = "404" ] || fail workspaces_are_isolated
-if BODY=1 web /api/v1/projects GET "$second_token" | grep -q "Smoke project"; then
+listed=$(BODY=1 web /api/v1/projects GET "$second_token") || fail workspaces_are_isolated
+if grep -q "Smoke project" <<<"$listed"; then
     fail workspaces_are_isolated
 fi
 [ "$(web /api/v1/source-accounts GET "$second_token")" = "403" ] || fail workspaces_are_isolated

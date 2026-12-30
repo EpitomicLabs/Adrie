@@ -602,6 +602,83 @@ def test_a_planned_beat_leaves_no_import_material_under_its_shots() -> None:
     assert _b_roll_overlaps(styled(before, B, assignments={"reactions": plan}), start, end) == []
 
 
+def test_footage_goes_on_where_an_earlier_beat_left_it() -> None:
+    # Eight of nine cuts began a footage clip again at the moment an earlier beat had shown.
+    before = narrated()
+    start, _ = span_of(before, "footage")
+    plan = reactions_plan(before)
+    shots = [
+        dataclasses.replace(s, source_from_frame=90) if s.layer == "broll" else s
+        for s in plan.shots
+    ]
+    seen = dataclasses.replace(plan, shots=shots)
+    plain = videos(styled(before, B), "asset_vid_long")
+    assert min(c.source_from_frame for c in plain if c.from_frame >= start) == 90
+    after = videos(styled(before, B, assignments={"reactions": seen}), "asset_vid_long")
+    assert {c.source_from_frame for c in after if c.from_frame < start} == {90}
+    assert min(c.source_from_frame for c in after if c.from_frame >= start) == 120
+
+
+def test_a_clip_two_unplanned_beats_share_goes_on_in_the_second() -> None:
+    data = payload()
+    footage = next(
+        c
+        for c in data["clips"]
+        if c.get("asset_id") == "asset_vid_long" and c.get("source_role", "") != "main"
+    )
+    twin = dict(footage, clip_id="clip_twin", source_role="outro", scene_id=None)
+    data["clips"].append(twin)
+    next(t for t in data["tracks"] if t["track_id"] == footage["track_id"])["clip_ids"].append(
+        "clip_twin"
+    )
+    before = narrated(data)
+    shots = sorted(videos(styled(before, B), "asset_vid_long"), key=lambda c: c.from_frame)
+    seen = [
+        f
+        for c in shots
+        for f in range(c.source_from_frame, c.source_from_frame + c.duration_in_frames)
+    ]
+    assert len(seen) == len(set(seen)) and len(shots) > 1
+
+
+def test_footage_cut_again_alone_still_knows_what_the_kept_beats_show() -> None:
+    before = narrated()
+    start, _ = span_of(before, "footage")
+    plan = reactions_plan(before)
+    shots = [
+        dataclasses.replace(s, source_from_frame=90) if s.layer == "broll" else s
+        for s in plan.shots
+    ]
+    # The footage beat was cut before the reactions showed frames 90 to 120 of the same clip.
+    once = styled(
+        styled(before, B),
+        B,
+        assignments={"reactions": dataclasses.replace(plan, shots=shots)},
+        recut={"reactions"},
+    )
+    again = videos(styled(once, B, recut={"footage"}), "asset_vid_long")
+    assert {c.source_from_frame for c in again if c.from_frame < start} == {90}
+    assert min(c.source_from_frame for c in again if c.from_frame >= start) == 120
+
+
+def test_footage_with_too_little_left_starts_as_before() -> None:
+    before = narrated()
+    start, _ = span_of(before, "footage")
+    plan = reactions_plan(before)
+    end = next(r for r in before.asset_refs if r.asset_id == "asset_vid_long").duration_in_frames
+    assert end is not None
+    shots = [
+        dataclasses.replace(s, source_from_frame=end - 40) if s.layer == "broll" else s
+        for s in plan.shots
+    ]
+    late = dataclasses.replace(plan, shots=shots)
+    firsts = [
+        min(c.source_from_frame for c in videos(d, "asset_vid_long") if c.from_frame >= start)
+        for d in (styled(before, B), styled(before, B, assignments={"reactions": late}))
+    ]
+    assert firsts[0] == firsts[1]
+
+
 def test_a_planned_beat_without_shots_keeps_its_material() -> None:  # Review Focus 3
     before = narrated()
     start, end = span_of(before, "reactions")

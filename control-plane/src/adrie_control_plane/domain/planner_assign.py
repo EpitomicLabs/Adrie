@@ -23,6 +23,8 @@ from adrie_control_plane.domain.studio_imports import context_credit
 MIN_SHARE_OF_WINDOW = 0.5
 #: A held picture may run this far into a shot shown elsewhere before it counts as a repeat.
 BLINK_SECONDS = 0.1
+#: More than this of a moment already shown is a repeat, and the main video goes to unseen parts.
+SEEN_SECONDS = 0.5
 
 
 @dataclass(frozen=True)
@@ -175,9 +177,14 @@ def assign_beat(
     context_assets: set[str] | frozenset[str] = frozenset(),
     language: str = "id",
     hold_seconds: float | None = None,
+    shown: list[tuple[str, int, int]] | None = None,
 ) -> BeatAssignment:
     """The beat's shots and cards in timeline frames. `main_from_frame` is the main video's
-    source frame at the beat's start; `background` says the main video plays under this beat."""
+    source frame at the beat's start; `background` says the main video plays under this beat.
+    `shown` is what the viewer has seen of the main video, in its own frames, shared by the caller
+    across the draft as `used` is: the main video goes on with an unseen shot, while there is one,
+    rather than over a moment already shown (2026-12-30)."""
+    shown = shown if shown is not None else []
     shots = {
         shot.shot_id: shot
         for shot in plan.shots
@@ -234,6 +241,25 @@ def assign_beat(
             )
         )
 
+    def unseen(asset_id: str, start: int, end: int) -> bool:
+        seen = (min(end, b) - max(start, a) for asset, a, b in shown if asset == asset_id)
+        return sum(max(0, frames) for frames in seen) <= SEEN_SECONDS * fps
+
+    def fresh(asset_id: str, length: int) -> int | None:
+        """The first shot of the main video to run on with: unseen, and asked for by no phrase."""
+        own = [s for s in shots.values() if s.source == "main" and s.asset_id == asset_id]
+        last = min(frames_of(asset_id), max((s.end_seconds for s in own), default=0.0) * fps)
+        for shot in sorted(own, key=lambda s: s.start_seconds):
+            begin = round(shot.start_seconds * fps)
+            covers = _covered(asset_id, begin / fps, (begin + length) / fps, shots)
+            if (
+                begin + length <= last
+                and not covers & chosen
+                and unseen(asset_id, begin, begin + length)
+            ):
+                return begin
+        return None
+
     # Where the main video starts under each phrase, and the phrases it only repeats itself for.
     under: list[int] = []
     repeats: list[int] = []
@@ -244,13 +270,42 @@ def assign_beat(
             begin = begins.get(shot.shot_id, shot.start_seconds)
             main_at = fitted(shot.asset_id, round(begin * fps), length)
         elif main_asset is not None:
-            if main_at + length > frames_of(main_asset) >= length:
+            over = main_at + length > frames_of(main_asset)
+            again = over or not unseen(main_asset, main_at, main_at + length)
+            onward = fresh(main_asset, length) if again else None
+            if onward is not None:
+                main_at = onward
+            elif over and frames_of(main_asset) >= length:
                 main_at = 0
                 ran_out = True
             if ran_out and shot is None and not phrases[index].overlay:
                 repeats.append(index)
         under.append(main_at)
+        if shot is not None and shot.source == "main":
+            shown.append((shot.asset_id, main_at, main_at + length))
+        elif main_asset is not None and background:
+            # Footage hides the main video for as long as it lasts.
+            hidden = 0
+            if shot is not None:
+                hidden = round((_take(shot)[1] if pick in begins else shot.end_seconds) * fps)
+                hidden -= round(begins.get(shot.shot_id, shot.start_seconds) * fps)
+            if hidden < length:
+                shown.append((main_asset, main_at + hidden, main_at + length))
         main_at += length
+    # What it ran over is spent, except for a soundbite, which plays on its words.
+    used |= {
+        s.shot_id
+        for s in shots.values()
+        if s.source == "main"
+        and s.shot_id not in said
+        and 2
+        * sum(
+            max(0, min(b, s.end_seconds * fps) - max(a, s.start_seconds * fps))
+            for asset, a, b in shown
+            if asset == s.asset_id
+        )
+        > (s.end_seconds - s.start_seconds) * fps
+    }
     longest = sorted(repeats, key=lambda i: windows[i][0] - windows[i][1])[: len(spare)]
     for index, photo in zip(sorted(longest) if background else [], spare, strict=False):
         picks[index] = photo.shot_id
