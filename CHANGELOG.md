@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Blur the third line of a source's captions too
+
+- Branch `fix/third-caption-line`, on top of `fix/titles-cut-short`.
+- **Why:** seen in an explaining video cut by the present code: two lines of the source's caption were blurred and the third stayed readable under Adrie's own words. Each line is judged alone by whether it says something new. A third line is there for one or two captions only, so it said one thing and passed for a sign.
+- **Now** (`assembly/refine.py`) a line that comes with a followed caption line, next to it, aligned with it and of the same letter size, is followed too. A line that stays while the captions change is still a watermark, and text in the shot that is out of line with the captions is still a sign.
+- **Measured** on the half-second reads of eight stored main videos and the three recorded ones: eight new windows, in two videos, every one a third or first line of a caption, none wrong. In those two videos 10 of 80 text lines read at other moments were not hidden before; now 0.
+- **Checked:** six new tests, three seen failing first and three guards; eight deliberate breaks, all caught; full Python suite 6,810 passed, 274 skipped, 0 failed; Ruff clean; two frames rendered before and after and looked at. A first version also took a board in the shot for a caption line; an older test caught it, and the alignment rule answers it.
+- **Rollback:** the image before. No migration; stored drafts keep their blur windows, new runs get the new ones.
+- **Next steps:** deploy with the next worker image.
+
 ## 2026-12-30 - Show the whole title
 
 - Branch `fix/titles-cut-short`, on top of `fix/earlier-incident-title`.
