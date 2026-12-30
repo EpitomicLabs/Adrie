@@ -70,6 +70,6 @@ cut on the next write. An image older than this change cannot read a plan that h
 
 ## After the operator's choice, 2026-12-30
 
-Three automatic pairs: the held version won in the theft and the film-prize story and lost in the flood story. In the flood story three holds covered a picture the planner had found in
-another video; in the others none and one. A held phrase with an unseen, long enough picture from another video therefore takes that picture. Darkness was checked first and is not the
+Three automatic pairs: the held version won in the theft and the film-prize story and lost in the flood story. In the flood story 2 of 7 held phrases covered a picture the planner had found in
+another video, and that video (4.8 s) was never shown; in the film-prize story 1 of 4 (2.5 s); in the theft story 0 of 7. A small difference in three stories: a reason to try the rule, not proof of it. A held phrase with an unseen, long enough picture from another video therefore takes that picture. Darkness was checked first and is not the
 difference: 42% and 45% of the flood story is dark in the two versions. Both built-in styles now hold, 7 s at most.
