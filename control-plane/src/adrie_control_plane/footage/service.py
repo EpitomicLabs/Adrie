@@ -164,6 +164,7 @@ from adrie_control_plane.footage.moments import (
 )
 from adrie_control_plane.footage.newsrooms import is_newsroom
 from adrie_control_plane.footage.ports import (
+    CaptionReading,
     ClipDownloader,
     CreatorPort,
     Embedder,
@@ -413,6 +414,8 @@ class FootagePorts:
     # Footage library (spec 2026-11-15): the card model, long videos' captions, and a copy of a
     # library clip's stored media into this run.
     card: CardModel | None = None
+    # Whether a searched clip tells the card's own event; without it the code rules decide alone.
+    reader: CaptionReading | None = None
     captions_text: CaptionPort | None = None
     library_media: Callable[[str, Path], Awaitable[None]] | None = None
     # One copy of a recording (spec 2026-11-15, 9.9): 1 fps frames at 480 px and ORB features;
@@ -1226,6 +1229,21 @@ class FootageBuilder:
                 candidate.owner_handle,
                 candidate.query,
             )
+        )
+
+    def _reads_caption(self, candidate: CandidateView, state: _Build) -> bool:
+        """Whether the caption reader decides on a clip: a searched one, on a card whose company
+        or group has other incidents. A clip found by picture, one of an angle beside the event
+        and a victims' report in general are here for another reason than their words."""
+        card = state.card
+        return (
+            self._ports.reader is not None
+            and card is not None
+            and candidate.source == "search"
+            and alike_event(card) is not None
+            and angle_of(card, candidate.query) is None
+            and not self._original(candidate, state)
+            and not self._background(candidate, state)
         )
 
     async def _context_gate(
@@ -2515,6 +2533,12 @@ class FootageBuilder:
             and self._off_searched(candidate, state)
         ):
             return await self._reject(workflow, root, candidate, location, owned, "story", state)
+        if separate is None and self._reads_caption(candidate, state):
+            steps[candidate.url] = "caption"
+            tells = await self._ports.reader.read(candidate.caption, state.card)  # type: ignore[union-attr, arg-type]
+            if tells != "story":
+                reason = "vision_unavailable" if tells is None else "story"
+                return await self._reject(workflow, root, candidate, location, owned, reason, state)
         source, _, moment = candidate.url.partition(SECTION_MARK)
         window = clip_window(candidate.source_duration) if owned else None
         if owned and moment:  # a long video's caption moment (spec 2026-11-15, 4.4)

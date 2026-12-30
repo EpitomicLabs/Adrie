@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-30 - Read a found clip's caption before it stands for the story
+
+- Branch `feat/caption-reader`, on top of `feat/story-arc` ([design](docs/superpowers/specs/2026-12-30-caption-reader-design.md)).
+- **Why:** on a story about a company the search also finds that company's other incidents, and the rules in code compare only words. Of the clips they kept, 36 of 171 told another incident.
+- **Now** a searched clip on such a story is read once before its download: it stays when its caption tells this story with a detail besides the company and the kind of case, or shows the story's own people. Clips found by picture, clips of an angle beside the event and victims' reports in general are not asked about.
+- **Measured** by three blind raters, bars written first: another incident among the kept clips 2 of 87 (bar 1 in 20), right on real runs 64 of 68, story clips that stay 58 of 60. Through the product's own path 59 of 60 stay.
+- **Costs:** a story whose only subject is the company loses clips too, 10 of 24 on later captions, for a title like "LRT Jabodebek tabrakan" fits any crash. About USD 0.0002 and 4 seconds a clip. 3 of 258 got no answer and count as refused.
+- **Checks:** 6,691 Python tests passed and 274 skipped, Ruff clean. 24 deliberate breaks each caught, 6 of them only after tests were added.
+- **Rollback:** the image before. No migration, nothing new is stored.
+- **Next steps:** the last exam of "Kejadian lain" decides whether another incident needs both the code and the reader, or is switched off.
+
 ## 2026-12-30 - Settle the story before writing it, switched off
 
 - Branch `feat/story-arc`, on top of `feat/hold-pictures` ([design](docs/superpowers/specs/2026-12-30-story-arc-design.md)). Step 5 of the research roadmap.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from adrie_control_plane.acquisition.models import DiscoveredVideo
 from adrie_control_plane.attribution.ports import Frame
@@ -23,6 +23,7 @@ from adrie_control_plane.footage.queries import FootageQueryAnswer
 
 if TYPE_CHECKING:
     from adrie_control_plane.attribution.adapters.discovery import CreatorListing
+    from adrie_control_plane.footage.context import ContextCard
 
 
 class QueryModel(Protocol):
@@ -63,6 +64,12 @@ class FootageJudge(Protocol):
         reference: Frame | None = None,
         background: bool = False,
     ) -> FootageAnswer: ...
+
+
+class CaptionReading(Protocol):
+    async def read(
+        self, caption: str, card: ContextCard
+    ) -> Literal["story", "alike", "other"] | None: ...
 
 
 class FootageState(Protocol):

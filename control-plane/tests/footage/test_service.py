@@ -6090,6 +6090,87 @@ async def test_another_incident_is_kept_as_context_twice_at_most(
     assert {clip.url for _, _, clip in library} == {_url(1)}
 
 
+class Reader:
+    """What the caption reader says by caption; anything else is another subject."""
+
+    def __init__(self, **by_word: str | None) -> None:
+        self.by_word, self.calls = by_word, []
+
+    async def read(self, caption: str, card: Any) -> str | None:
+        self.calls.append(caption)
+        return next((told for word, told in self.by_word.items() if word in caption), "other")
+
+
+async def test_a_searched_clip_must_tell_the_story_to_the_reader(
+    store: FootageStore, tmp_path: Path
+) -> None:
+    said = {
+        1: "Supir taksi zz5570 nabrak mobil di Kemang Raya",
+        2: "Supir taksi zz5570 nabrak lagi",  # nothing of this event besides the driver
+        3: "Supir taksi zz5570 nabrak, videonya hilang",  # the reader gives no answer
+    }
+    reader = Reader(Kemang="story", hilang=None)
+    downloads = Downloader()
+    await _builder(
+        store,
+        search=Search(
+            _hits(
+                *(_video(n, caption=text) for n, text in said.items()),
+                query="supir taksi zz5570 kemang",
+            )
+        ),
+        downloader=downloads,
+        card=Cards(_taxi()),
+        reader=reader,
+        context_enabled=True,
+    ).build(_inputs(tmp_path))
+    rows = {c.url: (c.status, c.reason) for c in store.candidates("wf_a")}
+    assert rows[_url(1)][0] == "admitted"
+    assert rows[_url(2)] == ("rejected", "story")
+    assert rows[_url(3)] == ("rejected", "vision_unavailable")
+    assert sorted(reader.calls) == sorted(said.values())  # each asked once
+    assert {call[0] for call in downloads.calls} == {_url(1)}  # before anything is paid for
+
+
+def test_the_reader_is_asked_only_where_the_words_decide(store: FootageStore) -> None:
+    from adrie_control_plane.footage.context import CardPerson
+    from adrie_control_plane.footage.service import _Build
+
+    asked = _builder(store, reader=Reader())._reads_caption
+    card, clip = _taxi(), _view(caption="Supir taksi zz5570 nabrak lagi")
+    state = _Build(card=card)
+    assert asked(clip, state)
+    assert not _builder(store)._reads_caption(clip, state)
+    assert not asked(clip, _Build())
+    assert not asked(_view(source="library"), state)
+    # A company without other incidents, or a commentary: nothing to mix the story up with.
+    assert not asked(clip, _Build(card=card.model_copy(update={"related": []})))
+    assert not asked(clip, _Build(card=card.model_copy(update={"main_kind": "commentary"})))
+    # Found by picture.
+    assert not asked(clip, _Build(card=card, shown="u"))
+    assert not asked(clip, _Build(card=card, matches={"other": "u"}))
+    # An angle beside the event, on a story that accuses nobody.
+    after = {"kind": "after", "event": "Permintaan maaf", "query": "q", "shares": []}
+    wide = card.model_copy(
+        update={
+            "people": [CardPerson(name="AB", role="korban")],
+            "related": [*card.related, type(card.related[0]).model_validate(after)],
+        }
+    )
+    assert not asked(clip, _Build(card=wide))
+    assert asked(_view(query="other"), _Build(card=wide))
+    # Victims' reports in general, for a named suspect's story.
+    fraud = card.model_copy(
+        update={
+            "people": [CardPerson(name="Budi Contoh", role="terduga pelaku")],
+            "event": "Penipuan tiket GRUP",
+            "place": "Istora",
+        }
+    )
+    report = _view(caption="Ratusan orang korban penipuan jastip tiket GRUP, polisi terima laporan")
+    assert not asked(report, _Build(card=fraud))
+
+
 async def test_a_context_clip_posted_before_the_event_says_it_is_earlier(
     store: FootageStore, tmp_path: Path
 ) -> None:
