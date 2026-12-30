@@ -3968,6 +3968,8 @@ export interface components {
             spoken_title?: boolean;
             /** Starter */
             starter: string;
+            /** Story Arc */
+            story_arc?: boolean;
             /** Target Seconds */
             target_seconds?: number | null;
         };

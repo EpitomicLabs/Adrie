@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+import json
 import logging
 import math
 import re
@@ -25,6 +26,7 @@ from temporalio import activity
 from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.narration_script import (
+    ARC_LONGER,
     STAGE,
     EarlierIncident,
     ScriptFacts,
@@ -475,6 +477,7 @@ class NarrationActivities:
             card_words = style.narration.card_line_max_words if style is not None else 6
             delivery = _delivery_for(style)
             spoken_title = style is not None and style.narration.spoken_title
+            story_arc = style is not None and style.narration.story_arc
 
             async def complete(system: str, user: str) -> dict[str, Any]:
                 return await ports.provider.complete_json(
@@ -486,6 +489,7 @@ class NarrationActivities:
 
             system, user = build_script_request(
                 spoken_title=spoken_title,
+                story_arc=story_arc,
                 prompt=prompt,
                 beats=beats,  # type: ignore[arg-type]
                 facts=facts,
@@ -524,9 +528,12 @@ class NarrationActivities:
                             wanted,
                         )
                         short, script = (script, answer), None
-                        user = (
-                            f"{user}\n\nYour last script had {words} words; write about "
-                            f"{wanted} words in all, spread over the beats."
+                        # Told only the number, the writer starts over and runs short again.
+                        user = f"{user}\n\nYour last script had {words} words" + (
+                            f" and must have about {wanted}. This is it:\n"
+                            f"{json.dumps(answer, ensure_ascii=False)}\n{ARC_LONGER}"
+                            if story_arc
+                            else f"; write about {wanted} words in all, spread over the beats."
                         )
                         continue
                     if short is not None and words < _spoken_words(short[0]):

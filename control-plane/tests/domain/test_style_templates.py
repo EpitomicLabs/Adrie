@@ -76,6 +76,13 @@ def test_a_stored_template_without_planned_is_planned() -> None:
     assert StyleTemplate.model_validate(body).cuts.planned is True
 
 
+def test_no_built_in_style_settles_a_story_arc_yet() -> None:
+    # Off until the operator has compared two versions (2026-12-30), and then not stored.
+    for style in BUILT_IN_STYLES.values():
+        assert style.narration.story_arc is False
+        assert "story_arc" not in style.model_dump()["narration"]
+
+
 def test_no_built_in_style_caps_the_half_phrase_rule() -> None:
     # Item 86 capped Style A's slow phrases; at Style B's rhythm (item 88) half a phrase is at
     # most 1.2 s, so the cap stays available to a style but no built-in one sets it.

@@ -4552,6 +4552,10 @@
             "title": "Starter",
             "type": "string"
           },
+          "story_arc": {
+            "title": "Story Arc",
+            "type": "boolean"
+          },
           "target_seconds": {
             "anyOf": [
               {

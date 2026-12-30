@@ -846,6 +846,50 @@ def test_opening_requests_use_the_same_facts() -> None:
     assert "Halo" in message and facts in message and "Opening: " in message
 
 
+def test_a_story_arc_changes_only_what_it_asks_for() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    def request(beats: list[Any], arc: bool) -> tuple[str, str]:
+        return build_script_request(
+            prompt="Tell",
+            beats=beats,
+            facts=FACTS,
+            transcript=TRANSCRIPT,
+            preset=NarrationPreset(),
+            sfx=SFX,
+            spoken_title=True,
+            story_arc=arc,
+        )
+
+    system, user = request(["hook", "main", "footage"], False)
+    arc_system, arc_user = request(["hook", "main", "footage"], True)
+    assert "arc" not in system and "Story arc" not in user
+    assert f"- footage: {ns.BEAT_GUIDE['footage']}" in user
+    # Added at the end of the contract and before the language line; the last part's guide goes.
+    assert arc_system == f"{system}\n\n{ns.ARC_CONTRACT}"
+    assert arc_user == user.replace(
+        f"- footage: {ns.BEAT_GUIDE['footage']}\n", f"- footage: {ns.ARC_FOOTAGE}\n"
+    ).replace("Language: ", f"{ns.STORY_ARC}\nLanguage: ", 1)
+    # A last part with something of its own on screen keeps its guide.
+    assert f"- reactions: {ns.BEAT_GUIDE['reactions']}" in request(["main", "reactions"], True)[1]
+
+
+def test_a_story_arc_still_tells_a_separate_incident() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    facts = FACTS.model_copy(update={"incidents": ["Kejadian lain: sopir lain di Tebet"]})
+    _, user = build_script_request(
+        prompt="Tell",
+        beats=["main", "footage"],
+        facts=facts,
+        transcript=TRANSCRIPT,
+        preset=NarrationPreset(),
+        sfx=[],
+        story_arc=True,
+    )
+    assert f"- footage: tell the separate incident from the supplied facts. {ns.ARC_END}" in user
+
+
 def test_opening_only_keeps_real_quotes() -> None:
     from adrie_control_plane.application import narration_script as ns
 

@@ -102,6 +102,9 @@ class NarrationRules(StrictModel):
     #: The voice opens on the sentence the top of the video shows, word by word (spec
     #: 2026-12-29). Off unless a style asks for it; written only when on, for older images.
     spoken_title: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
+    #: The writer settles question, evidence, change and ending first, and closes on that ending
+    #: (spec 2026-12-30). Off until the operator has compared two versions.
+    story_arc: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: Its own copy of the default, so no two templates share one instance.
     delivery: DeliveryRules = Field(default_factory=DeliveryRules)
 
