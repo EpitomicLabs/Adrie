@@ -6,6 +6,7 @@ preset field with the Rust value as its default.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Annotated, Literal, TypeAlias
 
@@ -13,7 +14,11 @@ from pydantic import Field, model_validator
 
 from adrie_control_plane.domain.edit_document_v2 import AssetRef
 from adrie_control_plane.domain.models import StrictModel
-from adrie_control_plane.voice.audio_tags import strip_audio_tags, supports_audio_tags
+from adrie_control_plane.voice.audio_tags import (
+    AUDIO_TAG_RE,
+    strip_audio_tags,
+    supports_audio_tags,
+)
 from adrie_control_plane.voice.ports import WordTiming
 
 BeatId: TypeAlias = Literal["hook", "main", "evidence", "reactions", "footage", "outro"]
@@ -70,6 +75,23 @@ class SfxCue(StrictModel):
     word_index: Annotated[int, Field(ge=0)] | None = None
 
 
+#: Three lines of the spoken title hold this many characters; the writer is asked for 55.
+OPENING_MAX = 72
+OpeningText = Annotated[str, Field(min_length=1, max_length=OPENING_MAX)]
+
+
+class OpeningChoice(StrictModel):
+    """One opening sentence offered at approval, with the source's own words behind it."""
+
+    text: OpeningText
+    accent: Annotated[str, Field(max_length=40)] | None = None
+    basis: Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=6)] = Field(
+        default_factory=list
+    )
+    #: False when the check could not run: the sentence is as the writer left it.
+    checked: bool = Field(default_factory=lambda: False)
+
+
 class NarrationScript(StrictModel):
     beats: Annotated[list[ScriptBeat], Field(min_length=1, max_length=len(BEAT_ORDER))]
     sfx_cues: Annotated[list[SfxCue], Field(max_length=10)] = Field(default_factory=list)
@@ -77,6 +99,18 @@ class NarrationScript(StrictModel):
     headline: Annotated[str, Field(max_length=80)] | None = Field(
         default=None, exclude_if=lambda line: line is None
     )
+    #: The first sentence of the first beat when the style shows it as the title (spec
+    #: 2026-12-29). The beat's text holds it too, so the voice and the title cannot differ.
+    opening: OpeningText | None = Field(default=None, exclude_if=lambda line: line is None)
+    #: The one word of the opening that carries the weight.
+    accent: Annotated[str, Field(max_length=40)] | None = Field(
+        default=None, exclude_if=lambda word: word is None
+    )
+    opening_choices: Annotated[list[OpeningChoice], Field(max_length=3)] = Field(
+        default_factory=list, exclude_if=lambda choices: not choices
+    )
+    #: The script speaks of an accusation: the opening is worth a careful read.
+    accusation: bool = Field(default_factory=lambda: False, exclude_if=lambda told: not told)
 
     @model_validator(mode="after")
     def beats_in_story_order(self) -> NarrationScript:
@@ -84,6 +118,81 @@ class NarrationScript(StrictModel):
         if positions != sorted(set(positions)):
             raise ValueError("script beats must be unique and in story order")
         return self
+
+
+def folded(text: str) -> str:
+    """The sentence's words alone, for comparing what is said with what is shown."""
+    return " ".join(re.findall(r"\w+", strip_audio_tags(text).casefold()))
+
+
+#: A dot after one of these ends no sentence.
+_SHORT_FORM = re.compile(
+    r"\b(?:dr|drs|dra|ir|prof|hj?|rp|pt|cv|no|jl|st|tn|ny|mr|mrs|ms)\.$", re.IGNORECASE
+)
+_CLOSING = "\"'\u201d\u2019)"
+_SENTENCE_END = re.compile(rf"[.!?\u2026]+[{_CLOSING}]*(?=\s)")
+
+
+def first_sentence(text: str) -> str | None:
+    """The spoken first sentence of a beat, when it is short enough to be the title."""
+    sentence = spoken = strip_audio_tags(text).strip()
+    for end in _SENTENCE_END.finditer(spoken):
+        goes_on = spoken[end.end() :].lstrip()[:1].islower() and end.group().strip("!?")
+        if not goes_on and not _SHORT_FORM.search(spoken[: end.end()]):
+            sentence = spoken[: end.end()]
+            break
+    sentence = re.sub(r"(?<!\.)\.$", "", sentence).strip()
+    return sentence if folded(sentence) and len(sentence) <= OPENING_MAX else None
+
+
+def after_sentence(text: str, sentence: str) -> str:
+    """`text` without this sentence at its start, compared word by word; else `text` itself."""
+    words = folded(sentence).split()
+    if not words:
+        return text
+    between = rf"(?:{AUDIO_TAG_RE.pattern}|[^\w\[])*"
+    said = re.match(
+        between + between.join(map(re.escape, words)) + r"(\s*[^\w\s\[]*)(?=\s|\[|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if said is None or not (said.end() == len(text) or re.search(r"[.!?\u2026]", said.group(1))):
+        return text
+    return text[said.end() :].strip()
+
+
+def _said(opening: str) -> str:
+    return opening if re.search(rf"[.!?\u2026][{_CLOSING}]*$", opening) else f"{opening}."
+
+
+def with_opening(
+    script: NarrationScript, opening: str, accent: str | None = None
+) -> NarrationScript:
+    """`script` opening on this sentence, which is also its title: it replaces the opening the
+    first beat had, and a beat that already starts with it does not say it twice."""
+    opening = re.sub(r"(?<!\.)\.$", "", " ".join(opening.split()))
+    first = script.beats[0]
+    rest = after_sentence(first.text.strip(), script.opening or "")
+    rest = after_sentence(rest, opening)
+    before = len(strip_audio_tags(first.text).split()) - len(strip_audio_tags(rest).split())
+    shift = len(opening.split()) - before
+    text = f"{_said(opening)} {rest}".strip()
+    words = {folded(word) for word in opening.split()}
+    return script.model_copy(
+        update={
+            "beats": [first.model_copy(update={"text": text}), *script.beats[1:]],
+            # A cue's word is counted in the beat's text, which just changed length.
+            "sfx_cues": [
+                cue.model_copy(update={"word_index": max(cue.word_index + shift, 0)})
+                if cue.beat == first.beat and cue.word_index is not None
+                else cue
+                for cue in script.sfx_cues
+            ],
+            "headline": opening,
+            "opening": opening,
+            "accent": accent if accent and folded(accent) in words else None,
+        }
+    )
 
 
 class TranscriptSegment(StrictModel):
@@ -212,6 +321,8 @@ class StoredPreset(StrictModel):
 class NarrationDecision(StrictModel):
     decision: Literal["approve", "reject"]
     note: Annotated[str, Field(max_length=500)] | None = None
+    #: The opening the person approved, when it is not the script's own.
+    opening: OpeningText | None = Field(default=None, exclude_if=lambda line: line is None)
 
 
 class NarrationMark(StrictModel):

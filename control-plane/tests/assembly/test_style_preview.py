@@ -88,3 +88,20 @@ def test_estimated_words_strips_audio_tags() -> None:
     words = estimated_words(script, NarrationPreset(words_per_second=2.0))
     assert [word.text for word in words["hook"]] == ["Kelihatannya", "sih", "Mutant", "suka."]
     assert words["hook"][-1].end_seconds == 2.0
+
+
+def test_cut_preview_delays_the_hook_card_until_after_the_spoken_title() -> None:
+    script = SCRIPT.model_copy(update={"opening": "Satu dua tiga", "accent": "dua"})
+    preview = preview_document(draft(), BUILT_IN_STYLES["style_b"], script, PRESET, ROLES)
+    title = next(
+        c
+        for c in preview.clips
+        if isinstance(c, TimelineCaptionClip) and c.style_slot == "title_build"
+    )
+    assert title.cues[0].words[1].accent
+    card = next(c for c in preview.clips if c.clip_id.startswith("clip_style_hook_card_"))
+    assert card.from_frame >= title.end_frame
+    assert (
+        card.end_frame
+        <= next(c for c in preview.clips if c.clip_id == "clip_caption_narration_hook").end_frame
+    )

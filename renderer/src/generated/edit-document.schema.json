@@ -228,6 +228,10 @@
       "additionalProperties": false,
       "description": "One spoken word, timed relative to the start of its cue (word-highlight captions).",
       "properties": {
+        "accent": {
+          "title": "Accent",
+          "type": "boolean"
+        },
         "duration_in_frames": {
           "exclusiveMinimum": 0,
           "title": "Duration In Frames",

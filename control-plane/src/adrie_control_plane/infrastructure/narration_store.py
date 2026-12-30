@@ -29,6 +29,10 @@ from adrie_control_plane.domain.narration import (
     TranscriptSegment,
     VoiceEstimate,
     VoiceRef,
+    after_sentence,
+    first_sentence,
+    folded,
+    with_opening,
 )
 from adrie_control_plane.domain.planner import DraftPlan
 from adrie_control_plane.infrastructure.editor_database import editor_sessions
@@ -183,13 +187,30 @@ class NarrationStore:
     ) -> None:
         await self._update(document_id, status=status, failure_code=failure_code)
 
-    async def claim(self, document_id: str, expected: set[str], status: NarrationStatus) -> bool:
+    async def claim(
+        self,
+        document_id: str,
+        expected: set[str],
+        status: NarrationStatus,
+        *,
+        opening: str | None = None,
+    ) -> bool:
         """Move the status only from one of `expected`, atomically; False when it was not."""
 
         def work(session: Session) -> bool:
             row = session.get(NarrationRow, document_id, with_for_update=True)
             if row is None or row.status not in expected:
                 return False
+            if opening and row.script:
+                script = NarrationScript.model_validate(row.script)
+                if script.opening and script.opening != opening:
+                    accent = next(
+                        (c.accent for c in script.opening_choices if c.text == opening), None
+                    )
+                    updated = with_opening(script, opening, accent)
+                    if len(updated.beats[0].text) > 2000:
+                        return False
+                    row.script = updated.model_dump(mode="json")
             row.status = status
             row.failure_code = None
             row.updated_at = func.current_timestamp()
@@ -290,6 +311,19 @@ class NarrationStore:
                 for item in script.beats
             ]
             updated = script.model_copy(update={"beats": beats})
+            if (script.opening or script.opening_choices) and beat == beats[0].beat:
+                kept = script.opening and after_sentence(text, script.opening) != text
+                opening = script.opening if kept else first_sentence(text)
+                accent = script.accent
+                if accent and folded(accent) not in {folded(w) for w in (opening or "").split()}:
+                    accent = None
+                updated = updated.model_copy(
+                    update={
+                        "opening": opening,
+                        "accent": accent,
+                        "headline": opening or script.headline,
+                    }
+                )
             row.script = updated.model_dump(mode="json")
             stale = list(row.stale_beats or [])
             if beat not in stale:

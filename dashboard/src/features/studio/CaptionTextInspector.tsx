@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Check, ChevronRight, Palette, X } from "lucide-react";
 
 import type { EditDocumentOperation, EditDocumentV2 } from "@/api/control-plane";
-import { applyTimelineOperation, CAPTION_STYLE_LABELS, compatibleTrackIds } from "./timeline_domain";
+import { applyTimelineOperation, CAPTION_STYLE_LABELS, CAPTION_STYLE_NAMES, compatibleTrackIds } from "./timeline_domain";
 
 type CaptionTextInspectorProps = {
   document: EditDocumentV2;
@@ -52,6 +52,8 @@ export function CaptionTextInspector({ document, selectedSceneId, onOperation, d
       )
     : [];
   const [captionTrackId] = compatibleTrackIds(document, "caption");
+  const styleTarget = captions.find((clip) => clip.style_slot !== "title_build") ?? captions[0];
+  const styleTargetSlot = styleTarget?.style_slot ?? "caption_default";
 
   // A refused operation would be dropped silently by the draft, so say why here instead.
   const emit = (operation: EditDocumentOperation) => {
@@ -104,7 +106,7 @@ export function CaptionTextInspector({ document, selectedSceneId, onOperation, d
           return (
             <fieldset key={clip.clip_id} className="mt-4 space-y-3">
               <legend className="text-sm font-medium">
-                {`${track?.label ?? t("studio.caption.title")} ${seconds(clip.from_frame, clip.duration_in_frames)}`}
+                {`${style === "title_build" ? styleName("title_build") : (track?.label ?? t("studio.caption.title"))} ${seconds(clip.from_frame, clip.duration_in_frames)}`}
               </legend>
               {locked ? (
                 <p id={`${lockedId}-${clip.clip_id}`} className="text-xs text-muted-foreground">
@@ -136,7 +138,7 @@ export function CaptionTextInspector({ document, selectedSceneId, onOperation, d
                   ))}
                   {style in CAPTION_STYLE_LABELS ? null : (
                     <option value={style} disabled>
-                      {t("studio.caption.notAvailable", { style })}
+                      {style in CAPTION_STYLE_NAMES ? styleName(style) : t("studio.caption.notAvailable", { style })}
                     </option>
                   )}
                 </PlainSelect>
@@ -250,8 +252,8 @@ export function CaptionTextInspector({ document, selectedSceneId, onOperation, d
       )}
       </details>
       {compact ? <>
-        <PlainButton type="button" className="studio-style-trigger" aria-label={t("studio.caption.styleLabel")} onClick={() => setStyleOpen((open) => !open)}><Palette size={16} /><span>{captions.length ? ((captions[0]!.style_slot ?? "caption_default") in CAPTION_STYLE_LABELS ? styleName(captions[0]!.style_slot ?? "caption_default") : captions[0]!.style_slot) : t("studio.caption.styleLabel")}</span><ChevronRight size={15} /></PlainButton>
-        {styleOpen ? <div className="studio-caption-style-menu" role="dialog" aria-label={t("studio.caption.styleLabel")}><header><strong>{t("studio.caption.styleLabel")}</strong><PlainButton type="button" aria-label={t("studio.caption.styleClose")} onClick={() => setStyleOpen(false)}><X size={15} /></PlainButton></header><p>{t("studio.caption.styleChoices")}</p>{Object.keys(CAPTION_STYLE_LABELS).map((id) => <PlainButton key={id} type="button" disabled={disabled || !captions.length || captions[0]!.locked || document.tracks.find((track) => track.track_id === captions[0]!.track_id)?.locked} onClick={() => { emit({ kind: "set_caption_style", operation_id: operationId(), clip_id: captions[0]!.clip_id, style_slot: id as CaptionStyle }); setStyleOpen(false); }}><Palette size={15} /><span>{styleName(id)}</span>{captions[0]?.style_slot === id ? <Check size={14} /> : null}</PlainButton>)}<small>{t("studio.caption.styleNote")}</small></div> : null}
+        <PlainButton type="button" className="studio-style-trigger" aria-label={t("studio.caption.styleLabel")} onClick={() => setStyleOpen((open) => !open)}><Palette size={16} /><span>{styleTarget ? (styleTargetSlot in CAPTION_STYLE_NAMES ? styleName(styleTargetSlot) : styleTargetSlot) : t("studio.caption.styleLabel")}</span><ChevronRight size={15} /></PlainButton>
+        {styleOpen ? <div className="studio-caption-style-menu" role="dialog" aria-label={t("studio.caption.styleLabel")}><header><strong>{t("studio.caption.styleLabel")}</strong><PlainButton type="button" aria-label={t("studio.caption.styleClose")} onClick={() => setStyleOpen(false)}><X size={15} /></PlainButton></header><p>{t("studio.caption.styleChoices")}</p>{Object.keys(CAPTION_STYLE_LABELS).map((id) => <PlainButton key={id} type="button" disabled={disabled || !styleTarget || styleTarget.locked || document.tracks.find((track) => track.track_id === styleTarget.track_id)?.locked} onClick={() => { emit({ kind: "set_caption_style", operation_id: operationId(), clip_id: styleTarget!.clip_id, style_slot: id as CaptionStyle }); setStyleOpen(false); }}><Palette size={15} /><span>{styleName(id)}</span>{styleTarget?.style_slot === id ? <Check size={14} /> : null}</PlainButton>)}<small>{t("studio.caption.styleNote")}</small></div> : null}
       </> : null}
     </section>
   );

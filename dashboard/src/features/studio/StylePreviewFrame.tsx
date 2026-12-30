@@ -59,7 +59,7 @@ async function checkWhenFree(
  * modules a render of this draft carries (Ruling N).
  *
  * null (the in-page Player, which runs no module code) only when nothing is known to be
- * approved: the latest revision is the applied one and approves nothing (built-ins A and B, no
+ * approved: a built-in style, or a latest revision that is the applied one and approves nothing (no
  * check runs), or the check answered no modules. Any other failed check, say a read-only token
  * or a sandbox still busy after the retries, makes the preview unavailable: an earlier applied
  * revision may carry approved modules the render draws.
@@ -71,6 +71,8 @@ export async function previewSlotModules(
 ): Promise<SlotPreview> {
   if (!style) return null;
   const latest = await styles.getTemplate(style.template_id).catch(() => null);
+  // The server refuses a module on a built-in style, whatever its revision.
+  if (latest?.origin === "built_in") return null;
   const approvedInSight = Object.values(latest?.slots ?? {}).some((slot) => slot.status === "approved");
   if (latest?.revision === style.revision && !approvedInSight) return null;
   let checks: Record<string, SlotCheck>;

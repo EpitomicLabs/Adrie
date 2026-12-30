@@ -9,6 +9,7 @@ from adrie_control_plane.application.narration_script import (
     ScriptFacts,
     ScriptInvalid,
     build_script_request,
+    clean_opening,
     parse_script,
     supported_headline,
     unsupported_tokens,
@@ -767,3 +768,181 @@ def test_the_script_request_shows_what_the_photos_say_and_show() -> None:
 
     assert "Sumber:TikTok/dubbers17 Ditonton 120.000 kali" in message
     assert "TikTok profile screenshot, phone" in message
+
+
+def test_opening_requests_use_the_same_facts() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    system, user = build_script_request(
+        prompt="Tell",
+        beats=["main"],
+        facts=FACTS,
+        transcript=TRANSCRIPT,
+        preset=NarrationPreset(),
+        sfx=SFX,
+        spoken_title=True,
+    )
+    assert "Opening: " in user and "Headline: " not in user and '"opening"' in system
+    facts = user[user.index("Title:") : user.index("Sound effects")].strip()
+    check, message = ns.opening_check_request("Halo", FACTS, TRANSCRIPT)
+    assert message == "Sentence: Halo\n\nFacts:\n" + facts and ns.ACCUSED_RULE in check
+    other, message = ns.other_opening_request("Halo", FACTS, TRANSCRIPT, "id")
+    assert ns.SOURCE_RULES in other and ns.ACCUSED_RULE in other
+    assert "Halo" in message and facts in message and "Opening: " in message
+
+
+def test_opening_only_keeps_real_quotes() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    for raw in [[], None, {"opening": 42}, {"opening": "@"}, {"opening": "x" * 73}]:
+        assert ns.parse_opening_check(raw, FACTS, TRANSCRIPT) is None
+    claims = [
+        None,
+        {"basis": []},
+        *({"basis": q} for q in ["oren", "Oren!", "ore", "ikan diambil", "never said"]),
+    ]
+    choice = ns.parse_opening_check(
+        {"opening": "[amused] @Oren datang", "accent": {}, "claims": claims}, FACTS, TRANSCRIPT
+    )
+    assert choice and choice.checked and choice.text == "Oren datang" and choice.accent is None
+    assert choice.basis == ["oren", "ikan diambil"]
+
+
+def test_reviewed_headline_stays_flagged() -> None:
+    from adrie_control_plane.domain.narration import with_opening
+
+    script = with_opening(
+        NarrationScript(beats=[ScriptBeat(beat="main", text="Halo")]), "Ada 987 ikan"
+    )
+    assert supported_headline(script, FACTS, TRANSCRIPT) == script
+    assert "987" in unsupported_tokens(script, FACTS, TRANSCRIPT)["main"]
+
+
+def test_basis_matches_the_continuous_transcript_and_caps_quotes() -> None:
+    from adrie_control_plane.application.narration_script import parse_opening_check
+
+    transcript = [
+        *TRANSCRIPT,
+        TranscriptSegment(text="pagi tadi", start_seconds=2.0, end_seconds=3.0),
+    ]
+    quotes = ["diambil pagi", "a" * 205, "oren", "pasar", "kucing", "ikan", "di pasar"]
+    facts = FACTS.model_copy(update={"description": quotes[1]})
+    choice = parse_opening_check(
+        {"opening": "Ada ikan", "claims": [{"basis": q} for q in quotes]}, facts, transcript
+    )
+    assert choice and choice.basis == [q[:200] for q in quotes[:6]]
+
+
+def test_an_opening_holds_no_space_before_its_punctuation() -> None:
+    assert clean_opening("KRL penuh ?") == "KRL penuh?"
+    assert clean_opening("KRL penuh .") == "KRL penuh"
+
+
+@pytest.mark.parametrize(
+    ("opening", "certain"),
+    [
+        ("Terduga pelaku curi tiket pakai KTP palsu", True),
+        ("Terduga pelaku B.C. pasang spycam", True),
+        ("Terduga penipu bawa kabur uang", True),
+        ("Terduga pelaku diduga curi tiket", False),
+        ("Terduga pelaku dituduh menipu", False),
+        ("Warga cari terduga pelaku", False),
+        ("Mahasiswi rekam terduga pelaku pelecehan", False),
+        ("Terduga pelaku pencurian tiket diminta dipenjara", False),
+        ("Terduga pelaku paku kucing di pohon", True),
+        ("Warga Jogja bertanya", False),
+    ],
+)
+def test_marking_the_person_does_not_mark_the_act(opening: str, certain: bool) -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    assert bool(second_look(opening, ScriptFacts(title="Kasus"))) is certain
+
+
+def test_hearsay_told_as_fact_gets_a_second_look() -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    rumour = ScriptFacts(description="Keempat tersangka dikabarkan minta pulang.")
+    assert "hearsay" in (second_look("Empat tersangka minta pulang", rumour) or "")
+    assert second_look("Empat tersangka dikabarkan minta pulang", rumour) is None
+    assert second_look("Kabarnya empat tersangka minta pulang", rumour) is None
+    assert second_look("Empat tersangka minta pulang", ScriptFacts(title="Minta pulang")) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        (
+            "Tersangka penipuan tiket Coldplay berhasil ditangkap",
+            "Tersangka penipuan tiket Coldplay ditangkap",
+            True,
+        ),
+        (
+            "Timnas Australia keliling Melbourne setelah menang",
+            "Timnas Australia di Melbourne usai kemenangan",
+            True,
+        ),
+        (
+            "Ada terduga pelaku diduga intip kamar mandi pakai spycam",
+            "Terduga pelaku diduga mengintip kamar mandi dan minta maaf",
+            False,
+        ),
+        (
+            "Rocky Gerung disebut penjilat nasional oleh warga",
+            "Warga minta Rocky Gerung tetap konsisten",
+            False,
+        ),
+    ],
+)
+def test_a_second_opening_must_say_something_else(first: str, second: str, same: bool) -> None:
+    from adrie_control_plane.application.narration_script import says_the_same
+
+    assert says_the_same(first, second) is same
+
+
+def test_the_two_openings_are_a_question_and_a_statement() -> None:
+    from adrie_control_plane.application import narration_script as ns
+
+    _, asked = ns.other_opening_request("Warga protes", FACTS, TRANSCRIPT, "id")
+    assert "Write one other opening, this time a question" in asked
+    _, told = ns.other_opening_request("Parkir di sini dilarang?", FACTS, TRANSCRIPT, "id")
+    assert "Write one other opening, this time a statement" in told
+    assert not ns.says_the_same("Warga protes parkir mahal", "Kenapa parkir mahal, warga protes?")
+    assert ns.says_the_same("Mahasiswa demo pakai tomat", "Mahasiswa demo pakai tomat?")
+
+
+@pytest.mark.parametrize(
+    ("opening", "clear"),
+    [
+        ("Anak-anak ini mandi di sungai saat langit oranye", False),
+        ("Kenapa warga ini protes?", False),
+        ("Anak-anak Kalimantan mandi di sungai", True),
+        ("AS serang Iran Sabtu ini?", True),
+        ("Harga beras naik lagi tahun ini", True),
+    ],
+)
+def test_an_opening_that_points_at_someone_unseen_gets_a_second_look(
+    opening: str, clear: bool
+) -> None:
+    from adrie_control_plane.application.narration_script import second_look
+
+    assert (second_look(opening, ScriptFacts(title="Kabar")) is None) is clear
+
+
+def test_beats_written_as_an_object_are_read_like_the_list() -> None:
+    """Trial of 2026-12-29: one of ten scripts came as {"main": text}, whole but refused."""
+    preset = NarrationPreset()
+    beats = {"hook": "Halo semua.", "main": {"text": "Ini isinya.", "card_line": "Isi"}}
+    script = parse_script(
+        {"beats": beats},
+        beats=["hook", "main"],
+        preset=preset,
+        sfx_ids=set(),
+        card_line_max_words=5,
+    )
+    assert [(b.beat, b.text) for b in script.beats] == [
+        ("hook", "Halo semua."),
+        ("main", "Ini isinya."),
+    ]
+    with pytest.raises(ScriptInvalid):
+        parse_script({"beats": {}}, beats=["hook"], preset=preset, sfx_ids=set())

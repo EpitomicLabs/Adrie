@@ -101,3 +101,24 @@ test("an asset is not called an upload while the materials that may name it are 
   expect(assetLabel("asset_x", { ...context(document), materialsPending: true }).label).toBe("Video");
   expect(assetLabel("asset_x", context(document)).label).toBe("Upload · Video");
 });
+
+test("a spoken title clip is named Spoken title in English and Indonesian", () => {
+  const spokenTitle = {
+    kind: "caption",
+    clip_id: "clip_title_narration_hook",
+    track_id: "track_captions",
+    from_frame: 6,
+    duration_in_frames: 60,
+    ownership: "ai_managed",
+    hidden: false,
+    locked: false,
+    style_slot: "title_build",
+    cues: [{ from_frame: 0, duration_in_frames: 60, text: "Polisi tahan terduga pelaku" }],
+  };
+  const document = withClip(spokenTitle);
+  const clip = document.clips!.at(-1)!;
+  expect(clipLabel(clip, context(document))).toBe("Spoken title");
+  expect(clipLabel(clip, { document, materials: null, t: (key, values) => translate("id", key, values) })).toBe(
+    "Judul yang diucapkan",
+  );
+});

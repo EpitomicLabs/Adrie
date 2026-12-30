@@ -623,3 +623,44 @@ def test_the_overlap_guard_names_stacked_pictures() -> None:
     twin = picture.model_copy(update={"clip_id": "clip_twin"})
     stacked = document.model_copy(update={"clips": [*document.clips, twin]})
     assert b_roll_overlaps(stacked) == [(picture.clip_id, "clip_twin")]
+
+
+def test_style_changes_keep_the_spoken_title_and_its_clean_cut() -> None:
+    from adrie_control_plane.domain.style_apply import edited_beats
+
+    result = narrate_document(draft(), VOICES, [], PRESET, ROLES, style=B, opening="satu dua")
+    assert edited_beats(result, ROLES) == []
+    for template in (A, B):
+        result = styled(result, template)
+        captions = {
+            c.clip_id: c.style_slot for c in result.clips if isinstance(c, TimelineCaptionClip)
+        }
+        assert captions["clip_title_narration_hook"] == "title_build"
+        assert captions["clip_caption_narration_hook"] == template.captions.style
+
+
+def test_long_spoken_title_leaves_the_rest_of_the_hook_for_a_card() -> None:
+    from tests.assembly.test_narration_timeline import voiced
+
+    voices = [voiced("hook", 6), *VOICES[1:]]
+    for initial in (None, "satu dua tiga"):
+        result = narrate_document(
+            draft(),
+            voices,
+            [],
+            PRESET,
+            ROLES,
+            style=B,
+            opening=initial,
+            card_lines={"hook": "Apa?"},
+        )
+        result = narrate_document(
+            result, voices, [], PRESET, ROLES, style=B, opening="satu dua tiga"
+        )
+        (card,) = [
+            c
+            for c in result.clips
+            if c.clip_id.startswith("clip_style_hook_card_") and not c.hidden
+        ]
+        assert card.from_frame == 96
+        assert card.end_frame == (156 if initial else 144)  # 60 frames scaled from 228 to 186.

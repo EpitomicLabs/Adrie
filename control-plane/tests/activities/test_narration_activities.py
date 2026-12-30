@@ -917,3 +917,223 @@ def test_an_unreadable_draft_voices_with_the_default_stability_and_warns(
         run(activities.voice(STEP))
     assert {request.stability for request in seen["voice"].requests} == {0.48}
     assert any("default delivery" in record.message for record in caplog.records)
+
+
+def test_old_style_revision_checks_both_openings_and_estimates_final_text() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    built, seen = styled_ports(
+        answers=[
+            answer,
+            {"opening": "Ikan diduga hilang", "accent": "hilang"},
+            {"opening": "Mana ikan?"},
+            {"opening": "Ikan ke mana?"},
+        ]
+    )
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert result.code is None and seen["provider_calls"] == 4
+    assert [c.text for c in script.opening_choices if c.checked] == [
+        "Ikan diduga hilang",
+        "Ikan ke mana?",
+    ]
+    assert (
+        script.accusation
+        and script.accent == "hilang"
+        and script.beats[0].text.startswith("Ikan diduga hilang. ")
+    )
+    assert seen["store"].estimate.characters == sum(len(b.text) for b in script.beats)
+
+
+def test_short_retry_keeps_selected_draft_if_checks_fail() -> None:
+    built, seen = styled_ports(
+        answers=[
+            _long_answer(45) | {"opening": "Terpelaku datang"},
+            _long_answer(30) | {"opening": "Wrong"},
+            RuntimeError(),
+            RuntimeError(),
+        ]
+    )
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert (
+        script.opening == "Terpelaku datang"
+        and not script.accusation
+        and not script.opening_choices[0].checked
+    )
+
+
+@pytest.mark.asyncio
+async def test_late_check_cannot_lose_a_finished_alternative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from adrie_control_plane.activities import narration
+
+    monkeypatch.setattr(narration, "OPENING_TIMEOUT", 0.05, raising=False)
+    built, seen = styled_ports()
+    cancelled = asyncio.Event()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        if kwargs["user"].startswith("Sentence: Draft"):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0)
+                cancelled.set()
+        if "Beats to write" in kwargs["user"]:
+            return _long_answer(150) | {"opening": "Draft"}
+        return {"opening": "Other"}
+
+    monkeypatch.setattr(built.provider, "complete_json", respond)
+    await asyncio.wait_for(
+        NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())), 2
+    )
+    script = seen["store"].script
+    assert cancelled.is_set() and [c.text for c in script.opening_choices] == ["Draft", "Other"]
+
+
+def test_correcting_a_missing_opening_replaces_the_original_claim() -> None:
+    answer = _long_answer(150)
+    answer["beats"][0]["text"] = "[amused] Ikan pasti hilang. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, {"opening": "Ikan diduga hilang"}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.beats[0].text == "Ikan diduga hilang. Ada kabar baru."
+    assert script.opening_choices[0].checked and script.accusation
+
+
+def test_a_corrected_opening_is_not_followed_by_the_claim_it_replaced() -> None:
+    answer = _long_answer(150) | {"opening": "Ikan pasti hilang"}
+    answer["beats"][0]["text"] = "Ikan pasti hilang. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, {"opening": "Ikan diduga hilang"}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen["store"].script.beats[0].text == "Ikan diduga hilang. Ada kabar baru."
+
+
+def test_a_checked_alternative_stands_in_for_an_opening_nobody_can_use() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    answer["beats"][0]["text"] = "y" * 80 + ". Ada kabar baru."
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        if "Beats to write" in kwargs["user"]:
+            return answer
+        if kwargs["user"].startswith("Sentence: xxx"):
+            raise RuntimeError
+        return {"opening": "Ikan hilang di pasar", "accent": "hilang"}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Ikan hilang di pasar"
+    assert [c.checked for c in script.opening_choices] == [True]
+
+
+def test_the_beats_own_first_sentence_replaces_an_opening_too_long_to_show() -> None:
+    answer = _long_answer(150) | {"opening": "x" * 80}
+    answer["beats"][0]["text"] = "Ikan hilang di pasar. Ada kabar baru."
+    built, seen = styled_ports(answers=[answer, RuntimeError(), RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Ikan hilang di pasar" and not script.opening_choices[0].checked
+    assert script.beats[0].text == "Ikan hilang di pasar. Ada kabar baru."
+
+
+def test_an_opening_that_tells_an_accused_act_as_certain_is_checked_again() -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku curi ikan"}
+    built, seen = styled_ports()
+    asked: list[str] = []
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user:
+            raise RuntimeError
+        asked.append(user)
+        again = "Check again:" in user
+        return {"opening": "Terduga pelaku diduga curi ikan" if again else answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert len(asked) == 2 and script.opening == "Terduga pelaku diduga curi ikan"
+    assert script.opening_choices[0].checked
+
+
+def test_a_failed_second_look_keeps_the_first_check() -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku ditangkap polisi"}
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user or "Check again:" in user:
+            raise RuntimeError
+        return {"opening": answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == "Terduga pelaku ditangkap polisi"
+    assert script.opening_choices[0].checked
+
+
+def test_an_alternative_that_repeats_the_opening_is_not_offered() -> None:
+    answer = _long_answer(150) | {"opening": "Ikan hilang di pasar kota"}
+    built, seen = styled_ports()
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        other = "Write one other opening" in user or user.startswith("Sentence: Ikan di")
+        return {"opening": "Ikan di pasar kota hilang" if other else answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert [c.text for c in seen["store"].script.opening_choices] == ["Ikan hilang di pasar kota"]
+
+
+def test_a_second_look_that_runs_out_of_time_keeps_the_first_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer = _long_answer(150) | {"opening": "Terduga pelaku ditangkap polisi"}
+    built, seen = styled_ports()
+    monkeypatch.setattr("adrie_control_plane.activities.narration.OPENING_TIMEOUT", 0.2)
+
+    async def respond(**kwargs: Any) -> dict[str, Any]:
+        user = kwargs["user"]
+        if "Beats to write" in user:
+            return answer
+        if "Write one other opening" in user:
+            raise RuntimeError
+        if "Check again:" in user:
+            await asyncio.sleep(30)
+        return {"opening": answer["opening"]}
+
+    built.provider.complete_json = respond
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    assert seen["store"].script.opening_choices[0].checked
+
+
+@pytest.mark.parametrize(
+    ("written", "checked", "shown"),
+    [
+        ("Ikan di pasar itu dilarang?", "Ikan di pasar dilarang?", "Ikan di pasar itu dilarang?"),
+        ("Ikan kok nggak dijual?", "Ikan tidak dijual?", "Ikan kok nggak dijual?"),
+        ("Ikan pasti hilang", "Ikan diduga hilang", "Ikan diduga hilang"),
+        ("Ikan nggak hilang", "Ikan hilang", "Ikan hilang"),
+        ("Ikan itu hilang?", "Ikan hilang", "Ikan hilang"),
+    ],
+)
+def test_a_check_that_only_takes_the_tone_out_changes_nothing(
+    written: str, checked: str, shown: str
+) -> None:
+    answer = _long_answer(150) | {"opening": written}
+    built, seen = styled_ports(answers=[answer, {"opening": checked}, RuntimeError()])
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+    script = seen["store"].script
+    assert script.opening == shown and script.opening_choices[0].checked

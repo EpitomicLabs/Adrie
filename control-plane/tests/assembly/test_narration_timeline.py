@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
     VolumeKeyframe,
 )
 from adrie_control_plane.domain.narration import NarrationPreset, SfxCue
+from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
 from adrie_control_plane.voice.ports import WordTiming
 
 FPS = 30
@@ -1089,3 +1091,168 @@ def test_footage_with_no_main_video_under_it_still_ducks() -> None:
     footage = clip(document, "clip_footage_000")
     assert footage.volume_keyframes != MUTED
     assert PRESET.duck_volume in {key.volume for key in footage.volume_keyframes}
+
+
+def test_spoken_title_takes_only_the_opening_words() -> None:
+    voice = voiced("hook", 4, "“Naik 1.200… naik!” Lalu")
+    result = narrate_document(
+        draft(), [voice], [], PRESET, ROLES, opening="[curious] naik 1.200 naik", accent="NAIK"
+    )
+    title = clip(result, "clip_title_narration_hook")
+    assert (title.from_frame, title.end_frame, title.style_slot) == (6, 96, "title_build")
+    assert (title.ownership, title.source_role) == ("ai_managed", "hook")
+    (cue,) = title.cues
+    assert (cue.from_frame, cue.duration_in_frames) == (0, 90)
+    assert [(word.from_frame, word.text, word.accent) for word in cue.words] == [
+        (0, "“Naik", True),
+        (30, "1.200…", False),
+        (60, "naik!”", False),
+    ]
+    captions = clip(result, "clip_caption_narration_hook")
+    assert captions.track_id == title.track_id
+    assert captions.from_frame + captions.cues[0].from_frame == title.end_frame
+    assert captions.cues[0].text == "Lalu"
+
+
+def test_opening_alone_and_unchanged_voice_keep_the_title_correction() -> None:
+    voice = voiced("main", 2, "Satu dua.")
+    preset = NarrationPreset(lead_in_seconds=0.1)
+    result = narrate_document(draft(), [voice], [], preset, ROLES, opening="Satu dua")
+    title = clip(result, "clip_title_narration_main")
+    assert title.end_frame == clip(result, "clip_narration_main").end_frame
+    assert title.from_frame == clip(result, "clip_hook").end_frame + 3
+    assert all(c.clip_id != "clip_caption_narration_main" for c in result.clips)
+    # A title carries no full stop; the voice still reads one.
+    assert (title.cues[0].text, title.cues[0].words[-1].text) == ("Satu dua", "dua")
+    title.cues[0].text = "Corrected"
+    again = narrate_document(result, [voice], [], preset, ROLES, opening="Satu dua")
+    assert clip(again, title.clip_id).cues == title.cues
+
+
+def test_title_transitions_use_the_previous_lead_and_repage_the_same_voice() -> None:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(source_role="main")
+    result = draft(data)
+    for opening in (None, "satu dua", "satu dua", None, None):
+        result = narrate_document(
+            result, VOICES, [], PRESET, ROLES, headline="News", opening=opening
+        )
+        lead = 6 if opening else LEAD_IN
+        hook = clip(result, "clip_hook")
+        assert (hook.from_frame, hook.end_frame) == (0, lead + 60)
+        main = clip(result, "clip_001")
+        assert (main.heading, main.hidden) == ("News", bool(opening))
+        assert (
+            clip(result, "clip_caption_narration_hook")
+            .cues[0]
+            .text.startswith("tiga" if opening else "satu")
+        )
+        assert sum(c.clip_id.startswith("clip_title_narration_") for c in result.clips) == int(
+            bool(opening)
+        )
+
+
+@pytest.mark.parametrize(
+    "case", ["mismatch", "edited", "hook", "too_many", "too_long", "no_time", "hidden", "truncated"]
+)
+def test_spoken_title_falls_back_to_the_original_cut(case: str) -> None:
+    data = payload()
+    main = next(c for c in data["clips"] if c["clip_id"] == "clip_001")
+    main.update(source_role="main", hidden=case == "hidden")
+    if case == "edited":
+        main.update(ownership="user_edited")
+    if case == "hook":
+        next(c for c in data["clips"] if c["clip_id"] == "clip_hook").update(
+            ownership="user_edited"
+        )
+    text = {"too_many": "a " * 41, "too_long": "a" + "!" * 300}.get(case, "satu dua")
+    voice = voiced("hook", 2, text)
+    if case == "no_time":
+        voice.words[1].start_seconds = 0
+    if case == "truncated":
+        voice.words[1].start_seconds = voice.duration_seconds
+    opening = {"mismatch": "dua", "too_long": "a", "no_time": "satu", "truncated": "satu"}.get(
+        case, text
+    )
+    normal = narrate_document(draft(data), [voice], [], PRESET, ROLES, headline="News")
+    assert (
+        narrate_document(draft(data), [voice], [], PRESET, ROLES, headline="News", opening=opening)
+        == normal
+    )
+    assert clip(normal, "clip_001").hidden == (case == "hidden")
+
+
+def _titled() -> EditDocumentV2:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(source_role="main")
+    return narrate_document(
+        draft(data), VOICES, [], PRESET, ROLES, headline="News", opening="satu dua"
+    )
+
+
+def _voice_reactions_again(document: EditDocumentV2) -> EditDocumentV2:
+    voices = [*VOICES[:2], voiced("reactions", 4.5)]
+    return narrate_document(
+        document, voices, [], PRESET, ROLES, headline="News", opening="satu dua"
+    )
+
+
+def test_a_removed_spoken_title_stays_removed_and_moves_nothing() -> None:
+    titled = _titled()
+    edited = titled.model_copy(
+        update={"clips": [c for c in titled.clips if c.clip_id != "clip_title_narration_hook"]}
+    )
+    again = _voice_reactions_again(edited)
+    assert all(c.clip_id != "clip_title_narration_hook" for c in again.clips)
+    for name in ("clip_hook", "clip_001", "clip_narration_hook", "clip_caption_narration_hook"):
+        assert clip(again, name) == clip(edited, name)
+    # A new voice for that beat brings no title back either, and leaves no gap at the start.
+    asset = VOICES[0].asset.model_copy(update={"asset_id": "asset_new"})
+    voices = [replace(VOICES[0], asset=asset), *VOICES[1:]]
+    back = narrate_document(edited, voices, [], PRESET, ROLES, headline="News", opening="satu dua")
+    assert all(c.clip_id != "clip_title_narration_hook" for c in back.clips)
+    assert clip(back, "clip_hook").from_frame == 0
+
+
+def test_a_new_voice_elsewhere_keeps_what_a_person_did_to_the_title() -> None:
+    titled = _titled()
+    title = clip(titled, "clip_title_narration_hook")
+    title.from_frame += 5
+    title.locked = True
+    title.hidden = True
+    clip(titled, "clip_001").hidden = False  # back to the still title
+    clip(titled, "clip_caption_narration_hook").cues[0].text = "Corrected"
+    again = _voice_reactions_again(titled)
+    assert clip(again, "clip_title_narration_hook") == title
+    assert not clip(again, "clip_001").hidden
+    assert clip(again, "clip_caption_narration_hook").cues[0].text == "Corrected"
+
+
+def test_a_locked_main_title_is_not_replaced() -> None:
+    data = payload()
+    next(c for c in data["clips"] if c["clip_id"] == "clip_001").update(
+        source_role="main", locked=True
+    )
+    result = narrate_document(draft(data), VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert not clip(result, "clip_001").hidden
+    assert all(not c.clip_id.startswith("clip_title_narration_") for c in result.clips)
+
+
+def test_a_locked_card_stays_where_it_is() -> None:
+    style = BUILT_IN_STYLES["style_b"]
+    lines = {"hook": "Apa?"}
+    first = narrate_document(
+        draft(), VOICES, [], PRESET, ROLES, style=style, card_lines=lines, opening="satu dua"
+    )
+    card = next(c for c in first.clips if c.clip_id.startswith("clip_style_hook_card"))
+    card.locked = True
+    card.from_frame = 10
+    again = narrate_document(first, VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert clip(again, card.clip_id).from_frame == 10
+
+
+def test_a_voice_moved_by_hand_is_no_sign_of_a_removed_title() -> None:
+    moved = narrate_document(draft(), VOICES, [], PRESET, ROLES)
+    clip(moved, "clip_narration_hook").from_frame = 20
+    again = narrate_document(moved, VOICES, [], PRESET, ROLES, opening="satu dua")
+    assert clip(again, "clip_title_narration_hook").from_frame == 6

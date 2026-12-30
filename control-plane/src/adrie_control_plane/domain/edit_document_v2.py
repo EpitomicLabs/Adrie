@@ -227,6 +227,8 @@ class CaptionWord(StrictModel):
     from_frame: FrameStart
     duration_in_frames: Frame
     text: ShortText
+    #: The word a spoken title carries in colour (spec 2026-12-29).
+    accent: bool = Field(default_factory=lambda: False, exclude_if=lambda accent: not accent)
 
 
 class CaptionCue(StrictModel):

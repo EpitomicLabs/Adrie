@@ -77,6 +77,8 @@ def preview_document(
         style=template,
         card_lines=cards,
         headline=script.headline,
+        opening=script.opening,
+        accent=script.accent,
     )
     stand_ins = {
         clip.clip_id

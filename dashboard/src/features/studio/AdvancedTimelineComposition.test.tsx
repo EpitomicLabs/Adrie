@@ -1355,3 +1355,131 @@ test("a clip that is not on a hard cut gets no transition", () => {
   );
   expect(screen.queryByTestId("slot-transition")).toBeNull();
 });
+
+function titleBuildDocument(
+  text: string,
+  words?: { text: string; from_frame: number; duration_in_frames: number; accent?: boolean }[],
+) {
+  const document = typedTimelineDocument();
+  const caption = document.clips!.find((clip) => clip.kind === "caption")! as Extract<
+    NonNullable<EditDocumentV2["clips"]>[number],
+    { kind: "caption" }
+  >;
+  caption.style_slot = "title_build";
+  caption.cues = [{ from_frame: 0, duration_in_frames: 90, text, ...(words ? { words } : {}) }];
+  return document;
+}
+
+test("title_build draws words one by one at top 9%, white on black, amber for accent", () => {
+  const words = [
+    { text: "Polisi", from_frame: 0, duration_in_frames: 10 },
+    { text: "menahan", from_frame: 10, duration_in_frames: 10, accent: true },
+    { text: "terduga", from_frame: 20, duration_in_frames: 10 },
+  ];
+  currentFrame.value = 15;
+  render(
+    <AdvancedTimelineComposition
+      document={titleBuildDocument("Polisi menahan terduga", words)}
+      previewSources={TYPED_SOURCES}
+    />,
+  );
+  expect(screen.queryByTestId("caption-lane")).toBeNull();
+  const lane = screen.getByTestId("title-build") as HTMLElement;
+  expect(lane.style.alignItems).toBe("center");
+  expect(Number.parseFloat(lane.style.paddingTop)).toBeCloseTo(1920 * 0.09);
+
+  const heading = screen.getByRole("heading", { name: "Polisi menahan terduga" }) as HTMLElement;
+  expect(heading.style.width).toBe("84%");
+  expect(heading.style.textAlign).toBe("center");
+  expect(heading.style.fontSize).toBe("84px");
+  expect(heading.style.fontWeight).toBe("700");
+  expect(heading.style.lineHeight).toBe("1.45");
+  expect(heading.style.overflowWrap).toBe("break-word");
+  expect(heading.style.fontFamily).toBe("");
+
+  // Screen readers get the sentence once: aria-label on h1, visual spans hidden from AT.
+  expect(heading.getAttribute("aria-label")).toBe("Polisi menahan terduga");
+  const rendered = screen.getAllByTestId("title-build-word") as HTMLElement[];
+  expect(rendered).toHaveLength(3);
+  expect(rendered.every((node) => node.closest('[aria-hidden="true"]') !== null)).toBe(true);
+  // Words 0 and 1 have appeared and stay visible; word 2 takes its space invisibly.
+  expect(rendered.map((node) => node.style.opacity)).toEqual(["1", "1", "0"]);
+  expect(rendered.map((node) => node.style.backgroundColor)).toEqual(["#000000", "#000000", "#000000"]);
+  expect(rendered.map((node) => node.style.color)).toEqual(["#ffffff", "#fcd34d", "#ffffff"]);
+  expect(rendered.map((node) => [node.style.padding, node.style.margin])).toEqual([
+    ["0px 16px", "0px -8px"],
+    ["0px 16px", "0px -8px"],
+    ["0px 16px", "0px -8px"],
+  ]);
+});
+
+test("title_build draws a long sentence smaller", () => {
+  const long = "Penumpang KRL protes pedagang bawa barang dagangan sebanyak itu di gerbo";
+  render(<AdvancedTimelineComposition document={titleBuildDocument(long)} previewSources={TYPED_SOURCES} />);
+  expect(Number.parseFloat((screen.getByRole("heading", { name: long }) as HTMLElement).style.fontSize)).toBeLessThan(60);
+});
+
+test("title_build draws the text a person edited, on the voice's timing", () => {
+  const words = [
+    { text: "Polisi", from_frame: 0, duration_in_frames: 10 },
+    { text: "menahan", from_frame: 10, duration_in_frames: 10, accent: true },
+  ];
+  currentFrame.value = 5;
+  render(
+    <AdvancedTimelineComposition document={titleBuildDocument("Polisi akhirnya menahan pelaku", words)} previewSources={TYPED_SOURCES} />,
+  );
+  const rendered = screen.getAllByTestId("title-build-word") as HTMLElement[];
+  expect(rendered.map((node) => node.textContent)).toEqual(["Polisi ", "akhirnya ", "menahan ", "pelaku"]);
+  // Words past the spoken ones come with the last of them.
+  expect(rendered.map((node) => node.style.opacity)).toEqual(["1", "0", "0", "0"]);
+  expect(rendered.map((node) => node.style.color)).toEqual(["#ffffff", "#ffffff", "#fcd34d", "#ffffff"]);
+});
+
+test("title_build without words shows its whole text at once", () => {
+  render(
+    <AdvancedTimelineComposition
+      document={titleBuildDocument("Kucing ini bikin heboh")}
+      previewSources={TYPED_SOURCES}
+    />,
+  );
+  const heading = screen.getByRole("heading", { name: "Kucing ini bikin heboh" });
+  expect(heading.textContent).toBe("Kucing ini bikin heboh");
+  expect(screen.queryAllByTestId("title-build-word")).toHaveLength(0);
+});
+
+test("title_build ignores caption style modules and gives way to a full-frame card", () => {
+  const document = titleBuildDocument("Polisi menahan terduga");
+  render(
+    <StyleSlotsProvider modules={slotCaption}>
+      <AdvancedTimelineComposition document={document} previewSources={TYPED_SOURCES} />
+    </StyleSlotsProvider>,
+  );
+  expect(screen.queryByTestId("slot-caption")).toBeNull();
+  expect(screen.getByTestId("title-build")).toBeDefined();
+  cleanup();
+
+  // Add a narrator card covering frames 0..30: title_build yields while the card is on screen.
+  document.clips!.push({
+    kind: "text",
+    clip_id: "clip_card",
+    track_id: "track_overlay",
+    from_frame: 0,
+    duration_in_frames: 30,
+    ownership: "ai_managed",
+    hidden: false,
+    locked: false,
+    heading: "Siapa?",
+    body: "",
+    style_slot: "card",
+  } as never);
+  document.tracks.find((track) => track.track_id === "track_overlay")!.clip_ids!.push("clip_card");
+
+  currentFrame.value = 10;
+  render(<AdvancedTimelineComposition document={document} previewSources={TYPED_SOURCES} />);
+  expect(screen.queryByTestId("title-build")).toBeNull();
+  cleanup();
+
+  currentFrame.value = 40;
+  render(<AdvancedTimelineComposition document={document} previewSources={TYPED_SOURCES} />);
+  expect(screen.getByTestId("title-build")).toBeDefined();
+});

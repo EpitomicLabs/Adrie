@@ -252,3 +252,191 @@ test("a re-voice on an older v2 draft is priced on the words the voice is sent, 
   expect(revoiceCost({ ...base, estimate: { ...base.estimate, voice_model: null } }, ["main"]).characters).toBe(4);
   expect(revoiceCost({ ...base, estimate: { ...base.estimate, voice_model: "eleven_v4" } }, ["main"]).characters).toBe(14);
 });
+
+const withOpening: NarrationState = {
+  ...awaiting,
+  script: {
+    opening: "Polisi tahan terduga pelaku di Pasar Senen",
+    accent: "terduga",
+    opening_choices: [
+      {
+        text: "Polisi tahan terduga pelaku di Pasar Senen",
+        accent: "terduga",
+        basis: ["Polisi menahan terduga pelaku di Pasar Senen"],
+        checked: true,
+      },
+      {
+        text: "Terduga pelaku ditahan di Pasar Senen",
+        accent: "ditahan",
+        basis: [],
+        checked: false,
+      },
+    ],
+    beats: [
+      { beat: "hook", text: "Polisi tahan terduga pelaku di Pasar Senen. Warga langsung berkerumun." },
+      { beat: "main", text: "Kata Andi, kejadian bermula pagi tadi." },
+    ],
+    sfx_cues: [],
+  },
+};
+
+test("approval with opening shows choices with basis above beats, strips opening from beat 1, and sends opening only when changed", async () => {
+  const api = client();
+  render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />);
+
+  const group = screen.getByRole("group", { name: "Opening sentence, also the title" });
+  const beats = screen.getByTestId("script-beats");
+  expect(beats.firstElementChild).toBe(group);
+
+  const first = screen.getByRole("radio", { name: "Polisi tahan terduga pelaku di Pasar Senen" }) as HTMLInputElement;
+  const second = screen.getByRole("radio", { name: "Terduga pelaku ditahan di Pasar Senen" }) as HTMLInputElement;
+  const custom = screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement;
+  expect(first.checked).toBe(true);
+  expect(second.checked).toBe(false);
+  expect(custom.checked).toBe(false);
+
+  expect(screen.getByText("From the source: Polisi menahan terduga pelaku di Pasar Senen")).toBeTruthy();
+  expect(screen.getByText("Not checked against the source")).toBeTruthy();
+
+  // First beat shows only the remainder after the opening sentence so nothing is read twice.
+  const hookHeading = screen.getByRole("heading", { name: "Hook" });
+  expect(hookHeading.parentElement!.textContent).toContain("Warga langsung berkerumun.");
+  expect(hookHeading.parentElement!.textContent).not.toContain("Polisi tahan terduga pelaku di Pasar Senen");
+
+  // Approving the original opening sends today's exact payload (no `opening` key).
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve and voice" })));
+  expect(api.decideNarration).toHaveBeenLastCalledWith("p", "edoc_1", { decision: "approve", note: null });
+
+  // Picking the second wording sends `opening`.
+  fireEvent.click(second);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve and voice" })));
+  expect(api.decideNarration).toHaveBeenLastCalledWith("p", "edoc_1", {
+    decision: "approve",
+    note: null,
+    opening: "Terduga pelaku ditahan di Pasar Senen",
+  });
+});
+
+test("write my own disables approve while empty, caps at 72 characters, and sends the typed opening", async () => {
+  const api = client();
+  render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />);
+
+  const approve = screen.getByRole("button", { name: "Approve and voice" }) as HTMLButtonElement;
+  fireEvent.click(screen.getByRole("radio", { name: "Write my own" }));
+  expect(approve.disabled).toBe(true);
+
+  const input = screen.getByRole("textbox", { name: "Write my own" }) as HTMLInputElement;
+  expect(input.maxLength).toBe(72);
+
+  fireEvent.change(input, { target: { value: "   " } });
+  expect(approve.disabled).toBe(true);
+
+  fireEvent.change(input, { target: { value: "Kasus Pasar Senen memanas" } });
+  expect(approve.disabled).toBe(false);
+  await act(async () => fireEvent.click(approve));
+  expect(api.decideNarration).toHaveBeenCalledWith("p", "edoc_1", {
+    decision: "approve",
+    note: null,
+    opening: "Kasus Pasar Senen memanas",
+  });
+
+  // Reject remains unchanged.
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reject" })));
+  expect(api.decideNarration).toHaveBeenLastCalledWith("p", "edoc_1", { decision: "reject", note: null });
+});
+
+test("accusation note appears above choices with an icon when accusation is true", () => {
+  const { rerender } = render(
+    <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />,
+  );
+  expect(screen.queryByText(/accusation/i)).toBeNull();
+
+  const accused: NarrationState = {
+    ...withOpening,
+    script: { ...withOpening.script!, accusation: true },
+  };
+  rerender(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={accused} onChange={() => {}} />);
+  const note = screen.getByText(/accusation/i);
+  expect(note.closest("div")?.parentElement?.querySelector("svg")).not.toBeNull();
+  const radios = screen.getByRole("radiogroup", { name: "Opening sentence, also the title" });
+  expect(Boolean(note.compareDocumentPosition(radios) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+});
+
+test("empty opening_choices shows script.opening alone and resets when a new script arrives after reject", () => {
+  const alone: NarrationState = {
+    ...awaiting,
+    script: {
+      opening: "Kucing ini bikin heboh",
+      opening_choices: [],
+      beats: [{ beat: "hook", text: "Kucing ini bikin heboh." }],
+    },
+  };
+  const { rerender } = render(
+    <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={alone} onChange={() => {}} />,
+  );
+  expect((screen.getByRole("radio", { name: "Kucing ini bikin heboh" }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByText("Not checked against the source")).toBeNull();
+
+  // Select custom and type something, then simulate a poll returning the same script: choice stays.
+  fireEvent.click(screen.getByRole("radio", { name: "Write my own" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "Versi sendiri" } });
+  rerender(
+    <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={structuredClone(alone)} onChange={() => {}} />,
+  );
+  expect((screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole("textbox", { name: "Write my own" }) as HTMLInputElement).value).toBe("Versi sendiri");
+
+  // A new script after reject resets the choice to the first option and clears custom input.
+  rerender(
+    <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />,
+  );
+  expect(
+    (screen.getByRole("radio", { name: "Polisi tahan terduga pelaku di Pasar Senen" }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect((screen.getByRole("textbox", { name: "Write my own" }) as HTMLInputElement).value).toBe("");
+});
+
+test("approval opening controls speak Indonesian", () => {
+  const accused: NarrationState = {
+    ...withOpening,
+    script: { ...withOpening.script!, accusation: true },
+  };
+  render(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={accused} onChange={() => {}} />, { locale: "id" });
+  expect(screen.getByRole("group", { name: "Kalimat pembuka, sekaligus judul" })).toBeTruthy();
+  expect(screen.getByText(/Dari sumber:/)).toBeTruthy();
+  expect(screen.getByText("Belum dicek terhadap sumber")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Tulis sendiri" })).toBeTruthy();
+  expect(screen.getByText(/tuduhan/i)).toBeTruthy();
+});
+
+test("passing through the empty field by keyboard keeps the chosen opening", async () => {
+  const api = client();
+  render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={withOpening} onChange={() => {}} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Terduga pelaku ditahan di Pasar Senen" }));
+  fireEvent.focus(screen.getByRole("textbox", { name: "Write my own" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve and voice" })));
+  expect(api.decideNarration).toHaveBeenCalledWith("p", "edoc_1", {
+    decision: "approve", note: null, opening: "Terduga pelaku ditahan di Pasar Senen",
+  });
+});
+
+test("a refused script takes the typed opening with it, even when the same script comes back", async () => {
+  const props = { client: client() as never, projectId: "p", documentId: "edoc_1", onChange: () => {} };
+  const { rerender } = render(<ScriptPanel {...props} state={withOpening} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "Versi sendiri" } });
+  expect((screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement).checked).toBe(true);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reject" })));
+  rerender(<ScriptPanel {...props} state={structuredClone(withOpening)} />);
+  expect((screen.getByRole("textbox", { name: "Write my own" }) as HTMLInputElement).value).toBe("");
+  expect((screen.getByRole("radio", { name: "Write my own" }) as HTMLInputElement).checked).toBe(false);
+});
+
+test("the estimate follows the chosen opening", () => {
+  const priced = { ...withOpening, estimate: { ...withOpening.estimate!, characters: 100, usd: 0.1 } };
+  render(<ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={priced} onChange={() => {}} />);
+  expect(screen.getByText("About 100 characters · ElevenLabs")).toBeTruthy();
+  // The script's own opening has 42 characters.
+  fireEvent.change(screen.getByRole("textbox", { name: "Write my own" }), { target: { value: "a".repeat(52) } });
+  expect(screen.getByText("About 110 characters · ElevenLabs")).toBeTruthy();
+  expect(screen.getByText(/0\.1100/)).toBeTruthy();
+});

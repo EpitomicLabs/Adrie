@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 from uuid import uuid4
 
-from adrie_control_plane.application.narration_script import STAGE
+from adrie_control_plane.application.narration_script import STAGE, clean_opening
 from adrie_control_plane.assembly.style_preview import preview_document
 from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
 from adrie_control_plane.domain.narration import (
@@ -214,15 +214,33 @@ class NarrationService:
         # One decision per script: the claim moves the status, so a second click is refused
         # and an approval can never land on a script the operator has not seen.
         following = "voicing" if decision.decision == "approve" else "scripting"
-        if not await self._require().claim(document_id, {"awaiting_approval"}, following):
+        opening = None
+        if (
+            decision.decision == "approve"
+            and state.script
+            and state.script.opening
+            and decision.opening is not None
+        ):
+            opening = clean_opening(decision.opening)
+            if not opening:
+                raise NarrationRefused("invalid_opening")
+            if opening == state.script.opening:
+                opening = None
+        if not await self._require().claim(
+            document_id, {"awaiting_approval"}, following, opening=opening
+        ):
             raise NarrationRefused("narration_not_awaiting_approval")
         try:
-            await self._gateway.decide(state.workflow_id, decision)
+            await self._gateway.decide(
+                state.workflow_id, decision.model_copy(update={"opening": opening})
+            )
         except NarrationUnavailable:
             await self._require().set_status(
                 document_id, "failed", failure_code="narration_unavailable"
             )
             raise
+        if opening:
+            return await self.get(project_id, document_id)
         return state.model_copy(update={"status": following})
 
     async def cancel(self, project_id: str, document_id: str) -> NarrationState:

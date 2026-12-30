@@ -94,6 +94,9 @@ class NarrationRules(StrictModel):
     card_line_max_words: Annotated[int, Field(ge=1, le=12)] = 6
     card_seconds: Annotated[float, Field(gt=0.0, le=10.0)] = 2.0
     max_sfx_cues: Annotated[int, Field(ge=0, le=10)] | None = None
+    #: The voice opens on the sentence the top of the video shows, word by word (spec
+    #: 2026-12-29). Off unless a style asks for it; written only when on, for older images.
+    spoken_title: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: Its own copy of the default, so no two templates share one instance.
     delivery: DeliveryRules = Field(default_factory=DeliveryRules)
 
@@ -190,8 +193,8 @@ _STARTER_A = (
 
 _STARTER_B = (
     "Kamu menulis narasi komentar berita gaya kinetic-text untuk video vertikal.\n"
-    "Buka dengan sebuah metafora yang membingkai beritanya (misalnya level dalam game), dan "
-    "kembalikan metafora itu di penutup.\n"
+    "Kalimat pembuka menyebut beritanya dengan jelas. Sesudah itu bingkai berita itu dengan "
+    "sebuah metafora (misalnya level dalam game), dan kembalikan metafora itu di penutup.\n"
     "Setiap fakta langsung diikuti reaksi atau pertanyaan narator sendiri, seperti orang yang "
     "heran: kalimat pendek, nada bertanya, bahasa sehari-hari.\n"
     "Untuk setiap beat tulis juga satu kalimat kartu: reaksi atau pertanyaan narator, paling "
@@ -208,7 +211,7 @@ def _a() -> StyleTemplate:
         template_id="style_a",
         name="Style A",
         # Revision 3 (operator, 2026-11-17, item 88): Style B's b-roll rhythm, Style A's look.
-        revision=3,
+        revision=4,
         origin="built_in",
         beats={
             "hook": moving.model_copy(update={"heading_place": "title_top"}),
@@ -222,6 +225,7 @@ def _a() -> StyleTemplate:
         captions=CaptionRules(style="boxed", words_per_caption=4),
         narration=NarrationRules(
             starter=_STARTER_A,
+            spoken_title=True,
             # Measured on the references (item 94): Style A stretches contrast words, names
             # and numbers, not sentence ends.
             delivery=DeliveryRules(
@@ -244,7 +248,7 @@ def _b() -> StyleTemplate:
     return StyleTemplate(
         template_id="style_b",
         name="Style B",
-        revision=2,
+        revision=3,
         origin="built_in",
         beats={
             "hook": dimmed.model_copy(update={"heading_place": "title_top"}),
@@ -260,6 +264,7 @@ def _b() -> StyleTemplate:
         captions=CaptionRules(style="kinetic", words_per_caption=3),
         narration=NarrationRules(
             starter=_STARTER_B,
+            spoken_title=True,
             card_lines=True,
             # The WinNews references read steadily, with light stress (item 94).
             delivery=DeliveryRules(

@@ -65,9 +65,17 @@ class Store:
         assert self.state is not None
         self.state = self.state.model_copy(update={"status": status, "failure_code": failure_code})
 
-    async def claim(self, document_id: str, expected: set[str], status: str) -> bool:
+    async def claim(
+        self, document_id: str, expected: set[str], status: str, *, opening: str | None = None
+    ) -> bool:
         if self.state is None or self.state.status not in expected:
             return False
+        if opening and self.state.script:
+            from adrie_control_plane.domain.narration import with_opening
+
+            self.state = self.state.model_copy(
+                update={"script": with_opening(self.state.script, opening)}
+            )
         self.state = self.state.model_copy(update={"status": status})
         return True
 
@@ -457,3 +465,107 @@ async def test_a_narration_read_names_no_edited_beat_on_an_unstyled_draft() -> N
         read = await api.get(f"{DOC}/narration", headers=AUTH)
     assert read.status_code == 200
     assert read.json()["edited_beats"] == []
+
+
+@pytest.mark.asyncio
+async def test_approve_cleans_opening_and_returns_the_saved_script() -> None:
+    store, gateway = Store(), Gateway()
+    store.state = NarrationState(
+        document_id="edoc_abc123",
+        workflow_id="narration/edoc_abc123/1",
+        status="awaiting_approval",
+        script=NarrationScript(
+            beats=[ScriptBeat(beat="main", text="Old. Hello")], opening="Old", headline="Old"
+        ),
+    )
+    async with build(store, gateway) as api:
+        path = f"{DOC}/narration/decision"
+        empty = await api.post(
+            path, json={"decision": "approve", "opening": "[amused] @"}, headers=AUTH
+        )
+        assert code(empty) == "invalid_opening" and not gateway.decisions
+        response = await api.post(
+            path, json={"decision": "approve", "opening": "[amused] @New"}, headers=AUTH
+        )
+    assert response.json()["script"]["beats"][0]["text"] == "New. Hello"
+    assert store.state.script and store.state.script.headline == "New"
+
+
+def _stored_script(monkeypatch: pytest.MonkeyPatch, script: NarrationScript) -> tuple[Any, Any]:
+    """Run the real store transaction body against a single in-memory row."""
+    from types import SimpleNamespace
+
+    from adrie_control_plane.infrastructure.narration_store import NarrationStore
+
+    store = NarrationStore("unused")
+    row = SimpleNamespace(
+        script=script.model_dump(mode="json"), status="awaiting_approval", stale_beats=[]
+    )
+
+    async def run_work(work: Any) -> Any:
+        return work(SimpleNamespace(get=lambda *args, **kwargs: row))
+
+    monkeypatch.setattr(store, "_run", run_work)
+    return store, row
+
+
+@pytest.mark.asyncio
+async def test_opening_is_saved_only_on_a_successful_claim(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adrie_control_plane.domain.narration import OpeningChoice
+
+    script = NarrationScript(
+        beats=[ScriptBeat(beat="main", text="Old. Hello")],
+        opening="Old",
+        headline="Old",
+        opening_choices=[OpeningChoice(text="New", accent="New")],
+    )
+    store, row = _stored_script(monkeypatch, script)
+    assert await store.claim("doc", {"awaiting_approval"}, "voicing", opening="New")
+    assert not await store.claim("doc", {"awaiting_approval"}, "voicing", opening="Wrong")
+    assert row.script["accent"] == row.script["opening"] == "New"
+
+
+@pytest.mark.asyncio
+async def test_first_beat_edit_tracks_or_retires_the_opening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+    script = NarrationScript(
+        beats=[ScriptBeat(beat="main", text="Old. Hello")],
+        opening="Old",
+        headline="Old",
+        accent="Old",
+    )
+    store, _ = _stored_script(monkeypatch, script)
+    text = "[amused] Old news! Here"
+    saved = await store.set_beat_text("doc", "main", text)
+    assert (
+        saved.beats[0].text == text
+        and saved.opening == saved.headline == "Old news!"
+        and saved.accent == "Old"
+    )
+    saved = await store.set_beat_text("doc", "main", "New story.")
+    assert saved.opening == "New story" and saved.accent is None
+    saved = await store.set_beat_text("doc", "main", "x" * 73)
+    assert saved.opening is None and saved.headline == "New story"
+
+
+@pytest.mark.asyncio
+async def test_an_opening_comes_back_after_an_edit_too_long_for_a_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from adrie_control_plane.domain.narration import OpeningChoice
+
+    script = NarrationScript(
+        beats=[ScriptBeat(beat="main", text="Awas! KRL penuh. Hello")],
+        opening="Awas! KRL penuh",
+        headline="Awas! KRL penuh",
+        opening_choices=[OpeningChoice(text="Awas! KRL penuh")],
+    )
+    store, _ = _stored_script(monkeypatch, script)
+    # Words after the opening changed: the title is still the whole opening.
+    saved = await store.set_beat_text("doc", "main", "Awas! KRL penuh. Halo")
+    assert saved.opening == "Awas! KRL penuh"
+    assert (await store.set_beat_text("doc", "main", "x" * 73)).opening is None
+    saved = await store.set_beat_text("doc", "main", "Judul baru. Halo")
+    assert saved.opening == saved.headline == "Judul baru"
