@@ -24,8 +24,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from adrie_control_plane.domain.edit_document_v2 import (
-    AssetRef,
     AppliedStyle,
+    AssetRef,
     EditDocumentV2,
     Position,
     TimelineCaptionClip,
