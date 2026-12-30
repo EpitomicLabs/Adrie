@@ -26,7 +26,7 @@ from adrie_control_plane.domain.narration import (
     SfxEntry,
     TranscriptSegment,
 )
-from adrie_control_plane.domain.prompts import ACCUSED_RULE, BACKGROUND_NOTE
+from adrie_control_plane.domain.prompts import ACCUSED_RULE, BACKGROUND_NOTE, OTHER_MOMENT_NOTE
 from adrie_control_plane.domain.skills import with_skills
 from adrie_control_plane.domain.style_templates import DEFAULT_DELIVERY, DeliveryRules
 from adrie_control_plane.voice.audio_tags import (
@@ -80,6 +80,11 @@ BACKGROUND_LINE = (
     "post is about. When you speak of it, call it reports by victims of this kind of case in "
     "general, and never say or imply that those reports, victims or losses belong to this person."
 )
+OTHER_MOMENT_LINE = (
+    "Some of the footage shows these people at other moments, not the event this post is about. "
+    "Never tell it as part of the event or as having happened then; when you speak of it, say "
+    "that it is another moment."
+)
 #: How far past the target length an answer may run before it is refused.
 LENGTH_SLACK = 1.25
 DESCRIPTION_LIMIT = 500
@@ -127,6 +132,7 @@ class ScriptFacts(StrictModel):
     footage_talk: list[FootageTalk] = Field(default_factory=list)
     slides: list[SlideFact] = Field(default_factory=list)
     background: bool = False  # some footage shows victims' reports in general
+    other_moment: bool = False  # some footage shows these people at other moments
 
 
 def _clean(text: str, limit: int) -> str:
@@ -189,6 +195,8 @@ def build_script_request(
         lines += [f"- from {talk.label}: {talk.text}" for talk in facts.footage_talk]
     if facts.background:
         lines.append(BACKGROUND_LINE)
+    if facts.other_moment:
+        lines.append(OTHER_MOMENT_LINE)
     if facts.slides:
         lines.append("The post's photos (text read by OCR, may be misread):")
         lines += [_slide_line(slide) for slide in facts.slides]
@@ -444,12 +452,18 @@ def facts_from_materials(
         footage_talk=_footage_talk(materials),
         slides=_slides(materials),
         background=any(_is_background(item) for item in materials.items),
+        other_moment=any(_is_other_moment(item) for item in materials.items),
     )
 
 
 def _is_background(item: Any) -> bool:
     description = getattr(item, "description", None) or ""
     return item.role in FOOTAGE_ROLES and description.startswith(BACKGROUND_NOTE)
+
+
+def _is_other_moment(item: Any) -> bool:
+    description = getattr(item, "description", None) or ""
+    return item.role in FOOTAGE_ROLES and description.startswith(OTHER_MOMENT_NOTE)
 
 
 def _slides(materials: Any) -> list[SlideFact]:
@@ -480,7 +494,13 @@ def _footage_talk(materials: Any) -> list[FootageTalk]:
         if item.role not in FOOTAGE_ROLES or not getattr(item, "said", None):
             continue
         platform = PLATFORM_NAMES.get(item.platform or "", "Social media")
-        kind = " (background)" if _is_background(item) else ""
+        kind = (
+            " (background)"
+            if _is_background(item)
+            else " (another moment)"
+            if _is_other_moment(item)
+            else ""
+        )
         talk.append(
             FootageTalk(
                 label=f"{platform} video {len(talk) + 1}{kind}",

@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-29 - Look beside the event for footage of people
+
+- Branch `feat/wider-footage`. Design and work up to a local commit approved by the operator on 2026-12-29 ([design](docs/superpowers/specs/2026-12-29-wider-footage-design.md)). Split between Claude (card rules), Codex (queues and library) and Antigravity (script).
+- **Fault:** 23 stored runs with an incident card kept 46 clips, 2 of them from a search outside the event. In the last run 5 of 7 searches named the meeting itself, and wider clips it found were never judged.
+- **Now**, on a story where nobody is accused, the card plans 4 to 6 angles (another moment, another person, the place, what followed), each with a sentence that links it to the story. Clips of the event hold 2 of the 8 places, and more only when no angle has a clip left.
+- Another person of the story is searched only when the operator chose two faces or more, and a clip of theirs must say more than a first name.
+- A clip that is not the event is marked for the planner and the script, which may not tell it as part of the event. Nothing is written on the screen (operator, 2026-12-29).
+- The library stores such a clip under the names its caption says, not under everyone on the card, and gives a wide story 2 clips at most.
+- A person the post accuses stays accused when round two's titles leave the accusation out. Accused and commentary stories keep the searches and rules they had.
+- **Replay on stored clips:** the test for "this is the event" agreed with a check by hand on 119 of 121 clips, all of one story. The rules would apply to 20 of the 44 stored runs.
+- **Independent review** (Antigravity) gave seven findings. Five were confirmed and fixed: the capital that opens the event ("Pertemuan ...", 10 of 20 stored cards) no longer makes a clip the event; an account's own upload is judged by its caption; a reused library clip of a short event is no longer called another moment; groups of three letters and groups written into an alias count; a carousel's retry gives its place back.
+- Kept on purpose: an older clip that Vision says shows the main video's own scene gets no note. Deferred: the library picks its 2 clips before checking them, so two refused ones leave none.
+- **Checks:** the tests failed first. Python 6,353 passed and 270 skipped, ruff clean. **Not checked:** what a real model writes as angles and links, and whether viewers find the edit better.
+- **Next steps** — Push, deploy and one new run on the operator's link, each with their yes; then compare the clips with the last run. Merge after #224 and #225.
+
+## 2026-12-29 - Judge the next clip as soon as a slot is free
+
+- Branch `feat/wider-footage`. Work up to a local commit approved by the operator on 2026-12-29; written by Codex, reviewed and trimmed by Claude.
+- **Fault:** clips were judged three at a time and the next three waited for the slowest. In `wf_eb3a615eb1a6b5c0c8aa22a1` 19% of the slot time was idle for that reason, in about 540 s of judging.
+- **Now** a finished check starts the next clip at once. A running clip holds its place in both caps until it is refused. While a burned-in credit waits to be traced no new clip starts, because tracing rewrites the queues. What a clip is judged by did not change.
+- **Not done, with the evidence:** stopping the text read at the first subtitle. The unread frames can still clear it: on 5,111 generated clips whose first frames read "subtitle", 821 full reads disagreed, and the caption check cleared 2 of 4 recorded cases. A credit may also stand on an unread frame.
+- **Also not done:** taking all frames in one pass saved 2 to 3 s on each of three stored clips, but the text read differed on 17 of 24 frames (verdicts the same on 2 of 2 clips). Too little gain for that.
+- **Checks:** three of the four new tests failed on the old loop; the fourth pins the parent's cancellation, which already held. Python 6,316 passed and 270 skipped, ruff clean. The gain on a real run is not measured yet.
+- **Next steps** — Measure the judging time again on the next run.
+
+## 2026-12-29 - Leave fan edits out of the footage
+
+- Branch `feat/wider-footage`, on top of `feat/several-subjects`. The operator decided on 2026-12-29 that fan edits are refused.
+- A caption that calls the clip an edit ("#edit", "aesthetic edit", "scp:", "fake all", "... EDIT ||") is refused before the download, under the existing reason `reaction_text`: a new reason needs a migration. "Edit tiket", "Editor:", "#CapCut" and "#<name>edit" stand under plain reports too and refuse nothing.
+- Replayed on 4,163 stored clips: 11 refused, one of them the edit that `wf_eb3a615eb1a6b5c0c8aa22a1` had kept. A fan edit that does not say so still passes the text check.
+- **Next steps** — Agree on the design for wider footage of people, then push and deploy both together.
+
 ## 2026-12-29 - Let a run follow several people
 
 - Branch `feat/several-subjects`, on top of `fix/footage-time`. The operator approved the selection rules on 2026-12-28.
