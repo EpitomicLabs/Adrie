@@ -11,7 +11,9 @@ render (`docs/research/2026-10-12-stage5a-ocr-trim-research.md`):
   midpoint of a sampling gap (the measuring happens in `ocr.py` through a port);
 - a blur outlasted its text, because one sample stood for seconds of video: captions are read
   again every half second and each window opens and closes with its text (operator, 2026-11-02);
-- half a second still showed a word: each edge is then read out of its gap (operator, 2026-11-03).
+- half a second still showed a word: each edge is then read out of its gap (operator, 2026-11-03);
+- an added band lost its short last line, small enough to pass for a watermark, and its blur
+  began at the trim although the cut may play the source from before it (2026-12-31).
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from adrie_control_plane.assembly.subtitles import (
     _median,
     _plausible_subtitle,
     _similarity,
+    _union,
     editorial_labels,
     norm_text,
 )
@@ -44,6 +47,7 @@ EDGE = 0.005  # a box this close to the frame edge is cut by it
 EDGE_SHARE = 1 / 3  # this share of edge-cut boxes makes a window scene text
 CONSTANT = 0.8  # "the same text" despite OCR noise; distinct captions share less
 OVERLAY_COVERAGE = 0.8  # share of usable samples a constant window must cover to be an overlay
+TOUCHING = 0.5  # an overlay's further line is at most this share of its height away
 INSIDE = 0.01  # tolerance for a box to sit inside a blur region (envelopes are padded)
 SLACK = 1e-6
 FOLLOW_STEP = 0.5
@@ -128,6 +132,56 @@ def sort_windows(frames: Sequence[OcrFrame], verdict: Verdict) -> Windows:
         else:
             captions.append(region)
     return Windows(tuple(captions), tuple(overlays), tuple(dropped))
+
+
+def whole_overlays(
+    frames: Sequence[OcrFrame], verdict: Verdict, windows: Windows
+) -> tuple[Verdict, Windows]:
+    """Each overlay with the lines of its text left outside it, from the first read showing it.
+
+    The classifier drops small steady text as a watermark, which cuts the short last line off a
+    headline; and it reads from the trim on, while a cut may play the source from before it.
+    """
+    usable = sorted((frame for frame in frames if not frame.error), key=lambda f: f.t)
+    shown = [frame for frame in usable if frame.t >= verdict.trim_start - SLACK]
+
+    def held(box: OcrBox, frame: OcrFrame) -> bool:
+        return any(
+            _similarity(box.text, o.text) >= CONSTANT and _iou(box, o) >= 0.45 for o in frame.boxes
+        )
+
+    grown: dict[Region, Region] = {}
+    for region in windows.overlays:
+        bottom = region.y + region.h
+        lines = [box for _, boxes in region_boxes(shown, region) for box in boxes]
+        # Not from line to line: a logo would pass the blur on to a comment above it.
+        further = [
+            box
+            for frame in shown
+            for box in frame.boxes
+            if any(_aligned(line, box) for line in lines)
+            and max(box.y0 - bottom, region.y - box.y1) <= TOUCHING * (box.y1 - box.y0)
+            and sum(held(box, other) for other in shown) >= OVERLAY_COVERAGE * len(shown)
+        ]
+        block = OcrBox("", region.x, region.y, region.x + region.w, bottom)
+        if further:
+            block = _union(block, _envelope(further))
+        start = region.start
+        for index in range(len(usable) - 1, -1, -1):
+            if usable[index].t >= region.start:
+                continue
+            if not held(lines[0], usable[index]):
+                break
+            start = (usable[index - 1].t + usable[index].t) / 2 if index else 0.0
+        grown[region] = Region(
+            block.x0, block.y0, block.x1 - block.x0, block.y1 - block.y0, start, region.end
+        )
+    if not grown:
+        return verdict, windows
+    return (
+        replace(verdict, subtitle_blur=tuple(grown.get(r, r) for r in verdict.subtitle_blur)),
+        replace(windows, overlays=tuple(grown.values())),
+    )
 
 
 def follow_seconds(trim_start: float, duration: float) -> list[float]:

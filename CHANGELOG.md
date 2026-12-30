@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-31 - Blur the whole of a source's headline, for as long as it shows
+
+- Branch `fix/blur-whole-headline`, on top of `fix/no-blank-part`.
+- **Why:** in a rendered draft the last line of the source's own headline could be read under its blur, and for five seconds there was no blur at all, with our caption on top of that headline. Read again, that video shows both causes: the line is in 12 of 12 reads but covers 1.6 % of the frame, and steady text under 2 % passes for a watermark; and the blur window began at the measured trim (2.4 s) while the cut also plays the source from second 0.
+- **Now** (`assembly/refine.py`, `assembly/ocr.py`, `domain/studio_layout.py`) a steady band takes in the lines of its own text left outside it (in line with it and at most half a line away), its window opens with the first read that shows it, and the import keeps that opening instead of moving it to the trim.
+- **Measured** on the reads of all 27 stored main videos, 7 of them with such a band: three bands gain a last line and one of those opens at 0; one more changes by less than a thousandth of the frame; three stay as they were. A first version went on from line to line and covered a viewer's comment above a logo in one of the 27, so it was narrowed.
+- **Checked:** four new tests and one changed one, seen failing first; full Python suite, 7,117 collected, 0 failed; Ruff clean.
+- **Rollback:** the image before. No migration; a stored draft keeps the blur it was imported with.
+- **Next steps:** deploy to the VPS (worker and api), then the operator tries it; merge after #244 to #249.
+
 ## 2026-12-30 - No black part when a clip is left out, and photos of the post shown whole
 
 - Branch `fix/no-blank-part`, on top of `fix/rewrite-from-previous-script`.

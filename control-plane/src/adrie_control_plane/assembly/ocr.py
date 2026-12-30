@@ -40,6 +40,7 @@ from adrie_control_plane.assembly.refine import (
     retrim,
     settle,
     sort_windows,
+    whole_overlays,
     without_trim,
 )
 from adrie_control_plane.assembly.subtitles import (
@@ -191,7 +192,7 @@ async def analyze_main_ocr(
         verdict = without_trim(verdict)
     elif tracker is not None:
         verdict, refined = await _measure_trim(video, read, verdict, tracker)
-    windows = sort_windows(read, verdict)
+    verdict, windows = whole_overlays(read, verdict, sort_windows(read, verdict))
     confirmed = await _confirm(windows, images, judge) if windows.captions else None
     if follow and windows.captions and confirmed is not False:
         verdict, windows = await _follow_text(

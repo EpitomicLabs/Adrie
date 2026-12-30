@@ -133,8 +133,9 @@ def clip_regions(
 ) -> list[ClipBlurRegion]:
     """Detected regions in source frames for a clip that starts `trim_frames` into its source.
 
-    A window that ends at or before the trim is dropped; one that starts before it is
-    clamped to it. A region without a window covers the whole clip.
+    A window that ends at or before the trim is dropped; one that starts before it keeps its
+    start, for a cut may play the source from before the trim. A region without a window
+    covers the whole clip.
     """
     kept: list[ClipBlurRegion] = []
     for region in regions:
@@ -151,5 +152,5 @@ def clip_regions(
         start, end = round(region.start * fps), round(region.end * fps)
         if end <= trim_frames or end <= start:
             continue
-        kept.append(ClipBlurRegion(**box, from_frame=max(start, trim_frames), to_frame=end))
+        kept.append(ClipBlurRegion(**box, from_frame=start, to_frame=end))
     return kept

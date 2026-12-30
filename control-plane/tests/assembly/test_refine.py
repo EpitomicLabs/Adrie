@@ -17,6 +17,7 @@ from adrie_control_plane.assembly.refine import (
     retrim,
     settle,
     sort_windows,
+    whole_overlays,
     without_trim,
 )
 from adrie_control_plane.assembly.subtitles import OcrBox, OcrFrame, Region, Verdict
@@ -58,6 +59,64 @@ def test_a_band_in_every_sample_is_an_overlay() -> None:
 
     assert windows.overlays == (BAND_REGION,)
     assert not windows.captions and not windows.dropped
+
+
+# wf_131353a4 (2026-12-30): a repost's three-line headline under its logo. The third line covers
+# 1.6% of the frame, so the classifier took it for a watermark and only two lines were blurred.
+LOGO = OcrBox("NEWSROOM", 0.582, 0.707, 0.815, 0.742)
+HEADLINE = (
+    OcrBox("Beli 4 tiket kereta subsidi", 0.215, 0.759, 0.775, 0.802),
+    OcrBox("buat 2 orang, penumpang", 0.21, 0.812, 0.787, 0.863),
+    OcrBox("ini tuai sorotan.", 0.212, 0.867, 0.564, 0.913),
+)
+COMMENT = OcrBox("hampir tiap menit", 0.21, 0.67, 0.404, 0.7)
+WATERMARK = OcrBox("TikTok", 0.861, 0.829, 0.992, 0.863)
+CREDIT = OcrBox("Video: someone", 0.6, 0.966, 0.963, 0.988)
+TWO_LINES = Region(0.19, 0.743, 0.618, 0.137, 2.4, 39.1)
+
+
+def test_an_overlay_grows_over_the_small_last_line_of_its_text() -> None:
+    # The first read of the rendered part misses the last line; the others hold it.
+    others = (COMMENT, LOGO, WATERMARK, CREDIT)
+    whole = (*HEADLINE, *others)
+    read = frames(*[whole] * 3, (*HEADLINE[:2], *others), *[whole] * 8)
+    first = verdict(TWO_LINES, trim=2.4)
+    grown, windows = whole_overlays(read, first, sort_windows(read, first))
+
+    [region] = windows.overlays
+    assert grown.subtitle_blur == (region,)
+    assert region.y + region.h >= HEADLINE[2].y1
+    # The logo over it is not its text, and would lead on to the viewer's comment above.
+    assert region.y == TWO_LINES.y
+    assert region.x + region.w < WATERMARK.x0 and region.y + region.h < CREDIT.y0
+
+
+def test_an_overlay_seen_before_the_trim_is_blurred_there_too() -> None:
+    # The cut may play the source from before the trim (edoc_38f59e0d, second 20).
+    read = frames(*[HEADLINE] * 12)
+    first = verdict(TWO_LINES, trim=2.4)
+    [region] = whole_overlays(read, first, sort_windows(read, first))[1].overlays
+    assert region.start == 0.0
+
+    late = frames(*[()] * 2, *[HEADLINE] * 10)
+    [region] = whole_overlays(late, first, sort_windows(late, first))[1].overlays
+    assert region.start == 1.5
+
+
+def test_a_line_that_comes_and_goes_beside_an_overlay_is_not_part_of_it() -> None:
+    passing = OcrBox("apalagi buat tiduran", 0.215, 0.92, 0.779, 0.96)
+    read = frames(*[(*HEADLINE[:2],)] * 9, *[(*HEADLINE[:2], passing)] * 3)
+    first = verdict(TWO_LINES, trim=2.4)
+    [region] = whole_overlays(read, first, sort_windows(read, first))[1].overlays
+    assert region.y + region.h < passing.y1
+
+
+def test_captions_are_left_as_they_are() -> None:
+    read = frames(*[(OcrBox(text, 0.2, 0.7, 0.8, 0.74),) for text in CAPTIONS])
+    first = verdict(Region(0.18, 0.68, 0.64, 0.08, 0.0, 39.1))
+    windows = sort_windows(read, first)
+    assert windows.captions
+    assert whole_overlays(read, first, windows) == (first, windows)
 
 
 def test_constant_text_in_part_of_the_video_is_scene_text() -> None:
