@@ -208,29 +208,28 @@ def _photo(sitting: Sitting) -> bytes | None:
     """The face and shoulders in a white frame; None when somebody else would be in it."""
     height, width = sitting.image.shape[:2]
     x, y, w, h = sitting.face
-    for reach in (3.0, 2.2):
-        side = int(min(reach * h, height, width))
-        left = int(np.clip(x + w / 2 - side / 2, 0, width - side))
-        top = int(np.clip(y + h / 2 - 0.45 * side, 0, height - side))
-        if any(
-            max(0.0, min(a + c, left + side) - max(a, left))
-            * max(0.0, min(b + d, top + side) - max(b, top))
-            > 0.25 * c * d
-            for a, b, c, d in sitting.others
-        ):
-            continue
-        rim, corner = 10, 22
-        photo = np.full((PHOTO, PHOTO, 3), 255, dtype=np.uint8)
-        photo[rim:-rim, rim:-rim] = cv2.resize(
-            sitting.image[top : top + side, left : left + side],
-            (PHOTO - 2 * rim, PHOTO - 2 * rim),
-            interpolation=cv2.INTER_CUBIC if side < PHOTO else cv2.INTER_AREA,
-        )
-        alpha = np.zeros((PHOTO, PHOTO), dtype=np.uint8)
-        cv2.rectangle(alpha, (corner, 0), (PHOTO - 1 - corner, PHOTO - 1), 255, -1)
-        cv2.rectangle(alpha, (0, corner), (PHOTO - 1, PHOTO - 1 - corner), 255, -1)
-        for cx in (corner, PHOTO - 1 - corner):
-            for cy in (corner, PHOTO - 1 - corner):
-                cv2.circle(alpha, (cx, cy), corner, 255, -1, cv2.LINE_AA)
-        return _canvas(photo.astype(np.float32), alpha.astype(np.float32) / 255.0)
-    return None
+    # Wider than this the neighbours come in, and the face is lost at this size.
+    side = int(min(2.2 * h, height, width))
+    left = int(np.clip(x + w / 2 - side / 2, 0, width - side))
+    top = int(np.clip(y + h / 2 - 0.45 * side, 0, height - side))
+    if any(
+        max(0.0, min(a + c, left + side) - max(a, left))
+        * max(0.0, min(b + d, top + side) - max(b, top))
+        > 0.25 * c * d
+        for a, b, c, d in sitting.others
+    ):
+        return None
+    rim, corner = 10, 22
+    photo = np.full((PHOTO, PHOTO, 3), 255, dtype=np.uint8)
+    photo[rim:-rim, rim:-rim] = cv2.resize(
+        sitting.image[top : top + side, left : left + side],
+        (PHOTO - 2 * rim, PHOTO - 2 * rim),
+        interpolation=cv2.INTER_CUBIC if side < PHOTO else cv2.INTER_AREA,
+    )
+    alpha = np.zeros((PHOTO, PHOTO), dtype=np.uint8)
+    cv2.rectangle(alpha, (corner, 0), (PHOTO - 1 - corner, PHOTO - 1), 255, -1)
+    cv2.rectangle(alpha, (0, corner), (PHOTO - 1, PHOTO - 1 - corner), 255, -1)
+    for cx in (corner, PHOTO - 1 - corner):
+        for cy in (corner, PHOTO - 1 - corner):
+            cv2.circle(alpha, (cx, cy), corner, 255, -1, cv2.LINE_AA)
+    return _canvas(photo.astype(np.float32), alpha.astype(np.float32) / 255.0)

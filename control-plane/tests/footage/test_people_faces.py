@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from adrie_control_plane.footage.adapters.faces import FaceReader
+from adrie_control_plane.footage.adapters.faces import FaceReader, crowded
 from adrie_control_plane.footage.faces import EMBEDDING_DIM, Face, decode_template
 from adrie_control_plane.footage.people import SeenIn, faces_of_story, is_person
 
@@ -67,7 +67,17 @@ def test_the_best_frames_come_first_and_not_all_from_one_moment() -> None:
 
     assert [frame.at for frame in frames][:2] == [10.0, 15.0]
     assert 11.0 not in [frame.at for frame in frames]
-    assert len(frames) == 5
+    assert len(frames) == 8
+
+
+def test_a_face_beside_another_makes_a_poor_picture() -> None:
+    """Of 40 frames with a face within two face heights one gave a clean cut-out, of 77 with
+    none within three 17 did (26 people in 16 videos, 2026-12-31)."""
+    face = (100.0, 100.0, 40.0, 50.0)
+
+    assert crowded(face, [(190.0, 100.0, 40.0, 50.0)])
+    assert not crowded(face, [(210.0, 100.0, 40.0, 50.0), (100.0, 210.0, 40.0, 50.0)])
+    assert not crowded(face, [])
 
 
 def test_at_most_eight_faces_are_offered() -> None:

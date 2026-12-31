@@ -21,7 +21,7 @@ from adrie_control_plane.footage.faces import (
 )
 
 MAX_FACES = 8
-MAX_FRAMES = 5
+MAX_FRAMES = 8
 #: Two frames closer than this show the same pose.
 APART = 2.0
 #: Seconds of one file never run into the next file's.

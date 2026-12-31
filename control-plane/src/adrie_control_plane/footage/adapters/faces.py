@@ -44,6 +44,14 @@ def similarity(source: np.ndarray, target: np.ndarray) -> np.ndarray:
     return np.hstack([scale * rotation, shift[:, None]]).astype(np.float32)
 
 
+def crowded(box: tuple[float, ...], others: list[tuple[float, ...]]) -> bool:
+    """Whether another face is so close that its owner touches this one's picture."""
+    x, y, w, h = box
+    return any(
+        max(abs(a + c / 2 - x - w / 2), abs(b + d / 2 - y - h / 2)) < 2 * h for a, b, c, d in others
+    )
+
+
 def _quality(row: np.ndarray, crop: np.ndarray, width: int) -> float:
     """How good a picture this face would make: large, sharp, turned to the camera, and with
     room for the hair and shoulders (spec 2026-12-31)."""
@@ -148,6 +156,8 @@ class FaceReader:
             return []
         faces = []
         for crop, quality, box in crops:
+            if crowded(box, [other for _, _, other in crops if other is not box]):
+                quality *= 0.2
             # The buffalo_l export fixes its batch at one face.
             blob = cv2.dnn.blobFromImage(
                 crop, 1 / 127.5, (CROP_SIZE, CROP_SIZE), (127.5, 127.5, 127.5), swapRB=True

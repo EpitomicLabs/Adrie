@@ -130,5 +130,18 @@ def test_a_photo_with_another_face_in_it_shows_nobody(sitting: Sitting) -> None:
     assert PersonCutter(Path("/nonexistent")).picture([crowded]) is None
 
 
+def test_a_photo_holds_the_shoulders_and_not_the_neighbour() -> None:
+    """The neighbour's face lies outside the square, and so do their hair and clothes."""
+    image = np.full((720, 1280, 3), 90, dtype=np.uint8)
+    image[:, 770:] = (0, 0, 255)
+    face, neighbour = (580.0, 260.0, 100.0, 120.0), (800.0, 260.0, 100.0, 120.0)
+
+    made = PersonCutter(Path("/nonexistent")).picture([Sitting(image, face, [neighbour])])
+
+    assert made is not None and made.framed
+    shown = cv2.imdecode(np.frombuffer(made.png, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert not ((shown[..., 2] > 200) & (shown[..., 1] < 60) & (shown[..., 3] > 250)).any()
+
+
 def test_no_frame_makes_no_picture() -> None:
     assert PersonCutter(Path("/nonexistent")).picture([]) is None
