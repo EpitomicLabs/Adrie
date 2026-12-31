@@ -83,8 +83,11 @@ Switch the style value off. Stored fields the older version does not know must b
 - **When a cut-out is clean:** a score of at least 0.94, one shape around the chosen face, no other face in it, no missing shoulder and no side cut straight by the edge of the frame. Chosen on 101 labelled frames of 39 videos: it accepts 19, of which 18 were good by one person's eye. A score of 0.90 lets four bad ones through.
 - **Which frames are tried:** eight per person instead of five, and those with room around the person first. Of 40 frames with another face within two face heights one could be cut clean, of 77 with none within three 17 could (26 people in 16 videos).
 - **The framed photo** is a square of 2.2 face heights. A wider one let the neighbours in.
-- **Faces are read while the script is written**, so nobody waits for them. The card says so while it lasts. The worker does one thing at a time, so the reading stops by itself as soon as the script is approved.
+- **Faces are read while the script is written**, on a queue of their own (`adrie-narration-faces`), so an approval, a cancel or another story's run never waits for them. The card says so while it lasts, and the reading stops at the next file once the script is approved.
+- **The first faces stay.** A choice is a place in their list, so a repeated reading must not change it under a name.
 - **Every other name in the story is known as blocked**, also those of accused people, children and companies. A word that two names share shows nobody.
 - **A sentence that accuses somebody shows nobody in it**, whatever the run knew of them.
+- **Children:** an age under 18 or "underage" anywhere in what the run wrote is enough, and of a victim the whole description counts. A name the script itself tells as a child's is not asked about. On 66 stored people and 135 spoken names these stricter rules changed nothing.
+- **A spoken word that fits two names is nobody's**, also when one name only ends like the other.
 - **The number of chosen pictures stands beside the approval**, because a long script hides the faces below it.
 - **Way back:** `scripts/ops/person-cutouts-rollback.sql`. The version before reads a draft with people in it as it is, and refuses a saved style with the new value until the script has run. A narration that waits for approval must be finished or cancelled first.
