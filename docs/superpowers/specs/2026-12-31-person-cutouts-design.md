@@ -1,7 +1,7 @@
 # Show the person when the voice names them
 
 Date: 2026-12-31. Size: a project. Item 5 of the roadmap branch of 2026-12-31. The operator compared two versions of one stream story that differ only in this and chose the one with cut-outs.
-Not approved yet, nothing built.
+Approved by the operator on 2026-12-31, to be built up to a local commit. What changed while building is at the end.
 
 ## Why
 
@@ -62,7 +62,7 @@ People in this story
 |---|---|---|
 | Faces of the story | groups faces with their best pictures | `footage/faces.py` |
 | Choice | stores name to face for one draft | the materials of the draft |
-| Picture maker | cut-out or framed photo as a PNG | BiRefNet through `onnxruntime`, both new only as a model file |
+| Picture maker | cut-out or framed photo as a PNG | SAM 2.1 small through `onnxruntime`, new only as a model file |
 | Placement | puts the clips at the spoken names | word times of the voice, `moves` of a clip |
 
 A failure in any part leaves the video as it is today and is logged. The feature is a switch of the style, on in Style A and off in Style B until it has an example.
@@ -76,3 +76,15 @@ Switch the style value off. Stored fields the older version does not know must b
 - The operator confirms each face. It is one more look, and it is the only way measured so far that cannot show the wrong person by itself.
 - The framed photo as the second choice, instead of a heavier tool that separates touching people. SAM 2.1 (Apache 2.0) could do that later; it was not tried.
 - No name label next to the picture, because the caption already shows the name at that moment.
+
+## What changed while building
+
+- **SAM 2.1 small instead of BiRefNet.** On the server BiRefNet needed 5.5 to 6.8 GB and was stopped at a limit of 6 GB. SAM 2.1 small (Apache 2.0, 185 MB) peaks at 1.3 GB and takes 2.9 to 3.9 seconds per picture with two processors. It is also told where the other faces are, which BiRefNet cannot be.
+- **When a cut-out is clean:** a score of at least 0.94, one shape around the chosen face, no other face in it, no missing shoulder and no side cut straight by the edge of the frame. Chosen on 101 labelled frames of 39 videos: it accepts 19, of which 18 were good by one person's eye. A score of 0.90 lets four bad ones through.
+- **Which frames are tried:** eight per person instead of five, and those with room around the person first. Of 40 frames with another face within two face heights one could be cut clean, of 77 with none within three 17 could (26 people in 16 videos).
+- **The framed photo** is a square of 2.2 face heights. A wider one let the neighbours in.
+- **Faces are read while the script is written**, so nobody waits for them. The card says so while it lasts. The worker does one thing at a time, so the reading stops by itself as soon as the script is approved.
+- **Every other name in the story is known as blocked**, also those of accused people, children and companies. A word that two names share shows nobody.
+- **A sentence that accuses somebody shows nobody in it**, whatever the run knew of them.
+- **The number of chosen pictures stands beside the approval**, because a long script hides the faces below it.
+- **Way back:** `scripts/ops/person-cutouts-rollback.sql`. The version before reads a draft with people in it as it is, and refuses a saved style with the new value until the script has run. A narration that waits for approval must be finished or cancelled first.
