@@ -63,6 +63,23 @@ async def ask(planner: PlannerModel, cards: bytes | None = b"cards") -> list[Phr
     )
 
 
+async def test_a_plan_gets_longer_than_a_short_question() -> None:
+    """A 13-minute video's plan took 62 seconds to answer, past the 45 every call had
+    (2026-12-31); the hold and caption questions keep those."""
+    waits: list[float] = []
+
+    def seen(request: httpx.Request) -> httpx.Response:
+        waits.append(request.extensions["timeout"]["read"])
+        return answer(GOOD)
+
+    planner = PlannerModel(
+        "key", "cheap/model", None, client=httpx.AsyncClient(transport=httpx.MockTransport(seen))
+    )
+    await ask(planner)
+    await planner.answer([{"type": "text", "text": "?"}], "system")
+    assert waits == [90.0, 45.0]
+
+
 async def test_body_carries_the_trial_settings_and_the_images() -> None:
     recorder = Recorder([answer(GOOD)])
     await ask(model(recorder))
@@ -128,20 +145,6 @@ async def test_no_card_sheet_sends_only_the_shot_sheets() -> None:
 
 
 # Deferred minors fixed (operator, 2026-11-13).
-async def test_an_attempt_has_a_short_timeout() -> None:
-    seen: list[float] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.extensions["timeout"]["read"])
-        return answer(GOOD)
-
-    planner = PlannerModel(
-        "key", "cheap/model", None, client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    )
-    await ask(planner)
-    assert seen == [45.0]
-
-
 async def test_a_hung_model_hands_over_to_the_fallback_at_once() -> None:
     models: list[str] = []
 

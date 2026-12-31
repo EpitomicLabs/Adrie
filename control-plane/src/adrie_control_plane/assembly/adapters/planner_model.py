@@ -25,8 +25,10 @@ from adrie_control_plane.domain.skills import with_skills
 logger = logging.getLogger(__name__)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-#: Per attempt: a hung model must leave room for the fallback inside the 180 s deadline.
 TIMEOUT_SECONDS = 45.0
+#: A plan's, per attempt: a 13-minute video's 283 shots took 62 seconds to answer (2026-12-31).
+#: A hung model still leaves the fallback part of the planner's 180.
+PLAN_TIMEOUT_SECONDS = 90.0
 ATTEMPTS = 3
 BACKOFF_SECONDS = (5.0, 15.0)
 BUSY = frozenset({429, 502, 503})
@@ -215,17 +217,19 @@ class PlannerModel:
         content = _content(sources, sheets, cards, script, phrases)
         rules = f"{PLANNER_RULES}\n{PHOTO_RULE}" if photos else PLANNER_RULES
         system = f"{with_skills(rules, skill_notes)}\n\n{ANSWER_CONTRACT}"
-        raw = await self.answer(content, system)
+        raw = await self.answer(content, system, PLAN_TIMEOUT_SECONDS)
         return _clamp(raw, {p.phrase_id for p in phrases}, shot_ids, card_ids)
 
-    async def answer(self, content: list[dict[str, Any]], system: str) -> dict[str, Any]:
+    async def answer(
+        self, content: list[dict[str, Any]], system: str, timeout: float = TIMEOUT_SECONDS
+    ) -> dict[str, Any]:
         """The first model's JSON answer; PlannerUnavailable when none gives one."""
-        client = self._client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
+        client = self._client or httpx.AsyncClient(timeout=timeout)
         try:
             for index, model in enumerate(self._models):
                 if index:
                     logger.warning("planner fallback model used model=%s", model)
-                raw = await self._answer(client, model, content, system)
+                raw = await self._answer(client, model, content, system, timeout)
                 if raw is not None:
                     self.model_used = model
                     return raw
@@ -240,10 +244,11 @@ class PlannerModel:
         model: str,
         content: list[dict[str, Any]],
         system: str = SYSTEM_PROMPT,
+        timeout: float = TIMEOUT_SECONDS,
     ) -> dict[str, Any] | None:
         for attempt in range(ATTEMPTS):
             try:
-                return await self._once(client, model, content, system)
+                return await self._once(client, model, content, system, timeout)
             except _Failed as failed:
                 if not failed.busy:
                     return None
@@ -258,6 +263,7 @@ class PlannerModel:
         model: str,
         content: list[dict[str, Any]],
         system: str = SYSTEM_PROMPT,
+        timeout: float = TIMEOUT_SECONDS,
     ) -> dict[str, Any]:
         body = {
             "model": model,
@@ -277,7 +283,7 @@ class PlannerModel:
                 f"{self._base_url}/chat/completions",
                 json=body,
                 headers={"Authorization": f"Bearer {self._key}"},
-                timeout=TIMEOUT_SECONDS,
+                timeout=timeout,
             )
         except httpx.TimeoutException as error:
             # Hung, not busy: retrying the same model would spend the deadline.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -432,6 +433,35 @@ async def test_the_planner_is_told_who_is_on_screen_in_each_shot() -> None:  # s
     assert "WHO IS ON SCREEN IN EACH SHOT:" in lines
     assert f"- {footage[0].shot_id} (F1): Denny Sumargo" in lines
     assert f"- {footage[1].shot_id} (F1): other people" in lines
+
+
+async def test_faces_are_read_while_the_pictures_are_taken() -> None:
+    """One after the other they took 100 of the planner's 180 seconds on a 13-minute video, and
+    the draft got no plan (2026-12-31)."""
+    both = threading.Barrier(2, timeout=2)
+    first = iter([True])
+
+    class Reader(Faces):
+        def faces(self, path: Path, *window: float) -> list[Any]:
+            if next(first, False):
+                both.wait()
+            return super().faces(path, *window)
+
+    async def taking(video: Path, spans: Any, ffmpeg: str, directory: Path) -> list[Path]:
+        if "MAIN" in directory.name:
+            await asyncio.to_thread(both.wait)
+        return await frames(video, spans, ffmpeg, directory)
+
+    async def people(_project: str, _document: str) -> list[str]:
+        return ["Saeful"]
+
+    model = Model([PhraseAnswer("P1", ["S3"], None, "terlihat")])
+    built = Planner(
+        Store(), Fetcher(), model, "ffmpeg", "ffprobe", detect=Detect(), frames=taking,
+        faces=Reader(), people=people,
+    )  # fmt: skip
+    await built.plan("project_001", DOC, draft(), MATERIALS, [voice("main", "Podcast Densu")])
+    assert "WHO IS ON SCREEN" in model.calls[0]["sources"]
 
 
 async def test_no_card_names_no_block() -> None:
