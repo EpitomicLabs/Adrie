@@ -14,6 +14,8 @@ from adrie_control_plane.footage.faces import DETECT_SCORE, FACE_FPS, MIN_FACE, 
 FACE_FILES = ("yunet.onnx", "arcface.onnx")
 CROP_SIZE = 112
 THUMB_SIZE = 96
+#: YuNet finds faces up to about 300 px; a photo from a camera holds far larger ones.
+PHOTO_SIDE = 1280
 # Where ArcFace expects the eyes, nose and mouth corners in its 112 px crop (InsightFace).
 ARCFACE_POINTS = np.array(
     [
@@ -109,6 +111,26 @@ class FaceReader:
         finally:
             capture.release()
 
+    def frame(self, path: Path, at: float) -> tuple[np.ndarray | None, list[Face]]:
+        """One frame of a video, or a photo, with the faces in it; None when it cannot be read."""
+        import cv2
+
+        image = cv2.imread(str(path))
+        if image is None:
+            capture = cv2.VideoCapture(str(path))
+            try:
+                capture.set(cv2.CAP_PROP_POS_MSEC, at * 1000.0)
+                image = capture.read()[1]
+            finally:
+                capture.release()
+        elif (longest := max(image.shape[:2])) > PHOTO_SIDE:
+            shrink = PHOTO_SIDE / longest
+            image = cv2.resize(image, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
+        if image is None:
+            return None, []
+        detector = cv2.FaceDetectorYN.create(self._yunet, "", (320, 320), DETECT_SCORE)
+        return image, self._frame_faces(detector, image, at)
+
     def _frame_faces(self, detector: object, frame: np.ndarray, at: float) -> list[Face]:
         import cv2
 
@@ -121,11 +143,11 @@ class FaceReader:
                 continue
             matrix = similarity(row[4:14].reshape(5, 2).astype(np.float32), ARCFACE_POINTS)
             crop = cv2.warpAffine(frame, matrix, (CROP_SIZE, CROP_SIZE))
-            crops.append((crop, _quality(row, crop, width)))
+            crops.append((crop, _quality(row, crop, width), tuple(float(v) for v in row[:4])))
         if not crops:
             return []
         faces = []
-        for crop, quality in crops:
+        for crop, quality, box in crops:
             # The buffalo_l export fixes its batch at one face.
             blob = cv2.dnn.blobFromImage(
                 crop, 1 / 127.5, (CROP_SIZE, CROP_SIZE), (127.5, 127.5, 127.5), swapRB=True
@@ -140,6 +162,7 @@ class FaceReader:
                     crop=thumb,
                     at=at,
                     quality=quality,
+                    box=box,
                 )
             )
         return faces

@@ -37,6 +37,7 @@ class Face:
     crop: bytes = b""  # a small JPEG, shown when the operator chooses the subject
     at: float = 0.0  # the exact second in the file
     quality: float = 0.0  # larger, sharper and more frontal is higher
+    box: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # x, y, width, height
 
 
 @dataclass(frozen=True)
