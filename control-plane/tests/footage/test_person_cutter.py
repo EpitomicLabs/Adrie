@@ -80,14 +80,16 @@ def _models(name: str) -> Path:
     return Path(value)
 
 
+def _sitting(at: float) -> Sitting:
+    reader = FaceReader(_models("ADRIE_TEST_FACE_MODELS_DIR"))
+    frame, faces = reader.frame(FACES / "other_person.mp4", at)
+    [face] = faces
+    return Sitting(frame, face.box, [])
+
+
 @pytest.fixture(scope="module")
 def sitting() -> Sitting:
-    reader = FaceReader(_models("ADRIE_TEST_FACE_MODELS_DIR"))
-    clip = FACES / "main_subject.mp4"
-    best = max(reader.faces(clip), key=lambda face: face.quality)
-    frame, faces = reader.frame(clip, best.at)
-    face = max(faces, key=lambda face: float(face.embedding @ best.embedding))
-    return Sitting(frame, face.box, [other.box for other in faces if other is not face])
+    return _sitting(0.0)
 
 
 def _alpha(png: bytes) -> np.ndarray:
@@ -99,7 +101,9 @@ def _alpha(png: bytes) -> np.ndarray:
 def test_a_person_stands_free_in_the_middle_of_a_transparent_canvas(sitting: Sitting) -> None:
     cutter = PersonCutter(_models("ADRIE_TEST_CUTOUT_MODELS_DIR"))
 
-    made = cutter.picture([sitting])
+    # At 2.0 s the side of the picture cuts the person off, so the next frame is taken.
+    assert cutter._cut(_sitting(2.0)) is None
+    made = cutter.picture([_sitting(2.0), sitting])
 
     assert made is not None and not made.framed
     alpha = _alpha(made.png)

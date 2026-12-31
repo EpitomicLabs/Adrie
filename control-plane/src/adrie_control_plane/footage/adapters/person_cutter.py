@@ -27,11 +27,14 @@ CANVAS = (1080, 1920)
 HEIGHT = 590
 MAX_WIDTH = 620
 PHOTO = 440
-#: The model's own score: wrong and hazy masks stayed below it in the trial of 2026-12-31.
-MIN_SCORE = 0.90
+#: The model's own score. On 101 frames of 39 source videos (2026-12-31) this and the rules of
+#: `is_clean` took 19 masks, 18 of them good; at 0.90 it was 23 with 4 bad ones.
+MIN_SCORE = 0.94
 #: From the top of the face to where the bust ends, in face heights.
 BUST = 3.6
 _SIDE = 1024
+#: Where the outline is drawn: a little inside the mask, so no rim of the background shows.
+_EDGE = 0.8
 _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -66,7 +69,7 @@ def is_clean(score: float, mask: np.ndarray, face: Box, others: Sequence[Box]) -
         return False
     if any(_inner(mask, other) > 0.15 for other in others):
         return False
-    height, width = mask.shape
+    height = len(mask)
     if max(mask[:, 0].sum(), mask[:, -1].sum()) > 0.02 * height or mask[0].any():
         return False
     _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
@@ -75,6 +78,20 @@ def is_clean(score: float, mask: np.ndarray, face: Box, others: Sequence[Box]) -
     _, y, w, h = face
     chest = mask[min(height - 1, int(y + 1.9 * h))]
     return bool(chest.sum() >= 1.6 * w)
+
+
+def _without_holes(logits: np.ndarray) -> np.ndarray:
+    """Small holes inside the outline filled, such as the glass of spectacles."""
+    outside = (logits < 2 * _EDGE).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(outside, connectivity=4)
+    small = 0.02 * (outside.size - outside.sum())
+    height, width = outside.shape
+    filled = logits.copy()
+    for label in range(1, len(stats)):
+        x, y, w, h, area = stats[label]
+        if area < small and x > 0 and y > 0 and x + w < width and y + h < height:
+            filled[labels == label] = 5.0
+    return filled
 
 
 def _canvas(picture: np.ndarray, alpha: np.ndarray) -> bytes:
@@ -150,9 +167,8 @@ class PersonCutter:
         if grow > 1:
             picture += 0.5 * (picture - cv2.GaussianBlur(picture, (0, 0), 2.2))
         picture = picture.clip(0, 255)
-        # A steep edge just inside the outline: no haze, no rim of the background.
         edge = cv2.resize(logits, size, interpolation=cv2.INTER_CUBIC)
-        alpha = 1.0 / (1.0 + np.exp(-3.0 * (edge - 0.8).clip(-10, 10)))
+        alpha = 1.0 / (1.0 + np.exp(-3.0 * (edge - _EDGE).clip(-10, 10)))
         foot = np.clip((size[1] - np.arange(size[1])) / 10.0, 0, 1)[:, None]
         return _canvas(picture, (alpha * foot).astype(np.float32))
 
@@ -182,7 +198,10 @@ class PersonCutter:
             },
         )
         best = int(scores[0, 0].argmax())
-        return float(scores[0, 0][best]), masks[0, 0][best]
+        # The raw mask carries a fine dot pattern where the model is unsure.
+        return float(scores[0, 0][best]), _without_holes(
+            cv2.GaussianBlur(masks[0, 0][best], (0, 0), 1.2)
+        )
 
 
 def _photo(sitting: Sitting) -> bytes | None:
@@ -194,7 +213,9 @@ def _photo(sitting: Sitting) -> bytes | None:
         left = int(np.clip(x + w / 2 - side / 2, 0, width - side))
         top = int(np.clip(y + h / 2 - 0.45 * side, 0, height - side))
         if any(
-            left < a + c / 2 < left + side and top < b + d / 2 < top + side
+            max(0.0, min(a + c, left + side) - max(a, left))
+            * max(0.0, min(b + d, top + side) - max(b, top))
+            > 0.25 * c * d
             for a, b, c, d in sitting.others
         ):
             continue
