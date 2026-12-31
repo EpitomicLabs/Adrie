@@ -556,3 +556,17 @@ test("an unavailable face has a specific refusal", async () => {
   await panel.submit();
   expect(screen.getByRole("alert").textContent).toContain("face");
 });
+
+test("beside the approval stands how many people have a picture", () => {
+  // The faces lie below the script, so a long one hides them until the operator scrolls.
+  const people = { names: ["Andi", "Budi"], faces: [{ face_id: 7, seconds: 12, image: "/face.jpg" }] };
+  const panel = (state: NarrationState) => <ScriptPanel client={client() as never} projectId="p" documentId="edoc_1" state={state} onChange={() => {}} />;
+  const view = render(panel({ ...awaiting, people }));
+
+  expect(screen.getByText("Pictures chosen: 0 of 2 people")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("radio", { name: /Face 1/ })[0]);
+  expect(screen.getByText("Pictures chosen: 1 of 2 people")).toBeTruthy();
+
+  view.rerender(panel({ ...awaiting, people: { ...people, faces: [] } }));
+  expect(screen.queryByText(/Pictures chosen/)).toBeNull();
+});

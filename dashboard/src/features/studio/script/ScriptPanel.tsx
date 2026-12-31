@@ -327,6 +327,11 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
               <span className="text-faint">{estimate.usd == null ? t("studio.narration.unpriced") : t("studio.narration.price", { usd: ((estimate.usd * characters) / (estimate.characters || 1)).toFixed(4) })}</span>
             </p>
           ) : null}
+          {state.people?.faces?.length ? (
+            <p className="text-xs text-muted-ink">
+              {t("studio.narration.people.count", { n: Object.keys(chosenPeople).length, total: state.people.names.length })}
+            </p>
+          ) : null}
           {refusalNote}
           <Button type="button" disabled={busy || customEmpty} size="sm"
             onClick={() => act(() => client.decideNarration(projectId, documentId, approveBody))}>
