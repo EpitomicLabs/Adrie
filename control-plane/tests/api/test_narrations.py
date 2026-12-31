@@ -9,11 +9,12 @@ import httpx
 import pytest
 
 from adrie_control_plane.api import create_app
-from adrie_control_plane.application.narrations import NarrationService
+from adrie_control_plane.application.narrations import NarrationRefused, NarrationService
 from adrie_control_plane.config import Settings
 from adrie_control_plane.domain.edit_document_v2 import EditDocumentV2
 from adrie_control_plane.domain.narration import (
     ACTIVE_STATUSES,
+    NarrationDecision,
     NarrationInProgress,
     NarrationPreset,
     NarrationPresetConflict,
@@ -641,3 +642,69 @@ async def test_the_again_opening_is_refused_once_its_clip_is_no_longer_context()
     # The usual opening, what the operator types and a rejection need no earlier clip.
     for body in ({}, {"opening": "Taksi hijau berulah lagi"}, {"decision": "reject"}):
         assert (await decide(RuntimeError(), body))[0].status_code == 202
+
+
+def _asked(**fields: Any) -> NarrationState:
+    from adrie_control_plane.domain.people import PeopleChoice, PersonFace
+
+    faces = [
+        PersonFace(face_id=n, seconds=9 - n, image="data:image/jpeg;base64,AA") for n in (0, 1)
+    ]
+    return NarrationState(
+        document_id="edoc_abc123",
+        workflow_id="narration/edoc_abc123/1",
+        status="awaiting_approval",
+        script=NarrationScript(beats=[ScriptBeat(beat="main", text="Mira ketemu Tara.")]),
+        people=PeopleChoice(**{"names": ["Mira", "Tara"], "faces": faces, **fields}),
+    )
+
+
+class PeopleStore(Store):
+    chosen: dict[str, int] | None = None
+
+    async def claim(self, *args: Any, people: dict[str, int] | None = None, **rest: Any) -> bool:
+        self.chosen = people
+        return await super().claim(*args, **rest)
+
+
+def _people_service(store: Store, gateway: Any) -> NarrationService:
+    return NarrationService(
+        store=store, documents=None, source_run=None, preferences=None, gateway=gateway
+    )
+
+
+class Decisions:
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+
+    async def decide(self, workflow_id: str, decision: Any) -> None:
+        self.sent.append(decision)
+
+
+async def test_the_faces_chosen_for_names_are_kept_with_the_approval() -> None:
+    store, gateway = PeopleStore(), Decisions()
+    store.state = _asked()
+    decision = NarrationDecision(decision="approve", people={"Tara": 1})
+
+    await _people_service(store, gateway).decide("project_001", "edoc_abc123", decision)
+
+    assert store.chosen == {"Tara": 1}
+    # A narration started by the older version reads no such field.
+    assert "people" not in gateway.sent[0].model_dump()
+
+
+@pytest.mark.parametrize("people", [{"Bagas": 0}, {"Mira": 7}])
+async def test_a_name_or_face_the_script_did_not_offer_is_refused(people: dict[str, int]) -> None:
+    store, gateway = PeopleStore(), Decisions()
+    store.state = _asked()
+
+    with pytest.raises(NarrationRefused, match="unknown_face"):
+        await _people_service(store, gateway).decide(
+            "project_001", "edoc_abc123", NarrationDecision(decision="approve", people=people)
+        )
+
+    assert store.state.status == "awaiting_approval" and gateway.sent == []
+
+
+async def test_a_state_without_people_answers_as_before() -> None:
+    assert "people" not in _asked().model_copy(update={"people": None}).model_dump()

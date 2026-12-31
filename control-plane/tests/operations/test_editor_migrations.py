@@ -75,6 +75,7 @@ def test_editor_migrations_stay_explicit_forward_only_sql_files() -> None:
         "0042_footage_threads.sql",
         "0043_footage_search_threads.sql",
         "0044_youtube_proxy.sql",
+        "0045_narration_people.sql",
     ]
     for name in MIGRATION_FILES:
         sql = migration(name).lower()

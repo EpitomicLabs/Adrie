@@ -252,13 +252,27 @@ class NarrationService:
                 raise NarrationRefused("earlier_incident_gone")
             if opening == state.script.opening:
                 opening = None
+        chosen = decision.people if decision.decision == "approve" else {}
+        if chosen:
+            asked = state.people
+            offered_faces = {face.face_id for face in (asked.faces if asked else None) or []}
+            if (
+                asked is None
+                or chosen.keys() - set(asked.names)
+                or set(chosen.values()) - offered_faces
+            ):
+                raise NarrationRefused("unknown_face")
         if not await self._require().claim(
-            document_id, {"awaiting_approval"}, following, opening=opening
+            document_id,
+            {"awaiting_approval"},
+            following,
+            opening=opening,
+            **({"people": chosen} if chosen else {}),
         ):
             raise NarrationRefused("narration_not_awaiting_approval")
         try:
             await self._gateway.decide(
-                state.workflow_id, decision.model_copy(update={"opening": opening})
+                state.workflow_id, decision.model_copy(update={"opening": opening, "people": {}})
             )
         except NarrationUnavailable:
             await self._require().set_status(
@@ -267,7 +281,7 @@ class NarrationService:
             raise
         if opening:
             return await self.get(project_id, document_id)
-        return state.model_copy(update={"status": following})
+        return state.model_copy(update={"status": following, "people": None})
 
     async def cancel(self, project_id: str, document_id: str) -> NarrationState:
         state = await self.get(project_id, document_id)

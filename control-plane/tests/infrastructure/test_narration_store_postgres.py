@@ -175,3 +175,60 @@ def test_the_shot_cache_keeps_the_first_write(store: NarrationStore) -> None:
     run(store.put_shots("sha256:x", [(0.0, 1.5), (1.5, 4.0)]))
     run(store.put_shots("sha256:x", [(0.0, 9.0)]))
     assert run(store.get_shots("sha256:x")) == [(0.0, 1.5), (1.5, 4.0)]
+
+
+def _waiting(store: NarrationStore, text: str) -> None:
+    run(store.start("project_001", "edoc_1", "narration/edoc_1/1", NarrationPreset()))
+    run(
+        store.set_script(
+            "edoc_1",
+            NarrationScript.model_validate({"beats": [{"beat": "main", "text": text}]}),
+            VoiceEstimate(characters=5, provider="elevenlabs", voice_id="v", usd=None),
+            {},
+        )
+    )
+
+
+FACE = {
+    "face_id": 0,
+    "seconds": 7,
+    "image": "data:image/jpeg;base64,AA",
+    "template": "AA==",
+    "frames": [{"asset_id": "asset_main", "at": 3.0}],
+}
+
+
+def test_a_waiting_script_asks_which_face_belongs_to_the_names_it_says(
+    store: NarrationStore,
+) -> None:
+    _waiting(store, "Mira datang.")
+    assert run(store.get("project_001", "edoc_1")).people is None
+    first = "narration/edoc_1/1"
+    run(store.update_people("edoc_1", first, names=["Mira", "Tara"], blocked=["Bagas"]))
+    asked = run(store.get("project_001", "edoc_1")).people
+    assert (asked.names, asked.faces) == (["Mira"], None)  # the faces are still being read
+
+    run(store.update_people("edoc_1", first, faces=[FACE]))
+    asked = run(store.get("project_001", "edoc_1")).people
+    assert [face.face_id for face in asked.faces] == [0]
+    assert "template" not in asked.faces[0].model_dump()
+
+    assert run(store.claim("edoc_1", {"awaiting_approval"}, "voicing", people={"Mira": 0}))
+    assert run(store.get("project_001", "edoc_1")).people is None
+    # A late write of the faces keeps the choice; another narration's write changes nothing.
+    run(store.update_people("edoc_1", first, pictures=[]))
+    run(store.update_people("edoc_1", "narration/edoc_1/9", names=[]))
+    kept = run(store.get_people("edoc_1"))
+    assert (kept.names, kept.chosen) == (["Mira", "Tara"], {"Mira": 0})
+
+    run(store.set_status("edoc_1", "completed"))
+    run(store.start("project_001", "edoc_1", "narration/edoc_1/2", NarrationPreset()))
+    assert run(store.get_people("edoc_1")) is None
+    assert run(store.restore_previous("edoc_1"))
+    assert run(store.get_people("edoc_1")).chosen == {"Mira": 0}
+
+
+def test_a_story_without_a_clear_face_asks_nothing(store: NarrationStore) -> None:
+    _waiting(store, "Mira datang.")
+    run(store.update_people("edoc_1", "narration/edoc_1/1", names=["Mira"], faces=[]))
+    assert run(store.get("project_001", "edoc_1")).people is None
