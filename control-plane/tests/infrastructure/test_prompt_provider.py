@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from pydantic import SecretStr
@@ -364,6 +366,22 @@ async def test_complete_json_sends_one_request_and_meters_it() -> None:
         ("token_in", 40),
         ("token_out", 9),
     ]
+
+
+async def test_every_call_limits_its_reply() -> None:
+    # OpenRouter holds back the price of the longest reply a request allows. Without a limit that
+    # was 128,000 tokens for Sonnet 5.6, and 4 of 8 calls at once got a 402 (2026-12-31).
+    bodies: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.read()))
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"a":"b"}'}}]})
+
+    await adapter(handler=handler).complete_json(
+        provider_id="novita", model_id="deepseek/deepseek-v3.1", system="s", user="u"
+    )
+
+    assert bodies[0]["max_tokens"] == 16_000
 
 
 async def test_complete_json_requires_improve_capability() -> None:

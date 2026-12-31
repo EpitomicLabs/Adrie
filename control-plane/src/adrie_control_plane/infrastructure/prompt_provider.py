@@ -24,6 +24,9 @@ from adrie_control_plane.domain.prompt_proposals import (
 from adrie_control_plane.domain.style_harness import ChatTurn, ToolCall
 
 REQUEST_TIMEOUT_SECONDS = 120.0
+#: OpenRouter holds back the price of the longest reply a request allows and refuses the next call
+#: with a 402 once the balance is held. The longest text reply on record is 11,598 tokens.
+MAX_REPLY_TOKENS = 16_000
 
 
 def _loads_answer(content: str) -> Any:
@@ -210,7 +213,7 @@ class OpenAICompatiblePromptProvider:
                         "Authorization": f"Bearer {credential.get_secret_value()}",
                         "Content-Type": "application/json",
                     },
-                    json=payload,
+                    json={"max_tokens": MAX_REPLY_TOKENS, **payload},
                 )
         except httpx.TimeoutException as error:
             raise ProviderTimeout() from error

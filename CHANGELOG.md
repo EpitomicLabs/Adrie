@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2026-12-31 - A refused script is asked again with its reason
+
+- Branch `fix/say-why-a-script-is-refused`, on top of `fix/library-own-words`.
+- **Why:** a rewrite the operator asked for came back with 169 words where 168 are allowed. The second attempt sent the same request, got the same mistake, and the narration failed, so the script could no longer be approved. In a repeat with the real writer the old code failed 2 of 2 times.
+- **Now** the second attempt shows the writer its refused script and the reason, with the number of words allowed. The same repeat passed 2 of 2 times. The beats the note did not name stayed word for word, except the first sentence of one repeat, whose opening check got the 402 described below. An answer that could not be read at all is asked again as before.
+- **Every model call now limits its reply** to 16,000 tokens. OpenRouter holds back the price of the longest reply a request allows: without a limit that was 128,000 tokens, USD 1.28 for each call to Claude Sonnet 5.6, and 4 of 8 calls at once were refused with a 402 while the account held about USD 7. With a limit of 4,000 tokens 16 of 16 passed. The longest text reply on record is 11,598 tokens.
+- **Checked:** 3 new tests, 2 seen failing first; the third holds the old behaviour for an unread answer. Full Python suite, 7,132 collected, 0 failed (274 skipped); Ruff clean.
+- **Limit:** a rewrite that is refused twice still ends the narration; it has to be started again.
+- **Way back:** revert the two commits; nothing is stored and there is no setting.
+- **Next steps:** push, deploy to the VPS (worker and api); merge after #253.
+
 ## 2026-12-31 - A library clip keeps its own words
 
 - Branch `fix/library-own-words`, on top of `fix/no-script-without-facts`.
