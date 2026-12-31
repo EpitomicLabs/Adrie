@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2027-01-01 - A picture of the person the voice names
+
+- Branch `feat/person-cutouts`, on top of `fix/planner-long-videos`. Design: `docs/superpowers/specs/2026-12-31-person-cutouts-design.md`, asked for and approved by the operator. In Style A only. Local, not deployed.
+- **What the viewer sees.** When the voice says a person's name, that person enters in the upper third and leaves with the next cut. The picture comes from the story's own videos: cut out where that is clean, else a framed photo of the person alone. Two people named close together stand side by side. A picture that fills the frame shows nobody.
+- **The operator says who is who.** The script card in Studio lists the names the script says and the very pictures the video would show. A name without a choice shows nobody, and the script can be approved without choosing. Nobody is recognised against anything outside the story.
+- **Never shown:** people the story calls accused, children, a word that fits two names, and anybody in a sentence that accuses.
+- **How.** While the script is written, a queue of its own (`adrie-narration-faces`) reads the faces, so an approval or a cancel never waits. SAM 2.1 small cuts each person out of up to six frames. D-FINE small finds everybody else in them, also those seen from behind. A person who cannot be shown alone and clearly is not offered.
+- **A long video is looked at from end to end.** 180 frames of the main video and 60 of each clip are read, further apart in a longer one. Before, only the first 180 and 60 seconds were. In a stream of 785 seconds the main person had no usable picture in the first 180, and has one now. A stream of 2.7 hours took 68 seconds to read. The footage search and the picture planner still read only the first three minutes.
+- **Cost:** no model is paid. The image grows by about 227 MB. One frame takes 2.2 to 2.7 seconds on four cores of the work machine, 0.1 of them for D-FINE, with a peak of 1.3 GB. The server had 13 GB free; D-FINE was not timed there.
+- **A failure leaves the video as it was:** without faces, a model or a clean picture the narration goes on without people.
+- **How good the pictures are.** The limits were written before any picture: never the wrong person, somebody else in at most 5 percent, at least 85 percent fit to publish. Two agents rated apart and blind.
+  - Three exams on unseen videos failed and led to the present rules. The first had 13 of 99 fit to publish. The second had 32 and 26 of 40. The third had 28 and 24 of 32, with somebody else in 3 and 1.
+  - The final rules on all 193 stored videos give 60 pictures, 10 of them cut-outs, for 114 people. Fit to publish: 57 and 52. Somebody else: 2 and 1. Wrong person: none. Two were called unsure, one of them without a face to compare.
+  - Reading long videos to the end gave seven more pictures, six of them from parts that nothing had read before: 7 and 5 fit to publish, nobody else in any. Together that is 64 and 57 of 67, or 96 and 85 percent.
+- **Checked:** 7,064 Python tests pass and 277 are skipped, 2,332 dashboard tests pass, with lint, types and build. The migration and the rollback pass on a throwaway Postgres. Each of 70 rules was broken once and a test noticed every time. The stream story ran through the product's own functions and was rendered. An independent review by Antigravity found ten faults; nine are fixed test-first and the tenth, the rollback of styles, was already in the branch.
+- **Limits:** the 60 pictures come mostly from videos that shaped the rules, and only 12 of the 67 from material the rules had not seen, so new stories may do a little worse. The stored videos are used up; a fresh exam needs new ones. Closed eyes are not recognised. Of six cut-outs just below the model score of 0.94, four had holes or missing parts, so that limit stays. One person can appear as two faces in the list. 17 of 29 stored stories name nobody of the run's people, so they look as before.
+- **Way back:** stop api and worker, run `scripts/ops/person-cutouts-rollback.sql`, start the image before. The version before reads drafts with people in them, and refuses a saved style with the new value until the script has run. Migration 0045 adds one empty column and stays. No narration may be waiting for approval at the switch.
+- **Next steps:** push, PR and deploy each need the operator's yes. The deploy changes api, worker and web, adds migration 0045, and needs the rollback rehearsed on a copy of the live database first. After that the operator tries it on a new story that names somebody. Merge #244 to #255 in order, then this one, when the operator says the new post fits.
+
 ## 2026-12-31 - The source gets the credit, and a long video gets its picture plan
 
 - Branch `fix/planner-long-videos`, on top of `fix/say-why-a-script-is-refused`. Five changes, asked for by the operator after a video made from a clipping account's post.
