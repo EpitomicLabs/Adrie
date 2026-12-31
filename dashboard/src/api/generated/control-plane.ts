@@ -3787,6 +3787,11 @@ export interface components {
          * @description A person or organisation the run named: context for the editor, never media.
          */
         MaterialFigure: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Name */
             name: string;
             /** Role */
