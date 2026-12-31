@@ -114,6 +114,10 @@ ARC_LONGER = (
     "feeling, no scene and no detail that the facts do not give, no general remark, and do "
     "not say the same thing twice."
 )
+REFUSED = (
+    "Answer again with the same script and change only what it was refused for. A script that is "
+    "too long loses its least important sentences; what the operator's note asks stays."
+)
 #: The writer got the note alone and wrote a new script each time, so a note about one word undid
 #: what the notes before it had asked for (edoc_38f59e0d, 2026-12-30).
 REWRITE = (
@@ -1071,8 +1075,9 @@ def parse_script(
     except ValidationError as error:
         raise ScriptInvalid(f"not a script: {str(error)[:ANSWER_SHOWN]}") from error
     words = sum(len(strip_audio_tags(beat.text).split()) for beat in script.beats)
-    if words > preset.target_seconds * preset.words_per_second * LENGTH_SLACK:
-        raise ScriptInvalid(f"too long: {words} words")
+    most = int(preset.target_seconds * preset.words_per_second * LENGTH_SLACK)
+    if words > most:
+        raise ScriptInvalid(f"too long: {words} words, at most {most}")
     return script
 
 

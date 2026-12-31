@@ -28,6 +28,7 @@ from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.edit_documents import EditorUnavailable
 from adrie_control_plane.application.narration_script import (
     ARC_LONGER,
+    REFUSED,
     STAGE,
     EarlierIncident,
     ScriptFacts,
@@ -575,6 +576,13 @@ class NarrationActivities:
                     break
                 except (ProviderInvalidOutput, ScriptInvalid) as error:
                     logger.warning("narration script refused attempt=%d: %s", attempt, error)
+                    if isinstance(error, ScriptInvalid):
+                        # Asked the same thing, the writer makes the same mistake (169 words
+                        # twice, limit 168: draft edoc_8b7e15ac, 2026-12-31).
+                        user = (
+                            f"{user}\n\nYour last script was refused: {error}. This is it:\n"
+                            f"{json.dumps(answer, ensure_ascii=False)}\n{REFUSED}"
+                        )
                 except ProviderUnavailable as error:
                     if not error.transient or attempt == SCRIPT_ATTEMPTS:
                         logger.warning("narration script call failed: ProviderUnavailable")

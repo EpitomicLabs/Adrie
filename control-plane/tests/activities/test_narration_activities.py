@@ -403,6 +403,32 @@ def test_no_script_model_fails_before_any_provider_call() -> None:
     assert seen["store"].status[-1] == ("failed", "prompt_not_configured")
 
 
+def test_a_refused_script_is_asked_again_with_its_reason() -> None:
+    # Draft edoc_8b7e15ac (2026-12-31): a rewrite ran one word over, was asked again with the
+    # same request and came back one word over, so the operator lost the script.
+    too_long = {**GOOD_ANSWER, "beats": [{"beat": "main", "text": "kata " * 400}]}
+    built, seen = ports(answers=[too_long, GOOD_ANSWER])
+
+    result = run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    assert result.code is None
+    first, second = (r["user"] for r in seen["provider_requests"][:2])
+    assert second.startswith(first)
+    added = second.removeprefix(first)
+    limit = re.search(r"too long: 400 words, at most (\d+)", added)
+    assert limit and 0 < int(limit[1]) < 400
+    assert json.dumps(too_long, ensure_ascii=False) in added
+
+
+def test_an_unread_answer_is_asked_again_as_it_was() -> None:
+    built, seen = ports(answers=[ProviderInvalidOutput(), GOOD_ANSWER])
+
+    run(NarrationActivities(built).write_script(NarrationScriptInput(**STEP.model_dump())))
+
+    first, second = (r["user"] for r in seen["provider_requests"][:2])
+    assert second == first
+
+
 def test_an_unusable_answer_fails_as_invalid_provider_output() -> None:
     built, seen = ports(answer={"beats": [{"beat": "outro", "text": "x"}]})
 
