@@ -268,6 +268,14 @@ def _credits(materials: Any) -> dict[str, str]:
     }
 
 
+def _main_credit(materials: Any) -> str | None:
+    """The account the main video is credited to: "" for nobody, None when it is not known."""
+    main = next((item for item in materials.items if item.role == "main"), None)
+    if main is None or not materials.provenance_available:
+        return None
+    return credit_label(main.platform, main.owner_handle) or ""
+
+
 OPENING_TIMEOUT = 60
 
 
@@ -858,6 +866,7 @@ class NarrationActivities:
             plan=plan,
             context_assets=context_assets(materials),
             owner_credits=_credits(materials),
+            main_credit=_main_credit(materials),
         )
         await ports.documents.write_derived_revision(
             step.project_id, step.document_id, document.revision, narrated

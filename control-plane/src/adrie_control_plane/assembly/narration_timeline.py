@@ -107,6 +107,22 @@ class PlacedSfx:
 Window = tuple[int, int]  # [start, end)
 
 
+def _credit_main(
+    clips: list[Any], title: TimelineTextClip | None, name: str | None, *, add: bool
+) -> list[Any]:
+    """The main video's credit under `name`. A person's own words stay, and a credit they took
+    away does not come back with a new voice."""
+    old = next((clip for clip in clips if clip.clip_id == MAIN_CREDIT), None)
+    if name is None or (old and (old.locked or old.ownership != "ai_managed")):
+        return clips
+    kept = [clip for clip in clips if clip is not old]
+    like = old or (title if add else None)
+    if not name or like is None:
+        return kept
+    changes = {"clip_id": MAIN_CREDIT, "heading": name, "body": "", "style_slot": "credit"}
+    return [*kept, like.model_copy(update=changes)]
+
+
 def narrate_document(
     document: EditDocumentV2,
     voiced: Sequence[VoicedBeat],
@@ -122,13 +138,15 @@ def narrate_document(
     plan: DraftPlan | None = None,
     context_assets: set[str] | frozenset[str] = frozenset(),
     owner_credits: Mapping[str, str] | None = None,
+    main_credit: str | None = None,
     opening: str | None = None,
     accent: str | None = None,
 ) -> EditDocumentV2:
     """`place_sfx`: True places `sfx` and replaces earlier placed SFX (a narration, first or
     recreated); False keeps the draft's SFX as the operator left them (a re-voice). None
-    places them only on a draft that has no narration yet. `headline`, the script's, becomes
-    the main title unless a person wrote that title (operator, 2026-11-12)."""
+    places them only on a draft that has no narration yet. `main_credit` is the name the main
+    video shows under: empty for nobody, None to leave it as it is. `headline`, the script's,
+    becomes the main title unless a person wrote that title (operator, 2026-11-12)."""
     fps = document.canvas.fps
     lead = math.ceil(preset.lead_in_seconds * fps)
     short_lead = math.ceil(min(preset.lead_in_seconds, 0.2) * fps)
@@ -174,6 +192,7 @@ def narrate_document(
     cursor = 0
     first_voice = next((beat for beat in present if beat in voices), None)
     main_title = _main_title(document, beats)
+    base = _credit_main(base, main_title, main_credit, add=not narrated)
     title = None
     # Without an old spoken title, a hidden heading was hidden by the operator.
     protected = main_title is not None and (
@@ -332,6 +351,7 @@ def narrate_document(
                 plan=plan,
                 context_assets=context_assets,
                 owner_credits=owner_credits,
+                main_credit=main_credit,
             )
         # A re-voice can keep a previous card without running the style again.
         for c in clips:

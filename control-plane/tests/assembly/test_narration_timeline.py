@@ -1818,3 +1818,25 @@ def test_the_main_videos_credit_keeps_its_time_on_screen() -> None:
     voice, shown = clip(first, "clip_narration_main"), clip(first, "clip_credit")
     assert (shown.from_frame, shown.duration_in_frames) == (voice.from_frame, 90)
     assert clip(first, "clip_001").duration_in_frames == voice.duration_in_frames
+
+
+def _main_credit(name: str | None, *, before: bool = True, by: str = "ai_managed") -> str | None:
+    data = payload()
+    title = next(c for c in data["clips"] if c["clip_id"] == "clip_001")
+    title.update(source_role="main", scene_id=None)
+    if before:
+        credit = {**title, "clip_id": "clip_credit", "heading": "@klipku", "style_slot": "credit"}
+        data["clips"].append({**credit, "body": "", "ownership": by})
+        next(t for t in data["tracks"] if t["track_id"] == title["track_id"])["clip_ids"].append(
+            "clip_credit"
+        )
+    written = narrate_document(draft(data), VOICES, [], PRESET, ROLES, main_credit=name)
+    return next((c.heading for c in written.clips if c.clip_id == "clip_credit"), None)
+
+
+def test_the_main_videos_credit_names_the_account_the_materials_do() -> None:
+    assert _main_credit("YouTube/asal") == "YouTube/asal"
+    assert _main_credit("YouTube/asal", before=False) == "YouTube/asal"
+    assert _main_credit("") is None  # a repost whose source is unknown
+    assert _main_credit(None) == "@klipku"  # materials that could not be read change nothing
+    assert _main_credit("YouTube/asal", by="user_edited") == "@klipku"  # a person's own words

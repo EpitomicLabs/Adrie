@@ -114,6 +114,8 @@ def build_studio_draft(
                 "source_role": item.role,
                 # A lone title goes above the action; quoted text keeps the middle.
                 "style_slot": _slot(item, clip.body, clip.style_slot),
+                # Its account is unknown: "Footage 1" is no text for a video.
+                "hidden": item.role in FOOTAGE_ROLES and not item.title,
             }
         )
         for clip, item in zip(document.clips, items, strict=True)

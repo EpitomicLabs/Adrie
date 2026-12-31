@@ -1075,3 +1075,95 @@ def test_a_title_card_at_the_end_is_skipped_as_an_outro(tmp_path: Path) -> None:
     )
 
     assert [image.location.stem for image in content.main.images] == ["2", "3"]
+
+
+# A post that only repeats someone else's names its source, never itself (operator, 2026-12-31).
+
+LINK = "https://www.youtube.com/live/A1b2C3d4E5f"
+
+
+async def _stream_owner(url: str) -> str | None:
+    if "Down" in url:
+        raise TimeoutError
+    return "streamer"
+
+
+def _repost_of(text: str, *evidence: tuple[str, str], reason: str = "no_credit") -> Any:
+    data = json.loads(_repost_verdict(reason).model_dump_json())
+    data["evidence"] = [{"kind": kind, "detail": detail} for kind, detail in evidence]
+    main = report(text=text, profile_card=True, post_card=True)
+    return main, SourceAttribution.model_validate_json(json.dumps(data))
+
+
+def _reposted(tmp_path: Path, post: Any, *views: CandidateView) -> ContentSet:
+    main, verdict = post
+    touch(tmp_path, main)
+    ports = AssemblyPorts(
+        frames=Frames(),
+        probe=Probe(),
+        text=Clean(),
+        footage=FootageReader(_run(), list(views)) if views else None,
+        link_owner=_stream_owner,
+    )
+    assembler = ContentAssembler(ports, clock=lambda: NOW)
+    return asyncio.run(assembler.build(AssemblyInputs("wf_a", main, verdict, None, tmp_path)))
+
+
+def _named(credit: Any) -> tuple[str, str] | None:
+    return credit and (credit.platform, credit.owner_handle)
+
+
+def test_a_clip_is_credited_to_the_stream_its_text_links_to(tmp_path: Path) -> None:
+    weak = ("decision", "repost probability 0.38")
+    content = _reposted(tmp_path, _repost_of(f"Seru banget\n{LINK}", weak))
+    assert content.reposter == content.main.owner_handle == "creator"
+    assert _named(content.main.credit) == ("youtube", "streamer")
+    main = content.main
+    assert (main.profile_card, main.profile_page, main.post_card) == (None, None, None)
+
+
+def test_an_account_written_as_the_source_is_credited(tmp_path: Path) -> None:
+    content = _reposted(tmp_path, _repost_of("Seru", ("text_rule", "@sumber on tiktok")))
+    assert _named(content.main.credit) == ("tiktok", "sumber")
+
+
+@pytest.mark.parametrize(
+    ("text", "evidence"),
+    [
+        # Two of eight names read in a picture were misread: no name beats a wrong one.
+        ("Seru", [("decision", "repost probability 0.82"), ("decision", "credit @kreator")]),
+        ("Seru", [("decision", "repost probability 0.89")]),
+        ("#Repost seru", []),
+        ("Seru https://youtu.be/Down0000000", [("decision", "repost probability 0.38")]),
+    ],
+)
+def test_a_repost_with_no_sure_source_names_nobody(
+    tmp_path: Path, text: str, evidence: list[tuple[str, str]]
+) -> None:
+    content = _reposted(tmp_path, _repost_of(text, *evidence))
+    assert content.reposter == "creator" and content.main.credit is None
+
+
+def test_a_weak_doubt_keeps_the_accounts_own_name(tmp_path: Path) -> None:
+    """News channels got "unresolved" on videos of their own."""
+    content = _reposted(tmp_path, _repost_of("Seru", ("decision", "repost probability 0.57")))
+    assert content.reposter is None and content.main.profile_card is not None
+
+
+def test_a_reposters_other_clips_need_a_named_source(tmp_path: Path) -> None:
+    def view(n: int, **changes: Any) -> CandidateView:
+        url = f"https://www.tiktok.com/@x/video/740000000000000000{n}"
+        return _scene_view(url=url, relation="unknown", **changes)
+
+    content = _reposted(
+        tmp_path,
+        _repost_of("Seru", ("text_rule", "@sumber on tiktok")),
+        view(1, owner_handle="Creator", caption="klip lain"),
+        view(2, owner_handle="creator", caption=f"Sumber {LINK}"),
+        view(3, owner_handle="creator", caption="slide kedua", source="carousel"),
+        view(4, owner_handle="orang.lain", caption=f"dari {LINK}"),
+        view(5, owner_handle="orang.lain", caption="punya sendiri"),
+    )
+    shown = {str(clip.url)[-1]: _named(clip.credit) for clip in content.footage}
+    stream = ("youtube", "streamer")
+    assert shown == {"2": stream, "3": ("tiktok", "sumber"), "4": stream, "5": None}

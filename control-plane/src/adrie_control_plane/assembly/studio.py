@@ -18,10 +18,12 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 from adrie_control_plane.assembly.models import (
     ContentSet,
     Footage,
+    Main,
     MainOcr,
     MediaRef,
     SlideReading,
 )
+from adrie_control_plane.attribution.credit import normalize
 from adrie_control_plane.domain.studio_imports import (
     CLOSING_TITLE,
     COVER_TITLE,
@@ -159,12 +161,21 @@ class _Builder:
         )
 
 
-def _footage(built: _Builder, role: SourceRole, clips: list[Footage]) -> None:
+def _account(item: Main | Footage, reposter: str | None) -> tuple[str, str | None]:
+    """The platform and account to name: the source's, and never the one that only reposted."""
+    if item.credit is not None:
+        return str(item.credit.platform), item.credit.owner_handle
+    hidden = reposter is not None and normalize(item.owner_handle) == normalize(reposter)
+    return str(item.platform), None if hidden else item.owner_handle
+
+
+def _footage(built: _Builder, role: SourceRole, clips: list[Footage], reposter: str | None) -> None:
     for order, clip in enumerate(clips):
+        platform, account = _account(clip, reposter)
         built.add(
             role,
             order,
-            title=f"@{clip.owner_handle}",
+            title=f"@{account}" if account else None,
             text=clip.description or None,
             platform=clip.platform,
             url=clip.url,
@@ -172,8 +183,8 @@ def _footage(built: _Builder, role: SourceRole, clips: list[Footage]) -> None:
             trim=_trim(clip.ocr),
             ocr=clip.ocr,
             why={
-                "platform": clip.platform,
-                "owner_handle": clip.owner_handle,
+                "platform": platform,
+                "owner_handle": account,
                 "published_at": clip.published_at,
                 "engagement": clip.engagement or None,
                 "story_score": clip.story_score,
@@ -214,6 +225,7 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
         media = main.images[0]
     else:
         media = main.card
+    platform, account = _account(main, content_set.reposter)
     built.add(
         "main",
         0,
@@ -225,8 +237,8 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
         trim=_trim(main.ocr),
         ocr=main.ocr,
         why={
-            "platform": str(main.platform),
-            "owner_handle": main.owner_handle,
+            "platform": platform,
+            "owner_handle": account,
             "published_at": main.published_at,
             "engagement": main.engagement or None,
             "verdict": content_set.attribution_verdict,
@@ -317,7 +329,7 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
         )
     creator = [clip for clip in content_set.footage if clip.source == "creator"]
     search = [clip for clip in content_set.footage if clip.source != "creator"]
-    _footage(built, "creator_footage", creator)
+    _footage(built, "creator_footage", creator, content_set.reposter)
     for order, photo in enumerate(content_set.photos):
         built.add(
             "creator_photo",
@@ -335,7 +347,7 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
                 "caption": " ".join(photo.caption.split())[:300] or None,
             },
         )
-    _footage(built, "footage", search)
+    _footage(built, "footage", search, content_set.reposter)
     if main.profile_card is not None:
         built.add(
             "profile_card",

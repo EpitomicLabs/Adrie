@@ -14,7 +14,7 @@ from adrie_control_plane.attribution.credit import (
     frame_handles,
     normalize,
 )
-from adrie_control_plane.attribution.models import SourceAttribution
+from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.footage.context import ContextCard, account_ref, card_names
 
 MIN_ACCOUNT_NAME = 6
@@ -106,6 +106,35 @@ def credited_in_attribution(attribution: SourceAttribution | None) -> CreditRef 
     if not account or normalize(account) == normalize(attribution.input.owner_handle):
         return None
     return CreditRef(account, account, platform or attribution.input.platform)
+
+
+_CHANCE = re.compile(r"^repost probability (\d\.\d+)$")
+REPOST_TAG = re.compile(r"#repost\b", re.IGNORECASE)
+#: How sure the judge must be that a post is a repost, with and without a name for its source.
+# ponytail: read off the 20 stored posts it left unresolved (2026-12-31): outlets' own videos
+# stood at 0.36-0.57, reposts at 0.80-0.93; measure again when there are more.
+SURE_REPOST, SURE_NAMED_REPOST = 0.7, 0.5
+
+
+def written_credit(attribution: SourceAttribution | None) -> tuple[str, str] | None:
+    """The platform and account the post's own words credit ("via TikTok/name")."""
+    for item in attribution.evidence if attribution is not None else []:
+        if item.kind == "text_rule" and (found := _RULE.match(item.detail)):
+            return found.group(2), found.group(1)
+    return None
+
+
+def known_repost(attribution: SourceAttribution | None, text: str) -> bool:
+    """Whether the post surely shows someone else's material. An unresolved verdict alone is a
+    doubt: it also met outlets' and creators' own videos."""
+    if not unresolved_repost(attribution):
+        return False
+    if written_credit(attribution) or REPOST_TAG.search(text):
+        return True
+    details = [item.detail for item in attribution.evidence]  # type: ignore[union-attr]
+    chance = max((float(m.group(1)) for d in details if (m := _CHANCE.match(d))), default=0.0)
+    named = credited_in_attribution(attribution) is not None
+    return chance >= (SURE_NAMED_REPOST if named else SURE_REPOST)
 
 
 def is_own_account(owner_handle: str, card: ContextCard) -> bool:
