@@ -21,7 +21,12 @@ from adrie_control_plane.footage.faces import (
 )
 
 MAX_FACES = 8
-MAX_FRAMES = 8
+#: Each frame costs the server about four seconds of the cut-out model.
+MAX_FRAMES = 6
+#: The least `Face.quality` of a frame that is shown.
+CLEAR = 0.3
+#: Two people are told apart at MATCH over many frames; one frame that is shown needs more.
+SURE = 0.6
 #: A crowd in every shot gives thousands of faces, whose comparison grows with their square.
 MAX_SEEN = 2000
 #: Two frames closer than this show the same pose.
@@ -38,16 +43,22 @@ class SeenIn:
     faces: list[Face]
     #: A photo shows its people on purpose, so one is enough.
     still: bool = False
+    #: Seconds between two frames that were looked at.
+    every: float = 1.0
+
+
+def likeness(kept: np.ndarray, embedding: np.ndarray) -> float:
+    """How well a face matches the person this template was made from."""
+    k = min(TOP_K, len(kept))
+    return float(np.sort(kept @ embedding)[-k:].mean()) if k else 0.0
 
 
 def is_person(kept: np.ndarray, embedding: np.ndarray) -> bool:
-    """Whether a face belongs to the person this template was made from."""
-    k = min(TOP_K, len(kept))
-    return bool(k) and float(np.sort(kept @ embedding)[-k:].mean()) >= MATCH
+    return likeness(kept, embedding) >= MATCH
 
 
 def faces_of_story(files: Sequence[SeenIn], limit: int = MAX_FACES) -> list[StoredFace]:
-    """One entry per person, longest on screen first."""
+    """One entry per person who is seen clearly at least once, longest on screen first."""
     faces = [
         replace(face, second=index * _FILE + face.second)
         for index, file in enumerate(files)
@@ -58,23 +69,27 @@ def faces_of_story(files: Sequence[SeenIn], limit: int = MAX_FACES) -> list[Stor
     ranked = []
     for group in group_faces(faces, least=1):
         photos = sum(files[face.second // _FILE].still for face in group.members)
-        weight = group.seconds - photos + photos * MIN_SECONDS
-        if weight >= MIN_SECONDS:
-            ranked.append((weight, group))
+        more = photos * (MIN_SECONDS - 1)
+        if group.seconds + more >= MIN_SECONDS and any(f.quality >= CLEAR for f in group.members):
+            moments = {face.second for face in group.members}
+            seconds = round(sum(files[moment // _FILE].every for moment in moments))
+            ranked.append((seconds + more, seconds, group))
     ranked.sort(key=lambda entry: -entry[0])
     found = []
-    for face_id, (_, group) in enumerate(ranked[:limit]):
+    for face_id, (_, seconds, group) in enumerate(ranked[:limit]):
         best = sorted(group.members, key=lambda face: -face.quality)
         frames: list[Face] = []
         for face in best:
-            if len(frames) < MAX_FRAMES and all(
-                abs(face.second - other.second) >= APART for other in frames
+            if (
+                len(frames) < MAX_FRAMES
+                and face.quality >= CLEAR
+                and all(abs(face.second - other.second) >= APART for other in frames)
             ):
                 frames.append(face)
         found.append(
             StoredFace(
                 face_id=face_id,
-                seconds=group.seconds,
+                seconds=seconds,
                 image="data:image/jpeg;base64," + base64.b64encode(best[0].crop).decode("ascii"),
                 template=encode_template(template(group)),
                 frames=[

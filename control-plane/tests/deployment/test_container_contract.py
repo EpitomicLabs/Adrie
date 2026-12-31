@@ -804,6 +804,7 @@ def test_the_cutout_model_is_baked_and_tested() -> None:  # spec 2026-12-31 pers
     for name in ("vision_encoder", "prompt_encoder_mask_decoder"):
         assert f"test -r /opt/adrie/models/cutout/{name}.onnx " in dockerfile
         assert f"test -r /opt/adrie/models/cutout/{name}.onnx_data " in dockerfile
+    assert "test -r /opt/adrie/models/cutout/people.onnx " in dockerfile
     update = _repo_text(".github/workflows/yt-dlp-update.yml")
     assert 'ADRIE_TEST_CUTOUT_MODELS_DIR="$RUNNER_TEMP/models/cutout"' in update
 

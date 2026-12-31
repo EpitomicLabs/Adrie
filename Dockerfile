@@ -116,6 +116,7 @@ RUN test -w /var/lib/thoth/artifacts \
     && test -r /opt/adrie/models/cutout/vision_encoder.onnx_data \
     && test -r /opt/adrie/models/cutout/prompt_encoder_mask_decoder.onnx \
     && test -r /opt/adrie/models/cutout/prompt_encoder_mask_decoder.onnx_data \
+    && test -r /opt/adrie/models/cutout/people.onnx \
     && test -d /home/adrie/.cache/camoufox \
     && test -x "$YTDLP" \
     && test "$("$YTDLP" --version | sed -E 's/(^|\.)0+([0-9])/\1\2/g')" = "$(/opt/adrie/control-plane/.venv/bin/python -c 'import importlib.metadata as m; print(m.version("yt-dlp"))' | sed -E 's/(^|\.)0+([0-9])/\1\2/g')" \

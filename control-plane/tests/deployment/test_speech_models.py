@@ -42,9 +42,9 @@ def test_the_cutout_model_is_pinned() -> None:  # spec 2026-12-31 person cut-out
     from adrie_control_plane.footage.adapters.person_cutter import CUTOUT_FILES
 
     module = _module()
-    assert set(module.CUTOUT["files"]) == set(CUTOUT_FILES)
-    assert len(module.CUTOUT["revision"]) == 40
-    assert all(len(digest) == 64 for digest in module.CUTOUT["files"].values())
+    assert set(module.CUTOUT) == set(CUTOUT_FILES)
+    for _repo, revision, _file, digest in module.CUTOUT.values():
+        assert len(revision) == 40 and len(digest) == 64
 
 
 def test_a_checksum_mismatch_stops_the_fetch(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -79,11 +80,12 @@ class Reader:
         self.shown = shown
         self.read: list[tuple[str, float | None]] = []
 
-    def faces(self, path: Path, start: float = 0.0, duration: float | None = None) -> list[Face]:
-        self.read.append((path.stem, duration))
+    def across(self, path: Path, most: int) -> tuple[list[Face], float]:
+        self.read.append((path.stem, most))
         if path.stem == "asset_broken":
             raise RuntimeError("unreadable")
-        return [_face(p, s) for s in range(4) for p in self.shown.get(path.stem, [])]
+        faces = [_face(p, s) for s in range(4) for p in self.shown.get(path.stem, [])]
+        return faces, 2.0 if path.stem == "asset_long" else 1.0
 
     def frame(self, path: Path, at: float) -> tuple[Any, list[Face]]:
         self.read.append((path.stem, at))
@@ -154,24 +156,105 @@ def test_a_file_that_cannot_be_read_leaves_the_faces_of_the_others(tmp_path: Pat
     async def wanted() -> bool:
         return True
 
-    faces = run(read_faces("project_001", files, _fetch, reader, tmp_path, wanted))
+    faces = run(read_faces("project_001", files, _fetch, reader, Cutter, tmp_path, wanted))
 
     assert [(face.face_id, face.seconds) for face in faces] == [(0, 4), (1, 4), (2, 1)]
-    assert dict(reader.read)["asset_main"] == 180.0
+    assert reader.read[0] == ("asset_main", 180.0)
+
+
+def test_a_long_clip_is_looked_at_as_a_whole(tmp_path: Path) -> None:
+    reader = Reader({"asset_main": [0], "asset_long": [1]})
+    files = story_files(_materials(_material("main", "main"), _material("long", "footage")))
+
+    async def wanted() -> bool:
+        return True
+
+    faces = run(read_faces("project_001", files, _fetch, reader, Cutter, tmp_path, wanted))
+
+    assert reader.read[:2] == [("asset_main", 180), ("asset_long", 60)]
+    assert [face.seconds for face in faces] == [8, 4]
 
 
 def test_nothing_more_is_read_once_nobody_waits_for_it(tmp_path: Path) -> None:
     """The worker runs one activity at a time: after the approval the voice is next."""
     reader = Reader({"asset_main": [0], "asset_clip": [1]})
     files = story_files(_materials(_material("main", "main"), _material("clip", "footage")))
-    answers = [True, False]
+    answers = [True, False, False]
 
     async def wanted() -> bool:
         return answers.pop(0)
 
-    run(read_faces("project_001", files, _fetch, reader, tmp_path, wanted))
+    run(read_faces("project_001", files, _fetch, reader, Cutter, tmp_path, wanted))
 
     assert [asset for asset, _ in reader.read] == ["asset_main"]
+
+
+def test_the_card_offers_the_picture_itself_and_only_people_who_have_one(tmp_path: Path) -> None:
+    """The operator approves what the video will show, not a face whose picture may fail."""
+
+    class Second(Cutter):
+        def picture(self, sittings: list[Any]) -> Any:
+            self.asked.append(sittings)
+            if sittings[0].face[0] == 10.0:
+                return None
+            return SimpleNamespace(png=b"PNG", framed=True, used=1, preview=lambda: b"small")
+
+    async def wanted() -> bool:
+        return True
+
+    files = story_files(_materials(_material("main", "main")))
+    reader = Reader({"asset_main": [0, 1]})
+
+    faces = run(read_faces("project_001", files, _fetch, reader, Second, tmp_path, wanted))
+
+    [offered] = faces
+    assert offered.face_id == 1
+    assert offered.image == "data:image/jpeg;base64,c21hbGw="
+    assert [frame.at for frame in offered.frames] == [2.0]
+
+
+def test_the_model_is_not_loaded_for_a_story_without_faces(tmp_path: Path) -> None:
+    async def wanted() -> bool:
+        return True
+
+    files = story_files(_materials(_material("main", "main")))
+    load = Loaded()
+
+    assert run(read_faces("p", files, _fetch, Reader({}), load, tmp_path, wanted)) == []
+    assert not load.asked
+
+
+class Loaded:
+    asked = False
+
+    def __call__(self) -> Any:
+        self.asked = True
+        return Cutter()
+
+
+def test_a_face_that_is_not_surely_the_person_is_never_cut(tmp_path: Path) -> None:
+    """0.42 tells two people apart over many frames; one frame that is shown needs more."""
+    cutter = Cutter()
+
+    class Doubtful(Reader):
+        def frame(self, path: Path, at: float) -> tuple[Any, list[Face]]:
+            image, [face] = super().frame(path, at)
+            half = 0.5 * _vector(1) + 0.866 * _vector(7)
+            return image, [replace(face, embedding=half)]
+
+    run(
+        make_pictures(
+            "project_001",
+            _record({"Mira": 1}),
+            _fetch,
+            Doubtful({"asset_main": [1]}),
+            cutter,
+            _store,
+            tmp_path,
+        )
+    )
+
+    assert cutter.asked == [[]]
 
 
 def test_two_faces_of_one_person_in_a_frame_leave_it_out(tmp_path: Path) -> None:
@@ -216,7 +299,9 @@ class Cutter:
 
     def picture(self, sittings: list[Any]) -> Any:
         self.asked.append(sittings)
-        return SimpleNamespace(png=b"PNG", framed=False) if sittings else None
+        if not sittings:
+            return None
+        return SimpleNamespace(png=b"PNG", framed=False, used=0, preview=lambda: b"small")
 
 
 async def _store(_p: str, data: bytes, media_type: str) -> AssetRef:

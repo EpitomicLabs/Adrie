@@ -52,19 +52,32 @@ def crowded(box: tuple[float, ...], others: list[tuple[float, ...]]) -> bool:
     )
 
 
-def _quality(row: np.ndarray, crop: np.ndarray, width: int) -> float:
-    """How good a picture this face would make: large, sharp, turned to the camera, and with
-    room for the hair and shoulders (spec 2026-12-31)."""
+def _quality(row: np.ndarray, frame: np.ndarray) -> float:
+    """How good a picture this face would make, from 0 to 1: large, sharp and turned to the
+    camera. 0 for a face in the dark, washed out, blurred, or seen from the side: of 99
+    such pictures shown to a blind judge few were fit to publish (2026-12-31)."""
     import cv2
 
     x, y, w, h = (float(v) for v in row[:4])
     right_eye, left_eye, nose = float(row[4]), float(row[6]), float(row[8])
     turned = abs((nose - right_eye) / max(left_eye - right_eye, 1.0) - 0.5)
     frontal = max(0.0, 1.0 - 2.0 * turned)
-    detail = cv2.Laplacian(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()
-    sharp = min(1.0, float(detail) / 100.0)
-    roomy = y >= 0.35 * h and x >= 0.8 * w and x + 1.8 * w <= width
-    return h * (0.3 + 0.7 * frontal) * (0.3 + 0.7 * sharp) * (1.0 if roomy else 0.4)
+    top, left = max(0, int(y)), max(0, int(x))
+    gray = cv2.cvtColor(frame[top : int(y) + int(h), left : int(x) + int(w)], cv2.COLOR_BGR2GRAY)
+    darkest, low, middle, high = np.percentile(gray, (1, 5, 50, 95))
+    # At one size the detail of two faces can be compared.
+    size = (max(1, 170 * gray.shape[1] // gray.shape[0]), 170)
+    how = cv2.INTER_AREA if len(gray) > 170 else cv2.INTER_CUBIC
+    same = cv2.resize(gray, size, interpolation=how).astype(np.float32)
+    sharp = float(cv2.Laplacian(same, cv2.CV_32F).var() / max(float(same.var()), 1.0)) * 1000.0
+    # Below this a blind judge called the face blurred at the size the video shows it.
+    detail = min(1.0, sharp / 40.0) * min(1.0, h / 120.0)
+    if not 45 <= middle <= 205 or high - low < 85 or detail < 0.6 or frontal < 0.4:
+        return 0.0
+    # Eyes and nostrils are dark, unless the next picture already lies over them. A brightly lit
+    # face looks the same, so the frame is not refused: any other of this person goes first.
+    faded = 0.5 if darkest > 68 else 1.0
+    return faded * (0.3 + 0.7 * frontal) * detail
 
 
 @functools.cache
@@ -119,6 +132,28 @@ class FaceReader:
         finally:
             capture.release()
 
+    def across(self, path: Path, most: int) -> tuple[list[Face], float]:
+        """The faces of at most `most` frames from end to end, and the seconds between them."""
+        import cv2
+
+        capture = cv2.VideoCapture(str(path))
+        try:
+            rate = capture.get(cv2.CAP_PROP_FPS) or 25.0
+            every = capture.get(cv2.CAP_PROP_FRAME_COUNT) / rate / most
+            if every <= 1.0:
+                return self.faces(path, 0.0, most), 1.0
+            detector = cv2.FaceDetectorYN.create(self._yunet, "", (320, 320), DETECT_SCORE)
+            found: list[Face] = []
+            for index in range(most):
+                # A jump costs the same in a stream of hours, where reading on would not.
+                capture.set(cv2.CAP_PROP_POS_MSEC, index * every * 1000.0)
+                ok, frame = capture.read()
+                if ok:
+                    found += self._frame_faces(detector, frame, index * every)
+            return found, every
+        finally:
+            capture.release()
+
     def frame(self, path: Path, at: float) -> tuple[np.ndarray | None, list[Face]]:
         """One frame of a video, or a photo, with the faces in it; None when it cannot be read."""
         import cv2
@@ -151,13 +186,13 @@ class FaceReader:
                 continue
             matrix = similarity(row[4:14].reshape(5, 2).astype(np.float32), ARCFACE_POINTS)
             crop = cv2.warpAffine(frame, matrix, (CROP_SIZE, CROP_SIZE))
-            crops.append((crop, _quality(row, crop, width), tuple(float(v) for v in row[:4])))
+            crops.append((crop, _quality(row, frame), tuple(float(v) for v in row[:4])))
         if not crops:
             return []
         faces = []
         for crop, quality, box in crops:
             if crowded(box, [other for _, _, other in crops if other is not box]):
-                quality *= 0.2
+                quality *= 0.4
             # The buffalo_l export fixes its batch at one face.
             blob = cv2.dnn.blobFromImage(
                 crop, 1 / 127.5, (CROP_SIZE, CROP_SIZE), (127.5, 127.5, 127.5), swapRB=True

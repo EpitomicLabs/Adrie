@@ -935,13 +935,14 @@ class NarrationActivities:
         await keep(names=names, blocked=blocked)
         faces = []
         try:
-            if ports.faces is not None and ports.fetch_asset is not None:
+            if ports.faces and ports.cutter and ports.fetch_asset:
                 with tempfile.TemporaryDirectory(prefix="faces-") as directory:
                     faces = await read_faces(
                         step.project_id,
                         story_files(materials),
                         ports.fetch_asset,
                         ports.faces,
+                        ports.cutter,
                         Path(directory),
                         wanted,
                     )
@@ -1219,9 +1220,10 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             return None
 
     def cutter() -> Any:
+        from adrie_control_plane.attribution.adapters.ocr import RapidOcrReader
         from adrie_control_plane.footage.adapters.person_cutter import PersonCutter
 
-        return PersonCutter(settings.ADRIE_CUTOUT_MODELS_DIR)
+        return PersonCutter(settings.ADRIE_CUTOUT_MODELS_DIR, RapidOcrReader(angle=False).read_jpeg)
 
     async def intro_card(video: Path) -> float | None:
         # The assembly activity's local readers: no provider, nothing written.

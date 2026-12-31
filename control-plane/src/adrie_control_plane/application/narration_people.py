@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 
 from adrie_control_plane.domain.edit_document_v2 import AssetRef
 from adrie_control_plane.domain.people import (
+    FaceFrame,
     PeopleRecord,
     PersonPicture,
     StoredFace,
@@ -30,7 +32,8 @@ Fetch = Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]]
 _ROLES = ("main", "main_footage", "creator_footage", "footage", "creator_photo", "slide")
 #: About one second of work for ten seconds of video on the server, measured 2026-12-31.
 MAX_FILES = 16
-CLIP_SECONDS = 60.0
+#: Frames looked at, from end to end: one a second, further apart in a longer video.
+MAIN_FRAMES, CLIP_FRAMES = 180, 60
 
 
 def people_of(figures: Sequence[MaterialFigure]) -> tuple[list[str], list[str]]:
@@ -63,15 +66,17 @@ async def read_faces(
     files: Sequence[StudioMaterial],
     fetch: Fetch,
     reader: Any,
+    load_cutter: Callable[[], Any],
     directory: Path,
     wanted: Callable[[], Awaitable[bool]],
 ) -> list[StoredFace]:
-    """The faces of the story, most seen first. A file that cannot be read is left out, and
-    nothing more is read once nobody waits for it."""
-    from adrie_control_plane.footage.faces import MAIN_SECONDS
+    """The people of the story who can be shown, most seen first, each as the picture the video
+    would show. A file that cannot be read is left out, and nothing more is read once nobody
+    waits for it."""
     from adrie_control_plane.footage.people import SeenIn, faces_of_story
 
     seen = []
+    paths: dict[str, Path | None] = {}
     for item in files:
         if not await wanted():
             break
@@ -80,17 +85,58 @@ async def read_faces(
             found = await fetch(project_id, item.asset_id or "", directory)
             if found is None:
                 continue
-            path = found[0]
+            path = paths[item.asset_id or ""] = found[0]
             if still:
-                _, faces = await asyncio.to_thread(reader.frame, path, 0.0)
+                faces, every = (await asyncio.to_thread(reader.frame, path, 0.0))[1], 1.0
             else:
-                seconds = MAIN_SECONDS if item.role == "main" else CLIP_SECONDS
-                faces = await asyncio.to_thread(reader.faces, path, 0.0, seconds)
+                most = MAIN_FRAMES if item.role == "main" else CLIP_FRAMES
+                faces, every = await asyncio.to_thread(reader.across, path, most)
         except Exception as error:
             logger.warning("faces of one file unavailable: %s", type(error).__name__)
             continue
-        seen.append(SeenIn(item.asset_id or "", faces, still))
-    return await asyncio.to_thread(faces_of_story, seen)
+        seen.append(SeenIn(item.asset_id or "", faces, still, every))
+    offered: list[StoredFace] = []
+    people = await asyncio.to_thread(faces_of_story, seen)
+    cutter = await asyncio.to_thread(load_cutter) if people else None
+    for face in people:
+        if not await wanted():
+            break
+        try:
+            made = await _picture(project_id, face, paths, fetch, reader, cutter, directory)
+        except Exception as error:
+            logger.warning("picture of one face failed: %s", type(error).__name__)
+            continue
+        if made is not None:
+            picture, frame = made
+            small = base64.b64encode(await asyncio.to_thread(picture.preview)).decode("ascii")
+            image = f"data:image/jpeg;base64,{small}"
+            offered.append(face.model_copy(update={"image": image, "frames": [frame]}))
+    logger.info("people who can be shown: %d of %d", len(offered), len(people))
+    return offered
+
+
+async def _picture(
+    project_id: str,
+    face: StoredFace,
+    paths: dict[str, Path | None],
+    fetch: Fetch,
+    reader: Any,
+    cutter: Any,
+    directory: Path,
+) -> tuple[Any, FaceFrame] | None:
+    """The picture of one person and the frame it was made from. In every frame the face is
+    compared with that person again: the right person, or nobody."""
+    seen = []
+    for frame in face.frames:
+        if frame.asset_id not in paths:
+            found = await fetch(project_id, frame.asset_id, directory)
+            paths[frame.asset_id] = found[0] if found else None
+        path = paths[frame.asset_id]
+        if path is not None:
+            sitting = await asyncio.to_thread(_sitting, reader, path, frame.at, face.template)
+            seen += [(frame, sitting)] if sitting else []
+    made = await asyncio.to_thread(cutter.picture, [sitting for _, sitting in seen])
+    return None if made is None else (made, seen[made.used][0])
 
 
 async def make_pictures(
@@ -102,45 +148,35 @@ async def make_pictures(
     store: Callable[[str, bytes, str], Awaitable[AssetRef]],
     directory: Path,
 ) -> list[PersonPicture]:
-    """One picture for each name with a chosen face. In every frame the face is compared with
-    that person again: the right person, or nobody."""
+    """One picture for each name with a chosen face."""
     faces = {face.face_id: face for face in record.faces or []}
     paths: dict[str, Path | None] = {}
     pictures = []
     for name, face_id in record.chosen.items():
         try:
-            sittings = []
-            for frame in faces[face_id].frames:
-                if frame.asset_id not in paths:
-                    found = await fetch(project_id, frame.asset_id, directory)
-                    paths[frame.asset_id] = found[0] if found else None
-                path = paths[frame.asset_id]
-                if path is not None:
-                    sitting = await asyncio.to_thread(
-                        _sitting, reader, path, frame.at, faces[face_id].template
-                    )
-                    sittings += [sitting] if sitting else []
-            made = await asyncio.to_thread(cutter.picture, sittings)
+            made = await _picture(
+                project_id, faces[face_id], paths, fetch, reader, cutter, directory
+            )
             if made is None:
                 logger.info("no clean picture of one named person")
                 continue
-            asset = await store(project_id, made.png, "image/png")
+            asset = await store(project_id, made[0].png, "image/png")
         except Exception as error:
             logger.warning("picture of one named person failed: %s", type(error).__name__)
             continue
-        pictures.append(PersonPicture(name=name, asset=asset, framed=made.framed))
+        pictures.append(PersonPicture(name=name, asset=asset, framed=made[0].framed))
     return pictures
 
 
 def _sitting(reader: Any, path: Path, at: float, template: str) -> Any | None:
     from adrie_control_plane.footage.adapters.person_cutter import Sitting
     from adrie_control_plane.footage.faces import decode_template
-    from adrie_control_plane.footage.people import is_person
+    from adrie_control_plane.footage.people import SURE, is_person, likeness
 
     kept = decode_template(template)
     image, faces = reader.frame(path, at)
     them = [face for face in faces if is_person(kept, face.embedding)]
     # Two matches in one frame leave it open who is who.
-    if image is None or len(them) != 1:
+    if image is None or len(them) != 1 or likeness(kept, them[0].embedding) < SURE:
         return None
     return Sitting(image, them[0].box, [face.box for face in faces if face is not them[0]])

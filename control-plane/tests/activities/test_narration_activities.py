@@ -1733,8 +1733,8 @@ def _people_ports(record: Any = None, style: str | None = "style_a", role: str =
             return found
 
     class Reader:
-        def faces(self, _path: Path, _start: float, _duration: float) -> list[Face]:
-            return [Face(second=s, embedding=vector, crop=b"j", at=float(s)) for s in range(4)]
+        def across(self, _path: Path, _most: int) -> tuple[list[Face], float]:
+            return [Face(s, vector, b"j", at=float(s), quality=1.0) for s in range(4)], 1.0
 
         def frame(self, _path: Path, at: float) -> tuple[Any, list[Face]]:
             face = Face(second=0, embedding=vector, at=at, box=(1.0, 1.0, 50.0, 60.0))
@@ -1751,7 +1751,11 @@ def _people_ports(record: Any = None, style: str | None = "style_a", role: str =
     built.fetch_asset, built.store_photo = fetch, store_photo
     built.faces = Reader()
     built.cutter = lambda: SimpleNamespace(
-        picture=lambda sittings: SimpleNamespace(png=b"PNG", framed=False) if sittings else None
+        picture=lambda sittings: (
+            SimpleNamespace(png=b"PNG", framed=False, used=0, preview=lambda: b"small")
+            if sittings
+            else None
+        )
     )
     if style:
         document = seen["documents"].document
@@ -1829,9 +1833,9 @@ def test_a_chosen_face_becomes_a_picture() -> None:
 
 def test_without_a_choice_no_picture_is_made() -> None:
     built, seen = _people_ports()
-    built.cutter = lambda: pytest.fail("the model was loaded for nobody")
     activities = NarrationActivities(built)
     run(activities.faces(STEP))
+    built.cutter = lambda: pytest.fail("the model was loaded for nobody")
 
     run(activities.pictures(STEP))
 
