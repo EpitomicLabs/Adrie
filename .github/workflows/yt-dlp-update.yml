@@ -95,6 +95,7 @@ jobs:
           ADRIE_TEST_DIARIZATION_MODEL_DIR="$RUNNER_TEMP/models/diarization" \
           ADRIE_TEST_EMBEDDING_MODEL_DIR="$RUNNER_TEMP/models/embedding" \
           ADRIE_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces" \
+          ADRIE_TEST_CUTOUT_MODELS_DIR="$RUNNER_TEMP/models/cutout" \
             uv run pytest -m "not live" -q
 
       - name: Open and merge the pull request

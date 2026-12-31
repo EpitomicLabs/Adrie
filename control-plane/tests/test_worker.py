@@ -439,12 +439,19 @@ def test_the_narration_registers_its_workflows_and_splits_its_activities_by_queu
     from adrie_control_plane.workflows.narration import NarrationRevoiceWorkflow, NarrationWorkflow
 
     fake = SimpleNamespace(
-        transcribe="t", write_script="s", voice="v", write_draft="w", revoice="r", mark="m"
+        transcribe="t",
+        write_script="s",
+        voice="v",
+        write_draft="w",
+        revoice="r",
+        mark="m",
+        faces="f",
+        pictures="p",
     )
 
     workflows, main, prompt = worker.narration_registrations(fake)  # type: ignore[arg-type]
 
     assert workflows == [NarrationWorkflow, NarrationRevoiceWorkflow]
-    assert main == ["t", "v", "w", "r", "m"]
+    assert main == ["t", "f", "p", "v", "w", "r", "m"]
     assert prompt == ["s"]
     assert worker.narration_registrations(None) == ([], [], [])

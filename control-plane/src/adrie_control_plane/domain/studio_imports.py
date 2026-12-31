@@ -238,6 +238,7 @@ class MaterialFigure(StrictModel):
     name: str
     type: str
     role: str
+    description: str = ""
 
 
 class SpokenLine(StrictModel):

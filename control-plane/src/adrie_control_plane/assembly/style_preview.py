@@ -12,6 +12,7 @@ import math
 from collections.abc import Mapping
 
 from adrie_control_plane.assembly.narration_timeline import VoicedBeat, narrate_document
+from adrie_control_plane.assembly.people_pictures import without_people
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2, TimelineAudioClip
 from adrie_control_plane.domain.narration import BeatId, NarrationPreset, NarrationScript
 from adrie_control_plane.domain.style_templates import StyleTemplate
@@ -67,7 +68,7 @@ def preview_document(
         )
     cards = {beat.beat: beat.card_line for beat in script.beats if beat.card_line}
     narrated = narrate_document(
-        document,
+        without_people(document),
         voiced,
         [],
         preset,

@@ -180,6 +180,7 @@ jobs:
           ADRIE_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization
           ADRIE_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding
           ADRIE_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces
+          ADRIE_TEST_CUTOUT_MODELS_DIR: ${{ runner.temp }}/models/cutout
           ADRIE_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres
           ADRIE_REQUIRE_POSTGRES_TESTS: "1"
           ADRIE_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000

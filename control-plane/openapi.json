@@ -4151,6 +4151,11 @@
         "additionalProperties": false,
         "description": "A person or organisation the run named: context for the editor, never media.",
         "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"

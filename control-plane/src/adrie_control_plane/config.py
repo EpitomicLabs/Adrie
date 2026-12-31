@@ -242,6 +242,8 @@ class Settings(BaseSettings):
     ADRIE_EMBEDDING_MODEL_DIR: Path = Path("/opt/adrie/models/embedding")
     # The footage face check (spec 2026-11-15, 10.12): YuNet and ArcFace.
     ADRIE_FACE_MODELS_DIR: Path = Path("/opt/adrie/models/faces")
+    # Cut-outs of the people a story names (spec 2026-12-31): SAM 2.1 small.
+    ADRIE_CUTOUT_MODELS_DIR: Path = Path("/opt/adrie/models/cutout")
     # Stage 5a content assembly. Off by default; the worker refuses to start with it on and
     # no ffmpeg or ffprobe (operator, 2026-10-11).
     ADRIE_CONTENT_ASSEMBLY_ENABLED: bool = False

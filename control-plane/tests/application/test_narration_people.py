@@ -1,0 +1,243 @@
+"""From a story's materials to its faces, and from a chosen face to a picture (spec 2026-12-31)."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+
+from adrie_control_plane.application.narration_people import (
+    make_pictures,
+    people_of,
+    read_faces,
+    story_files,
+)
+from adrie_control_plane.domain.edit_document_v2 import AssetRef
+from adrie_control_plane.domain.people import FaceFrame, PeopleRecord, StoredFace
+from adrie_control_plane.domain.studio_imports import (
+    MaterialFigure,
+    StudioMaterial,
+    StudioMaterials,
+)
+from adrie_control_plane.footage.faces import EMBEDDING_DIM, Face, encode_template
+
+run = asyncio.run
+
+
+def _material(item_id: str, role: str, kind: str = "video", **more: Any) -> StudioMaterial:
+    return StudioMaterial(
+        item_id=item_id,
+        role=role,  # type: ignore[arg-type]
+        label=item_id,
+        media_kind=kind,  # type: ignore[arg-type]
+        disposition="attached",
+        asset_id=more.pop("asset_id", f"asset_{item_id}"),
+        **more,
+    )
+
+
+def _materials(*items: StudioMaterial, figures: Any = ()) -> StudioMaterials:
+    return StudioMaterials(
+        document_id="edoc_1", provenance_available=True, items=list(items), figures=list(figures)
+    )
+
+
+def _asset(asset_id: str) -> AssetRef:
+    return AssetRef(
+        asset_id=asset_id,
+        project_id="project_001",
+        kind="image",
+        has_audio=False,
+        validation_state="ready",
+    )
+
+
+def _vector(person: int) -> np.ndarray:
+    vector = np.zeros(EMBEDDING_DIM, dtype=np.float32)
+    vector[person] = 1.0
+    return vector
+
+
+def _face(person: int, second: int = 0) -> Face:
+    return Face(
+        second=second,
+        embedding=_vector(person),
+        crop=b"jpg",
+        at=float(second),
+        quality=1.0,
+        box=(10.0 + person, 10.0, 50.0, 60.0),
+    )
+
+
+class Reader:
+    """Each file shows the people its name lists: asset_01 holds the persons 0 and 1."""
+
+    def __init__(self, shown: dict[str, list[int]]) -> None:
+        self.shown = shown
+        self.read: list[tuple[str, float | None]] = []
+
+    def faces(self, path: Path, start: float = 0.0, duration: float | None = None) -> list[Face]:
+        self.read.append((path.stem, duration))
+        if path.stem == "asset_broken":
+            raise RuntimeError("unreadable")
+        return [_face(p, s) for s in range(4) for p in self.shown.get(path.stem, [])]
+
+    def frame(self, path: Path, at: float) -> tuple[Any, list[Face]]:
+        self.read.append((path.stem, at))
+        return np.zeros((100, 100, 3), np.uint8), [_face(p) for p in self.shown.get(path.stem, [])]
+
+
+async def _fetch(_p: str, asset_id: str, directory: Path) -> tuple[Path, AssetRef] | None:
+    return None if asset_id == "asset_gone" else (directory / f"{asset_id}.bin", _asset(asset_id))
+
+
+def test_accused_people_children_and_companies_are_kept_apart() -> None:
+    def figure(name: str, role: str = "", kind: str = "person", about: str = "") -> MaterialFigure:
+        return MaterialFigure(name=name, type=kind, role=role, description=about)
+
+    names, blocked = people_of(
+        [
+            figure("Mira", "penyanyi"),
+            figure("Bagas", "terduga pelaku"),
+            figure("Tara", "korban", about="Siswi yang tewas."),
+            figure("Maju Jaya", kind="organization"),
+        ]
+    )
+
+    assert (names, blocked) == (["Mira"], ["Bagas", "Tara", "Maju Jaya"])
+
+
+def test_the_main_video_is_read_first_and_cards_and_other_incidents_never() -> None:
+    files = story_files(
+        _materials(
+            _material("clip", "footage"),
+            _material("other", "footage", footage_role="context"),
+            _material("slide", "slide", "image"),
+            _material("comment", "comment_card", "image"),
+            _material("main", "main"),
+            _material("waiting", "footage", asset_id=None),
+            _material("again", "main_footage", asset_id="asset_main"),
+        )
+    )
+
+    assert [item.item_id for item in files] == ["main", "clip", "slide"]
+
+
+def test_a_file_that_cannot_be_read_leaves_the_faces_of_the_others(tmp_path: Path) -> None:
+    reader = Reader({"asset_main": [0, 1], "asset_slide": [2]})
+    files = story_files(
+        _materials(
+            _material("main", "main"),
+            _material("broken", "footage"),
+            _material("gone", "footage"),
+            _material("slide", "slide", "image"),
+        )
+    )
+    beats: list[None] = []
+
+    faces = run(
+        read_faces("project_001", files, _fetch, reader, tmp_path, lambda: beats.append(None))
+    )
+
+    assert [(face.face_id, face.seconds) for face in faces] == [(0, 4), (1, 4), (2, 1)]
+    assert dict(reader.read)["asset_main"] == 180.0
+    assert len(beats) == 4
+
+
+def _record(chosen: dict[str, int], frames: list[FaceFrame] | None = None) -> PeopleRecord:
+    return PeopleRecord(
+        names=["Mira", "Tara"],
+        faces=[
+            StoredFace(
+                face_id=person,
+                seconds=5,
+                image="data:,",
+                template=encode_template(_vector(person)[None]),
+                frames=frames or [FaceFrame(asset_id="asset_main", at=2.0)],
+            )
+            for person in (0, 1)
+        ],
+        chosen=chosen,
+    )
+
+
+class Cutter:
+    def __init__(self) -> None:
+        self.asked: list[list[Any]] = []
+
+    def picture(self, sittings: list[Any]) -> Any:
+        self.asked.append(sittings)
+        return SimpleNamespace(png=b"PNG", framed=False) if sittings else None
+
+
+async def _store(_p: str, data: bytes, media_type: str) -> AssetRef:
+    assert (data, media_type) == (b"PNG", "image/png")
+    return _asset("asset_picture")
+
+
+def test_the_chosen_person_is_cut_and_everybody_else_is_named_to_the_cutter(tmp_path: Path) -> None:
+    cutter = Cutter()
+
+    pictures = run(
+        make_pictures(
+            "project_001",
+            _record({"Mira": 1}),
+            _fetch,
+            Reader({"asset_main": [0, 1]}),
+            cutter,
+            _store,
+            tmp_path,
+        )
+    )
+
+    assert [(p.name, p.asset.asset_id, p.framed) for p in pictures] == [
+        ("Mira", "asset_picture", False)
+    ]
+    [[sitting]] = cutter.asked
+    assert (sitting.face[0], [other[0] for other in sitting.others]) == (11.0, [10.0])
+
+
+def test_a_frame_without_the_chosen_face_is_never_cut(tmp_path: Path) -> None:
+    cutter = Cutter()
+
+    pictures = run(
+        make_pictures(
+            "project_001",
+            _record({"Mira": 1}),
+            _fetch,
+            Reader({"asset_main": [0]}),
+            cutter,
+            _store,
+            tmp_path,
+        )
+    )
+
+    assert pictures == [] and cutter.asked == [[]]
+
+
+def test_one_person_that_fails_does_not_stop_the_next(tmp_path: Path) -> None:
+    record = _record({"Mira": 0, "Tara": 1})
+    record.faces[0].frames = [FaceFrame(asset_id="asset_gone", at=0.0)]
+
+    class Failing(Cutter):
+        def picture(self, sittings: list[Any]) -> Any:
+            if not sittings:
+                raise RuntimeError("no frame")
+            return super().picture(sittings)
+
+    pictures = run(
+        make_pictures(
+            "project_001",
+            record,
+            _fetch,
+            Reader({"asset_main": [0, 1]}),
+            Failing(),
+            _store,
+            tmp_path,
+        )
+    )
+
+    assert [picture.name for picture in pictures] == ["Tara"]

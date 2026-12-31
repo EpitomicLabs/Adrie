@@ -142,6 +142,8 @@ def narration_registrations(narration: Any | None) -> tuple[list[Any], list[Any]
         [NarrationWorkflow, NarrationRevoiceWorkflow],
         [
             narration.transcribe,
+            narration.faces,
+            narration.pictures,
             narration.voice,
             narration.write_draft,
             narration.revoice,

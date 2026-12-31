@@ -397,10 +397,7 @@ def project_content_set(content_set: ContentSet) -> WorkflowProjection:
         built.report(FIGURES_FIELD, None, None, FIGURES, figures)
     # A missing post card or profile page is no gap: neither is content (operator, 2026-11-12).
     projection = StudioSourceProjection(items=built.items, unsupported=built.unsupported)
-    figures = [
-        {"name": figure.name, "type": figure.type, "role": figure.role}
-        for figure in content_set.figures
-    ]
+    figures = [figure.model_dump(mode="json") for figure in content_set.figures]
     return WorkflowProjection(
         projection=projection, media=built.media, provenance=built.provenance, figures=figures
     )

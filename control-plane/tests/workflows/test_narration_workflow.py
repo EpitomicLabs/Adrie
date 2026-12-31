@@ -39,6 +39,9 @@ class Calls:
         self.marks: list[NarrationMark] = []
         self.voice_fails = voice_fails
         self.scripted = asyncio.Event()
+        self.faces_fail = False
+        self.faces_wait: asyncio.Event | None = None
+        self.pictures_fail = False
 
     def activities(self) -> list[object]:
         @activity.defn(name="narration_transcribe")
@@ -74,7 +77,28 @@ class Calls:
         async def mark(value: NarrationMark) -> None:
             self.marks.append(value)
 
-        return [transcribe, voice, write, revoice, mark, script]
+        @activity.defn(name="narration_faces")
+        async def faces(_: NarrationStepInput) -> NarrationStepResult:
+            if self.faces_wait is not None:
+                try:
+                    while not self.faces_wait.is_set():
+                        activity.heartbeat()
+                        await asyncio.sleep(0.05)
+                except asyncio.CancelledError:
+                    self.names.append("faces:cancelled")
+                    raise
+            if self.faces_fail:
+                raise RuntimeError("no model")
+            return NarrationStepResult()
+
+        @activity.defn(name="narration_pictures")
+        async def pictures(_: NarrationStepInput) -> NarrationStepResult:
+            self.names.append("pictures")
+            if self.pictures_fail:
+                raise RuntimeError("no picture")
+            return NarrationStepResult()
+
+        return [transcribe, voice, write, revoice, mark, faces, pictures, script]
 
 
 @pytest_asyncio.fixture
@@ -123,7 +147,7 @@ async def test_nothing_is_voiced_until_the_script_is_approved(env: WorkflowEnvir
         await handle.signal(NarrationWorkflow.decide, NarrationDecision(decision="approve"))
 
     assert await run_with(env, calls, drive) == "completed"
-    assert calls.names == ["transcribe", "script", "voice", "write"]
+    assert calls.names == ["transcribe", "script", "voice", "pictures", "write"]
 
 
 @pytest.mark.asyncio
@@ -220,13 +244,15 @@ async def test_a_run_from_before_the_queue_rename_finishes_and_replays(
     """Such a run lives on the old queue, and its history names the old queues. The worker must
     still serve it, and the new code must not call that history non-deterministic."""
     calls = Calls()
-    transcribe, voice, write, revoice, mark, script = calls.activities()
+    transcribe, voice, write, revoice, mark, faces, pictures, script = calls.activities()
     narration = SimpleNamespace(
         transcribe=transcribe,
         voice=voice,
         write_draft=write,
         revoice=revoice,
         mark=mark,
+        faces=faces,
+        pictures=pictures,
         write_script=script,
     )
     old_queue = old_queue_name(TASK_QUEUE)
@@ -255,3 +281,57 @@ async def test_a_run_from_before_the_queue_rename_finishes_and_replays(
     await Replayer(
         workflows=[NarrationWorkflow], data_converter=pydantic_data_converter
     ).replay_workflow(WorkflowHistory.from_json(handle.id, recorded))
+
+
+async def _approve(calls: Calls, handle) -> None:  # type: ignore[no-untyped-def]
+    await wait_scripted(calls)
+    await handle.signal(NarrationWorkflow.decide, NarrationDecision(decision="approve"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["faces_fail", "pictures_fail"])
+async def test_a_story_without_its_people_is_still_narrated(
+    env: WorkflowEnvironment, broken: str
+) -> None:
+    calls = Calls()
+    setattr(calls, broken, True)
+
+    assert await run_with(env, calls, lambda handle: _approve(calls, handle)) == "completed"
+    assert calls.names == ["transcribe", "script", "voice", "pictures", "write"]
+    assert calls.marks == []
+
+
+@pytest.mark.asyncio
+async def test_the_script_does_not_wait_for_the_faces(env: WorkflowEnvironment) -> None:
+    calls = Calls()
+    calls.faces_wait = asyncio.Event()
+
+    assert await run_with(env, calls, lambda handle: _approve(calls, handle)) == "completed"
+    assert "faces:cancelled" in calls.names
+    assert [name for name in calls.names if name != "faces:cancelled"] == [
+        "transcribe",
+        "script",
+        "voice",
+        "pictures",
+        "write",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_narration_from_before_the_people_still_replays(env: WorkflowEnvironment) -> None:
+    """One waiting for its approval while the worker is updated has neither step in its history."""
+    calls = Calls()
+    kept: list[str] = []
+
+    async def drive(handle):  # type: ignore[no-untyped-def]
+        await _approve(calls, handle)
+        await handle.result()
+        kept.append((await handle.fetch_history()).to_json())
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("temporalio.workflow.patched", lambda _id: False)
+        assert await run_with(env, calls, drive) == "completed"
+    assert calls.names == ["transcribe", "script", "voice", "write"]
+    await Replayer(
+        workflows=[NarrationWorkflow], data_converter=pydantic_data_converter
+    ).replay_workflow(WorkflowHistory.from_json("narration/edoc_1/1", kept[0]))

@@ -1,5 +1,5 @@
 """Fetch the pinned models: whisper, the two diarization ONNX files, the footage embedding model,
-and the two face models (YuNet and ArcFace, spec 2026-11-15, 10.12).
+the two face models (YuNet and ArcFace, spec 2026-11-15, 10.12), and the cut-out model.
 
 Run by the Docker build (large-v3-turbo) and by CI (tiny, for tests). Every file is pinned by
 revision or URL and verified by SHA-256; a mismatch exits non-zero (operator, 2026-10-13:
@@ -81,6 +81,25 @@ FACES = {
 }
 
 
+# Spec 2026-12-31, person cut-outs: SAM 2.1 small, Apache 2.0, 176 MB.
+CUTOUT = {
+    "repo": "onnx-community/sam2.1-hiera-small-ONNX",
+    "revision": "e0218acf80c8609ba2c7e53ef9666927653193fa",
+    "files": {
+        "vision_encoder.onnx": "aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119",
+        "vision_encoder.onnx_data": (
+            "260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456"
+        ),
+        "prompt_encoder_mask_decoder.onnx": (
+            "079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f"
+        ),
+        "prompt_encoder_mask_decoder.onnx_data": (
+            "f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864"
+        ),
+    },
+}
+
+
 def verify(path: Path, expected: str) -> None:
     with path.open("rb") as handle:  # streamed: the turbo model is 1.6 GB
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
@@ -154,6 +173,20 @@ def fetch_faces(out: Path) -> None:
         verify(target / name, asset["sha256"])
 
 
+def fetch_cutout(out: Path) -> None:
+    from huggingface_hub import hf_hub_download
+
+    target = out / "cutout"
+    target.mkdir(parents=True, exist_ok=True)
+    for name, digest in CUTOUT["files"].items():
+        with tempfile.TemporaryDirectory() as scratch:
+            path = hf_hub_download(
+                CUTOUT["repo"], f"onnx/{name}", revision=CUTOUT["revision"], local_dir=scratch
+            )
+            shutil.copyfile(path, target / name)
+        verify(target / name, digest)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--whisper", choices=sorted(WHISPER), required=True)
@@ -163,3 +196,4 @@ if __name__ == "__main__":
     fetch_diarization(arguments.out)
     fetch_embedding(arguments.out)
     fetch_faces(arguments.out)
+    fetch_cutout(arguments.out)

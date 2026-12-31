@@ -26,6 +26,12 @@ from temporalio import activity
 from adrie_control_plane import metering
 from adrie_control_plane.activities.prompt_proposal import _safe_failure_code
 from adrie_control_plane.application.edit_documents import EditorUnavailable
+from adrie_control_plane.application.narration_people import (
+    make_pictures,
+    people_of,
+    read_faces,
+    story_files,
+)
 from adrie_control_plane.application.narration_script import (
     ARC_LONGER,
     REFUSED,
@@ -75,6 +81,7 @@ from adrie_control_plane.assembly.narration_timeline import (
     VoicedBeat,
     narrate_document,
 )
+from adrie_control_plane.assembly.people_pictures import with_people, without_people
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2
 from adrie_control_plane.domain.narration import (
     BEAT_ORDER,
@@ -167,6 +174,12 @@ class NarrationPorts:
     skills: Any | None = None
     #: The account and caption of every post the draft's run looked at (project, document).
     captions: Callable[[str, str], Awaitable[list[tuple[str, str]]]] | None = None
+    #: The people a story names (spec 2026-12-31): the face reader, a maker of the cutter, a
+    #: draft's file by its asset, and a picture stored as an asset. None: nobody is shown.
+    faces: Any | None = None
+    cutter: Callable[[], Any] | None = None
+    fetch_asset: Callable[[str, str, Path], Awaitable[tuple[Path, AssetRef] | None]] | None = None
+    store_photo: Callable[[str, bytes, str], Awaitable[AssetRef]] | None = None
 
 
 async def workspace_sfx(
@@ -806,7 +819,8 @@ class NarrationActivities:
         ports = self._ports
         script = await ports.store.get_script(step.document_id)
         preset = await ports.store.get_preset_of(step.document_id)
-        document = await ports.documents.get_latest(step.project_id, step.document_id)
+        before = await ports.documents.get_latest(step.project_id, step.document_id)
+        document = without_people(before)
         materials = await ports.studio.materials(step.project_id, step.document_id)
         cues = script.sfx_cues if script and place_sfx else []
         workspace, entries = await workspace_sfx(ports, step.project_id) if cues else (None, [])
@@ -868,9 +882,90 @@ class NarrationActivities:
             owner_credits=_credits(materials),
             main_credit=_main_credit(materials),
         )
+        if style is not None and style.narration.show_people:
+            narrated = await self._with_people(step, narrated, before, voiced, place_sfx)
         await ports.documents.write_derived_revision(
             step.project_id, step.document_id, document.revision, narrated
         )
+
+    async def _with_people(
+        self,
+        step: NarrationStepInput,
+        narrated: EditDocumentV2,
+        before: EditDocumentV2,
+        voiced: list[VoicedBeat],
+        placing: bool,
+    ) -> EditDocumentV2:
+        """The draft with the people its voices name; a draft without them is still a draft."""
+        try:
+            people = await self._ports.store.get_people(step.document_id)
+            if people is None:
+                return narrated
+            everyone = [*people.names, *people.blocked]
+            return with_people(narrated, before, people.pictures, everyone, voiced, placing=placing)
+        except Exception as error:
+            logger.warning("named people not shown: %s", type(error).__name__)
+            return narrated
+
+    @activity.defn(name="narration_faces")
+    async def faces(self, step: NarrationStepInput) -> NarrationStepResult:
+        """The faces the script card offers for the names it says (spec 2026-12-31)."""
+        ports = self._ports
+        document = await ports.documents.get_latest(step.project_id, step.document_id)
+        style = await _resolve_style(ports, step.project_id, document)
+        if style is None or not style.narration.show_people:
+            return NarrationStepResult()
+        materials = await ports.studio.materials(step.project_id, step.document_id)
+        names, blocked = people_of(materials.figures)
+        if not names:
+            return NarrationStepResult()
+        workflow_id = activity.info().workflow_id if activity.in_activity() else ""
+
+        async def keep(**fields: Any) -> None:
+            await ports.store.update_people(step.document_id, workflow_id, **fields)
+
+        await keep(names=names, blocked=blocked)
+        faces = []
+        try:
+            if ports.faces is not None and ports.fetch_asset is not None:
+                with tempfile.TemporaryDirectory(prefix="faces-") as directory:
+                    faces = await read_faces(
+                        step.project_id,
+                        story_files(materials),
+                        ports.fetch_asset,
+                        ports.faces,
+                        Path(directory),
+                        lambda: activity.heartbeat() if activity.in_activity() else None,
+                    )
+        except Exception as error:
+            logger.warning("faces of the story unavailable: %s", type(error).__name__)
+        await keep(faces=[face.model_dump(mode="json") for face in faces])
+        return NarrationStepResult()
+
+    @activity.defn(name="narration_pictures")
+    async def pictures(self, step: NarrationStepInput) -> NarrationStepResult:
+        """A picture of every person the operator gave a face (spec 2026-12-31)."""
+        ports = self._ports
+        people = await ports.store.get_people(step.document_id)
+        if people is None or not people.chosen or ports.faces is None or ports.cutter is None:
+            return NarrationStepResult()
+        assert ports.fetch_asset is not None and ports.store_photo is not None
+        cutter = await asyncio.to_thread(ports.cutter)
+        with tempfile.TemporaryDirectory(prefix="people-") as directory:
+            made = await make_pictures(
+                step.project_id,
+                people,
+                ports.fetch_asset,
+                ports.faces,
+                cutter,
+                ports.store_photo,
+                Path(directory),
+            )
+        workflow_id = activity.info().workflow_id if activity.in_activity() else ""
+        await ports.store.update_people(
+            step.document_id, workflow_id, pictures=[p.model_dump(mode="json") for p in made]
+        )
+        return NarrationStepResult()
 
     @activity.defn(name="narration_write_draft")
     async def write_draft(self, step: NarrationWriteInput) -> NarrationStepResult:
@@ -1115,6 +1210,11 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             logger.warning("project workspace lookup unavailable")
             return None
 
+    def cutter() -> Any:
+        from adrie_control_plane.footage.adapters.person_cutter import PersonCutter
+
+        return PersonCutter(settings.ADRIE_CUTOUT_MODELS_DIR)
+
     async def intro_card(video: Path) -> float | None:
         # The assembly activity's local readers: no provider, nothing written.
         from adrie_control_plane.assembly.intro_card import intro_card_end
@@ -1155,6 +1255,10 @@ def build_narration_activities(settings: Any, media: Any) -> NarrationActivities
             planner=planner,
             style_templates=PostgresStyleTemplateRepository(database),
             skills=SkillStore.connect(database),
+            faces=_face_reader(settings),
+            cutter=cutter,
+            fetch_asset=fetch_asset,
+            store_photo=store_photo,
         )
     )
 
