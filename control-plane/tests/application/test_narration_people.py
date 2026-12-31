@@ -110,6 +110,20 @@ def test_accused_people_children_and_companies_are_kept_apart() -> None:
     assert (names, blocked) == (["Mira"], ["Bagas", "Tara", "Maju Jaya"])
 
 
+def test_a_name_listed_twice_is_kept_apart_when_either_entry_says_so() -> None:
+    figures = [
+        MaterialFigure(name="Bagas", type="person", role="warga"),
+        MaterialFigure(name="bagas", type="person", role="terduga pelaku"),
+        MaterialFigure(name="Mira", type="person", role="warga"),
+        MaterialFigure(name="Mira", type="person", role="presenter"),
+    ]
+
+    names, blocked = people_of(figures)
+
+    assert names == ["Mira"]
+    assert set(blocked) == {"Bagas", "bagas"}
+
+
 def test_the_main_video_is_read_first_and_cards_and_other_incidents_never() -> None:
     files = story_files(
         _materials(

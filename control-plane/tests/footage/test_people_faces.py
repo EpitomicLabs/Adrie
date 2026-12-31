@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from adrie_control_plane.footage import people
 from adrie_control_plane.footage.adapters.faces import FaceReader, crowded
 from adrie_control_plane.footage.faces import EMBEDDING_DIM, Face, decode_template
 from adrie_control_plane.footage.people import SeenIn, faces_of_story, is_person
@@ -84,6 +85,15 @@ def test_at_most_eight_faces_are_offered() -> None:
     crowd = [face for person in range(12) for face in _seen(person, range(3 + person))]
 
     assert len(faces_of_story([SeenIn("asset_main", crowd)])) == 8
+
+
+def test_of_a_crowd_the_best_seen_faces_are_compared(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(people, "MAX_SEEN", 5)
+    clear, dim = _seen(0, range(0, 5), quality=9.0), _seen(1, range(5, 25))
+
+    [found] = faces_of_story([SeenIn("asset_main", [*dim, *clear])])
+
+    assert found.seconds == 5
 
 
 def test_no_face_offers_nothing() -> None:

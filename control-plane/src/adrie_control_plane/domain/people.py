@@ -18,16 +18,24 @@ if TYPE_CHECKING:
 #: More rows than this is a list, not a glance.
 MAX_NAMES = 4
 _ACCUSED = re.compile(
-    r"\b(?:suspect\w*|accused|alleged|arrested|convicted|defendant|perpetrator|tersangka|terduga|"
-    r"terdakwa|terpidana|pelaku|dituduh|diduga|ditangkap)\b",
+    r"\b(?:suspect\w*|accused|alleged\w*|arrested|convicted|defendant|perpetrator\w*|detained|"
+    r"tersangka|terduga|terdakwa|terpidana|pelaku\w*|dituduh|tuduhan|diduga|dugaan|ditangkap|"
+    r"ditahan|diamankan)\b",
     re.IGNORECASE,
 )
 _CHILD = re.compile(
     r"\b(?:child|children|toddler|baby|infant|minor|kid|pupil|school(?:girl|boy)|student|teen\w*|"
-    r"anak|bocah|balita|bayi|siswa|siswi|pelajar|murid|santri|remaja|"
-    r"(?:1[0-7]|[1-9])[- ](?:tahun|years?)(?:[- ]old)?)\b",
+    r"anak|bocah|balita|bayi|siswa|siswi|pelajar|murid|santri|remaja)\b",
     re.IGNORECASE,
 )
+#: Words that only ever tell a person's own age.
+_YOUNG = re.compile(
+    r"\b(?:(?:1[0-7]|[1-9])[- ](?:tahun|years?)(?:[- ]old)?|bawah umur|underage|juvenile)\b",
+    re.IGNORECASE,
+)
+_VICTIM = re.compile(r"\b(?:korban|victim)\b", re.IGNORECASE)
+#: A name is told as a child's this many words before or after it.
+_BESIDE = 3
 #: Words that stand before a name and are nobody's own.
 _TITLES = frozenset(
     [
@@ -57,10 +65,12 @@ _WORD = re.compile(r"[^\W\d_][\w']*")
 
 def may_be_shown(role: str, description: str) -> bool:
     """Nobody the run calls accused, and no child. A description also tells what happened around
-    a person, so only its opening words say who they are."""
-    if _ACCUSED.search(f"{role} {description}"):
+    a person, so only its opening words say who they are; of a victim all of it does."""
+    if _ACCUSED.search(f"{role} {description}") or _YOUNG.search(f"{role} | {description}"):
         return False
-    return not _CHILD.search(f"{role} | {' '.join(description.split()[:4])}")
+    opening = " ".join(description.split()[:4])
+    who = description if _VICTIM.search(f"{role} | {opening}") else opening
+    return not _CHILD.search(f"{role} | {who}")
 
 
 def _parts(name: str) -> set[str]:
@@ -68,34 +78,35 @@ def _parts(name: str) -> set[str]:
     return {word for word in words if len(word) >= 3 and word not in _TITLES}
 
 
-def _own(name: str, others: Sequence[str]) -> set[str]:
-    """The words of a name no other person in the story shares."""
-    return _parts(name) - {word for other in others if other != name for word in _parts(other)}
-
-
-def _says(word: str, own: set[str]) -> bool:
+def _says(word: str, name: set[str], others: set[str]) -> bool:
     """Whether a spoken word is this name: capitalised, whole, or the end of a long handle, as
-    "Speed" is for IShowSpeed."""
+    "Speed" is for IShowSpeed. A word that may be somebody else's name is nobody's."""
     found = _WORD.search(word)
     if found is None or not found[0][0].isupper():
         return False
     said = found[0].casefold()
-    return said in own or (len(said) >= 5 and any(part.endswith(said) for part in own))
+
+    def fits(parts: set[str]) -> bool:
+        return said in parts or (len(said) >= 5 and any(part.endswith(said) for part in parts))
+
+    return fits(name) and not fits(others)
 
 
 def mentions(name: str, others: Sequence[str], words: Sequence[str]) -> list[int]:
     """Where each saying of the name starts, as indexes into the spoken words."""
-    own = _own(name, others)
-    said = [_says(word, own) for word in words]
+    own = _parts(name)
+    theirs = {word for other in others if other != name for word in _parts(other)}
+    said = [_says(word, own, theirs) for word in words]
     return [i for i, yes in enumerate(said) if yes and not (i and said[i - 1])]
 
 
 def said_names(script: NarrationScript, names: Sequence[str], blocked: Sequence[str]) -> list[str]:
     """The people the script says by name, in spoken order. A sentence that accuses somebody
-    asks about nobody in it, whatever the run knew of them."""
+    asks about nobody in it, and a name told as a child's is not asked about, whatever the run
+    knew of them."""
     everyone = [*names, *blocked]
     first: dict[str, int] = {}
-    accused: set[str] = set()
+    never: set[str] = set()
     at = 0
     for beat in script.beats:
         for sentence in re.split(r"(?<=[.!?…])\s+", beat.text):
@@ -103,10 +114,15 @@ def said_names(script: NarrationScript, names: Sequence[str], blocked: Sequence[
             for name in names:
                 if found := mentions(name, everyone, words):
                     first.setdefault(name, at + found[0])
-                    if _ACCUSED.search(sentence):
-                        accused.add(name)
+                    if _ACCUSED.search(sentence) or any(_told_as_child(words, i) for i in found):
+                        never.add(name)
             at += len(words)
-    return sorted((n for n in first if n not in accused), key=first.__getitem__)[:MAX_NAMES]
+    return sorted((n for n in first if n not in never), key=first.__getitem__)[:MAX_NAMES]
+
+
+def _told_as_child(words: Sequence[str], at: int) -> bool:
+    beside = " ".join([*words[max(0, at - _BESIDE) : at], "|", *words[at + 1 : at + 1 + _BESIDE]])
+    return bool(_CHILD.search(beside) or _YOUNG.search(beside))
 
 
 class FaceFrame(StrictModel):

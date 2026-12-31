@@ -306,14 +306,18 @@ class NarrationStore:
         return await self._run(work)
 
     async def update_people(self, document_id: str, workflow_id: str, **fields: Any) -> None:
-        """Change these fields only: faces are read while the operator may already choose. A
-        row since given to another narration is left alone."""
+        """Change these fields only: faces are read while the operator may already choose. The
+        first faces stay, because a choice is a place in their list. A row since given to
+        another narration is left alone."""
 
         def work(session: Session) -> None:
             row = self._row(session, document_id)
             if row.workflow_id != workflow_id:
                 return
-            kept = PeopleRecord.model_validate({**(row.people or {}), **fields})
+            held = row.people or {}
+            if held.get("faces") is not None:
+                fields.pop("faces", None)
+            kept = PeopleRecord.model_validate({**held, **fields})
             row.people = kept.model_dump(mode="json")
             row.updated_at = func.current_timestamp()
 

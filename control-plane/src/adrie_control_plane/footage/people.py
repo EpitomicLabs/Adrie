@@ -22,6 +22,8 @@ from adrie_control_plane.footage.faces import (
 
 MAX_FACES = 8
 MAX_FRAMES = 8
+#: A crowd in every shot gives thousands of faces, whose comparison grows with their square.
+MAX_SEEN = 2000
 #: Two frames closer than this show the same pose.
 APART = 2.0
 #: Seconds of one file never run into the next file's.
@@ -51,6 +53,8 @@ def faces_of_story(files: Sequence[SeenIn], limit: int = MAX_FACES) -> list[Stor
         for index, file in enumerate(files)
         for face in file.faces
     ]
+    if len(faces) > MAX_SEEN:
+        faces = sorted(faces, key=lambda face: -face.quality)[:MAX_SEEN]
     ranked = []
     for group in group_faces(faces, least=1):
         photos = sum(files[face.second // _FILE].still for face in group.members)

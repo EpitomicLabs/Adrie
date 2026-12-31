@@ -215,11 +215,13 @@ def test_a_waiting_script_asks_which_face_belongs_to_the_names_it_says(
 
     assert run(store.claim("edoc_1", {"awaiting_approval"}, "voicing", people={"Mira": 0}))
     assert run(store.get("project_001", "edoc_1")).people is None
-    # A late write of the faces keeps the choice; another narration's write changes nothing.
-    run(store.update_people("edoc_1", first, pictures=[]))
+    # The choice points into the faces that were shown, so a repeated reading changes neither.
+    swapped = {**FACE, "image": "data:image/jpeg;base64,BB"}
+    run(store.update_people("edoc_1", first, faces=[swapped], pictures=[]))
     run(store.update_people("edoc_1", "narration/edoc_1/9", names=[]))
     kept = run(store.get_people("edoc_1"))
     assert (kept.names, kept.chosen) == (["Mira", "Tara"], {"Mira": 0})
+    assert [face.image for face in kept.faces] == [FACE["image"]]
 
     run(store.set_status("edoc_1", "completed"))
     run(store.start("project_001", "edoc_1", "narration/edoc_1/2", NarrationPreset()))

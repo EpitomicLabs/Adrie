@@ -16,6 +16,7 @@ from temporalio.worker import Replayer, Worker
 
 from adrie_control_plane.config import Settings
 from adrie_control_plane.domain.narration import (
+    NARRATION_FACES_TASK_QUEUE,
     NarrationDecision,
     NarrationMark,
     NarrationRevoiceInput,
@@ -40,6 +41,7 @@ class Calls:
         self.voice_fails = voice_fails
         self.scripted = asyncio.Event()
         self.faces_fail = False
+        self.faces_started = asyncio.Event()
         self.faces_wait: asyncio.Event | None = None
         self.pictures_fail = False
 
@@ -79,6 +81,7 @@ class Calls:
 
         @activity.defn(name="narration_faces")
         async def faces(_: NarrationStepInput) -> NarrationStepResult:
+            self.faces_started.set()
             if self.faces_wait is not None:
                 await self.faces_wait.wait()
             if self.faces_fail:
@@ -110,15 +113,17 @@ async def run_with(  # type: ignore[no-untyped-def]
     env: WorkflowEnvironment, calls: Calls, drive
 ) -> str:
     activities = calls.activities()
-    script = activities[-1]
+    script, faces = activities[-1], activities[5]
     async with (
         Worker(
             env.client,
             task_queue="main",
             workflows=[NarrationWorkflow, NarrationRevoiceWorkflow],
-            activities=activities[:-1],
+            activities=[a for a in activities[:-1] if a is not faces],
+            max_concurrent_activities=1,  # as in production
         ),
         Worker(env.client, task_queue=PROMPT_PROPOSAL_TASK_QUEUE, activities=[script]),
+        Worker(env.client, task_queue=NARRATION_FACES_TASK_QUEUE, activities=[faces]),
     ):
         handle = await env.client.start_workflow(
             NarrationWorkflow.run, STEP, id="narration/edoc_1/1", task_queue="main"
@@ -304,6 +309,20 @@ async def test_nothing_waits_for_the_faces(env: WorkflowEnvironment) -> None:
 
     assert await run_with(env, calls, lambda handle: _approve(calls, handle)) == "completed"
     assert calls.names == ["transcribe", "script", "voice", "pictures", "write"]
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_does_not_wait_for_the_faces(env: WorkflowEnvironment) -> None:
+    calls = Calls()
+    calls.faces_wait = asyncio.Event()
+
+    async def drive(handle) -> None:  # type: ignore[no-untyped-def]
+        await wait_scripted(calls)
+        await asyncio.wait_for(calls.faces_started.wait(), 10)
+        await handle.signal(NarrationWorkflow.cancel)
+
+    assert await run_with(env, calls, drive) == "cancelled"
+    assert [mark.status for mark in calls.marks] == ["cancelled"]
 
 
 @pytest.mark.asyncio

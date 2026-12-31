@@ -23,7 +23,7 @@ function Picker() {
 test("renders the fieldset, help line, and 56 px face options with distinct screen-reader labels", () => {
   render(<Picker />);
   expect(screen.getByRole("group", { name: "Who is who?" })).toBeTruthy();
-  expect(screen.getByText("The person appears when the voice says the name. Choose nobody if you are not sure.")).toBeTruthy();
+  expect(screen.getByText("The person appears when the voice says the name. Choose No picture if you are not sure.")).toBeTruthy();
 
   const andi = within(screen.getByRole("radiogroup", { name: "Andi" }));
   const first = andi.getByRole("radio", { name: "Face 1, 12 s on screen" });

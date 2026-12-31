@@ -52,17 +52,15 @@ def group_faces(faces: Sequence[Face], least: int = MIN_SECONDS) -> list[FaceGro
     if not faces:
         return []
     vectors = np.vstack([face.embedding for face in faces]).astype(np.float32)
-    # ponytail: O(n^2) memory and O(n^3) merges; MAIN_SECONDS keeps n to a few hundred.
+    # ponytail: O(n^2) memory; callers keep n under a few thousand.
     sums = vectors @ vectors.T  # pairwise similarity sums between groups
     sizes = np.ones(len(faces))
     alive = np.ones(len(faces), dtype=bool)
     members: list[list[int]] = [[i] for i in range(len(faces))]
     np.fill_diagonal(sums, 0.0)
+    average = sums.astype(np.float64)
+    np.fill_diagonal(average, -np.inf)
     while alive.sum() > 1:
-        average = sums / np.outer(sizes, sizes)
-        mask = np.outer(alive, alive)
-        np.fill_diagonal(mask, False)
-        average[~mask] = -np.inf
         a, b = np.unravel_index(int(np.argmax(average)), average.shape)
         if average[a, b] < GROUP_LINK:
             break
@@ -72,6 +70,11 @@ def group_faces(faces: Sequence[Face], least: int = MIN_SECONDS) -> list[FaceGro
         sizes[a] += sizes[b]
         alive[b] = False
         members[a] += members[b]
+        # Only this group's averages changed.
+        average[b, :] = average[:, b] = -np.inf
+        average[a, :] = np.where(alive, sums[a] / (sizes[a] * sizes), -np.inf)
+        average[a, a] = -np.inf
+        average[:, a] = average[a, :]
     groups = []
     for index in np.flatnonzero(alive):
         kept = [faces[i] for i in members[index]]

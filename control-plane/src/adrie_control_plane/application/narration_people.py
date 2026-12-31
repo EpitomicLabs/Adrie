@@ -35,8 +35,16 @@ CLIP_SECONDS = 60.0
 
 def people_of(figures: Sequence[MaterialFigure]) -> tuple[list[str], list[str]]:
     """The people a story may show, and every other name in it."""
-    names = [f.name for f in figures if f.type == "person" and may_be_shown(f.role, f.description)]
-    return names, [f.name for f in figures if f.name not in names]
+    never = {
+        f.name.casefold()
+        for f in figures
+        if f.type != "person" or not may_be_shown(f.role, f.description)
+    }
+    listed = list(dict.fromkeys(f.name for f in figures))
+    return (
+        [name for name in listed if name.casefold() not in never],
+        [name for name in listed if name.casefold() in never],
+    )
 
 
 def story_files(materials: StudioMaterials) -> list[StudioMaterial]:

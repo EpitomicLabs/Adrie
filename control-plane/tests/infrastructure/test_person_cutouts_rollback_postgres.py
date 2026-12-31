@@ -52,10 +52,9 @@ def test_the_rollback_removes_only_the_new_value_and_keeps_a_copy() -> None:
             db.execute("SELECT document_id, document_json FROM edit_document_revisions").fetchall()
         )
         assert {
-            name: (row["style"]["template_id"], row["style"]["revision"]) for name, row in read.items()
-        } == {
-            name: after for name, (_, after) in drafts.items()
-        }
+            name: (row["style"]["template_id"], row["style"]["revision"])
+            for name, row in read.items()
+        } == {name: after for name, (_, after) in drafts.items()}
         for table, column in (("style_templates", "body"), ("gallery_items", "payload")):
             rows = db.execute(f"SELECT {column}::jsonb FROM {table}").fetchall()
             assert [row[0] for row in rows] == [plain, plain]

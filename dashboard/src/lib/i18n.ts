@@ -1482,7 +1482,7 @@ const en = {
   "studio.narration.reject": "Reject",
   "studio.narration.note": "Note for the next script (optional)",
   "studio.narration.people.title": "Who is who?",
-  "studio.narration.people.help": "The person appears when the voice says the name. Choose nobody if you are not sure.",
+  "studio.narration.people.help": "The person appears when the voice says the name. Choose No picture if you are not sure.",
   "studio.narration.people.none": "No picture",
   "studio.narration.people.count": "Pictures chosen: {n} of {total} people",
   "studio.narration.people.face": "Face {n}, {seconds} s on screen",

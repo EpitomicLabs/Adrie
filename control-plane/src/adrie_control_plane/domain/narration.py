@@ -35,6 +35,9 @@ NarrationStatus: TypeAlias = Literal[
     "failed",
     "cancelled",
 ]
+#: Reading faces takes minutes, and an approval, a cancel or another story's run must not wait
+#: for it: it has a queue of its own.
+NARRATION_FACES_TASK_QUEUE = "adrie-narration-faces"
 #: The operator can still choose a face.
 BEFORE_VOICE: frozenset[str] = frozenset({"transcribing", "scripting", "awaiting_approval"})
 #: A narration in one of these states owns the draft: Studio edits wait for it.

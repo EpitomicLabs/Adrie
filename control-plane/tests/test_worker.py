@@ -421,6 +421,7 @@ async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monk
     # No legacy Scout adapter queue: Scout is retired (operator, 2026-10-30).
     assert sorted(queues) == [
         "adrie-control-plane",
+        "adrie-narration-faces",  # newer than the rename, so without an old name
         "adrie-prompt-proposals",
         "adrie-style-harness",
         "thoth-control-plane",
@@ -429,7 +430,7 @@ async def test_run_worker_serves_every_queue_under_its_new_and_its_old_name(monk
     ]
     # The watchdog dumps other threads' stacks without the GIL; one during start-up's heavy
     # imports likely crashed the worker (2026-12-23), so it waits until every queue is served.
-    assert serving_when_watched == [6]
+    assert serving_when_watched == [7]
 
 
 def test_the_narration_registers_its_workflows_and_splits_its_activities_by_queue() -> None:
@@ -452,6 +453,6 @@ def test_the_narration_registers_its_workflows_and_splits_its_activities_by_queu
     workflows, main, prompt = worker.narration_registrations(fake)  # type: ignore[arg-type]
 
     assert workflows == [NarrationWorkflow, NarrationRevoiceWorkflow]
-    assert main == ["t", "f", "p", "v", "w", "r", "m"]
+    assert main == ["t", "p", "v", "w", "r", "m"]
     assert prompt == ["s"]
     assert worker.narration_registrations(None) == ([], [], [])

@@ -289,7 +289,7 @@ def test_a_word_shared_with_somebody_else_shows_nobody() -> None:
 
 
 def _with(document: EditDocumentV2, *voices: VoicedBeat, before=None, placing: bool = True):
-    return with_people(
+    result = with_people(
         document,
         before or document,
         PICTURES,
@@ -297,6 +297,8 @@ def _with(document: EditDocumentV2, *voices: VoicedBeat, before=None, placing: b
         voices,
         placing=placing,
     )
+    EditDocumentV2.model_validate(result.model_dump(mode="json"))
+    return result
 
 
 def test_a_new_voice_for_one_part_leaves_the_others_as_the_operator_set_them() -> None:
@@ -308,7 +310,9 @@ def test_a_new_voice_for_one_part_leaves_the_others_as_the_operator_set_them() -
     moved = before.model_copy(
         update={
             "clips": [
-                c.model_copy(update={"from_frame": 15, "duration_in_frames": 33})
+                c.model_copy(
+                    update={"from_frame": 15, "duration_in_frames": 33, "moves": c.moves[:-1]}
+                )
                 if c.clip_id == "clip_person_main_0"
                 else c
                 for c in before.clips
@@ -345,6 +349,58 @@ def test_a_person_the_operator_deleted_stays_away_while_the_voice_stays() -> Non
     assert not any(c.clip_id.startswith("clip_person_") for c in result.clips)
 
 
+def test_a_track_the_operator_emptied_is_used_again() -> None:
+    line = voiced("main", "Mira datang", "asset_v1")
+    full = _with(draft(*CUTS), line)
+    emptied = without_people(full)
+    track = next(t for t in full.tracks if t.track_id == "track_people")
+    emptied = emptied.model_copy(
+        update={
+            "tracks": [
+                *emptied.tracks,
+                track.model_copy(update={"clip_ids": [], "order": len(emptied.tracks)}),
+            ]
+        }
+    )
+
+    assert "track_people" not in {t.track_id for t in without_people(emptied).tracks}
+    again = _with(emptied, line)
+
+    assert [t.track_id for t in again.tracks].count("track_people") == 1
+
+
+def test_a_person_moved_between_the_shots_does_not_stand_in_their_way_later() -> None:
+    line = voiced("main", "Mira datang", "asset_v1")
+    full = _with(draft(*CUTS), line)
+    moved = full.model_copy(
+        update={
+            "clips": [
+                c.model_copy(update={"track_id": "track_main"})
+                if c.clip_id == "clip_person_main_0"
+                else c
+                for c in full.clips
+            ]
+        }
+    )
+
+    result = _with(draft(*CUTS), line, before=moved, placing=False)
+
+    [clip] = [c for c in result.clips if c.clip_id.startswith("clip_person_")]
+    assert clip.track_id == "track_people"
+
+
+def test_a_third_person_takes_the_side_that_is_free() -> None:
+    document = draft(shot("clip_a", 0, 120), shot("clip_b", 120, 240), shot("clip_c", 240, 600))
+
+    people = placed(document, voiced("main", "Mira x y Tara Bagas", "asset_v1"))
+
+    assert [(c.from_frame, c.end_frame, c.position.x) for c in people] == [
+        (10, 120, 0.22),
+        (100, 240, -0.2),
+        (130, 240, 0.22),
+    ]
+
+
 def test_taking_the_people_out_gives_back_the_draft_without_them() -> None:
     document = draft(*CUTS)
 
@@ -357,8 +413,19 @@ def test_a_picture_the_operator_uses_elsewhere_keeps_its_file() -> None:
     result = _with(draft(*CUTS), voiced("main", "Mira datang", "asset_v1"))
     person = next(c for c in result.clips if c.clip_id.startswith("clip_person_"))
     copy = person.model_copy(update={"clip_id": "clip_copy", "from_frame": 400})
-    result = result.model_copy(update={"clips": [*result.clips, copy]})
+    tracks = [
+        t.model_copy(update={"clip_ids": [*t.clip_ids, "clip_copy"]})
+        if t.track_id == "track_people"
+        else t
+        for t in result.tracks
+    ]
+    result = result.model_copy(update={"clips": [*result.clips, copy], "tracks": tracks})
 
+    # The people's track is still there for the copy, and is used again.
+    line = voiced("main", "Mira datang", "asset_v1")
+    again = _with(without_people(result), line, before=result)
+    [track] = [t for t in again.tracks if t.track_id == "track_people"]
+    assert track.clip_ids == ["clip_copy", "clip_person_main_0"]
     assert person.asset_id in {a.asset_id for a in without_people(result).asset_refs}
 
 

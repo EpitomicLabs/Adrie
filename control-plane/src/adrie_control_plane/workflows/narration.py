@@ -17,6 +17,7 @@ from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from adrie_control_plane.domain.narration import (
+        NARRATION_FACES_TASK_QUEUE,
         NarrationDecision,
         NarrationMark,
         NarrationRevoiceInput,
@@ -65,6 +66,7 @@ async def _faces(step: NarrationStepInput) -> None:
             start_to_close_timeout=timedelta(minutes=15),
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=RetryPolicy(maximum_attempts=2),
+            task_queue=NARRATION_FACES_TASK_QUEUE,
         )
     except ActivityError:
         workflow.logger.warning("narration goes on without faces")

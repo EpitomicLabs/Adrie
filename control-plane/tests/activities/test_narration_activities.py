@@ -1804,9 +1804,10 @@ def test_no_face_is_read_after_the_approval() -> None:
     assert seen["store"].people.faces == []
 
 
-def test_a_reader_that_fails_ends_the_search_for_faces() -> None:
+@pytest.mark.parametrize("reader", [None, lambda *_: 1 / 0, lambda *_: ["no face"]])
+def test_a_reader_that_fails_ends_the_search_for_faces(reader: Any) -> None:
     built, seen = _people_ports()
-    built.faces = None
+    built.faces = reader and SimpleNamespace(faces=reader)
 
     run(NarrationActivities(built).faces(STEP))
 

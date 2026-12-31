@@ -28,6 +28,15 @@ def _script(*lines: str) -> NarrationScript:
         ("pelajar yang meninggal", ""),
         ("warga", "Remaja 16 tahun yang viral."),
         ("resident", "A 15-year-old who went viral."),
+        ("korban", "Korban perundungan di sekolah, seorang siswa SMP."),
+        ("warga", "Warga Bekasi berusia 15 tahun yang viral."),
+        ("Victim", "Bullied for a year at the school where he is a student."),
+        ("korban di bawah umur", ""),
+        ("underage victim", ""),
+        ("warga", "Pelakunya ternyata sudah lama dicari."),
+        ("warga", "Terseret dugaan penipuan."),
+        ("resident", "Allegedly involved in the fraud."),
+        ("warga", "Diamankan polisi di rumahnya."),
     ],
 )
 def test_nobody_accused_and_no_child_is_shown(role: str, description: str) -> None:
@@ -73,6 +82,27 @@ def test_a_name_told_as_accused_is_not_asked_about() -> None:
     assert said_names(_script("Bagas jadi terduga pelaku. Mira kaget."), ["Bagas", "Mira"], []) == [
         "Mira"
     ]
+
+
+def test_a_name_that_ends_like_another_belongs_to_the_other() -> None:
+    script = _script("Herman ditemui di rumahnya.")
+
+    assert said_names(script, ["Suherman"], ["Herman"]) == []
+    assert mentions("Suherman", ["Suherman", "Mulherman"], ["Herman"]) == []
+    assert mentions("IShowSpeed", ["IShowSpeed", "Mira"], ["Speed", "hadir."]) == [0]
+
+
+@pytest.mark.parametrize(
+    "line", ["Bagas, bocah 10 tahun itu, selamat.", "Seorang siswa bernama Bagas selamat."]
+)
+def test_a_name_told_as_a_child_is_not_asked_about(line: str) -> None:
+    assert said_names(_script(line), ["Bagas", "Mira"], []) == []
+
+
+def test_a_child_told_about_beside_an_adult_hides_no_adult() -> None:
+    line = "Mira datang ke rumah itu buat nolongin seorang bocah."
+
+    assert said_names(_script(line), ["Mira"], []) == ["Mira"]
 
 
 def test_a_title_is_not_part_of_a_name() -> None:

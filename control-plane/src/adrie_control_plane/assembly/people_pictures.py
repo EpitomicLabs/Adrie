@@ -46,7 +46,8 @@ _LOW_TEXT = frozenset({"credit", "source", "title_lower"})
 def without_people(document: EditDocumentV2) -> EditDocumentV2:
     """The draft as it was before anybody was added."""
     gone = {c.clip_id for c in document.clips if PERSON_CLIP.fullmatch(c.clip_id)}
-    if not gone:
+    # The operator may have deleted every person, which leaves their track.
+    if not gone and all(t.track_id != TRACK or t.clip_ids for t in document.tracks):
         return document
     clips = [c for c in document.clips if c.clip_id not in gone]
     used = {getattr(c, "asset_id", None) for c in clips}
@@ -98,7 +99,8 @@ def with_people(
         clips += _placed(voice, start, room, pictures, everyone, clips)
     if not clips:
         return document
-    tracks = {t.track_id for t in document.tracks}
+    # Shots are laid end to end, so a person the operator moved between them has no place there.
+    tracks = {t.track_id for t in document.tracks if t.kind != "main_video"}
     clips = [c if c.track_id in tracks else c.model_copy(update={"track_id": TRACK}) for c in clips]
     known = {a.asset_id: a for a in [*before.asset_refs, *(p.asset for p in pictures)]}
     have = {a.asset_id for a in document.asset_refs}
@@ -145,6 +147,8 @@ def _placed(
         if len(beside) >= len(SIDES):
             continue
         shown.add(order)
+        taken = {c.position.x for c in beside if c.position is not None}
+        side = SIDES[0] if SIDES[1] in taken else SIDES[1]
         scale = height / HEIGHT
         length = end - frame
         found.append(
@@ -158,7 +162,7 @@ def _placed(
                 asset_id=pictures[order].asset.asset_id,
                 fit="contain",
                 position=Position(
-                    x=SIDES[len(beside)] if beside else 0.0,
+                    x=side if beside else 0.0,
                     y=(bottom - height / 2) / room.height - 0.5,
                     scale=scale,
                 ),
@@ -253,7 +257,8 @@ def _with_track(
     """The people's own track right above the last picture track; a clip the operator moved to
     another track stays on it."""
     tracks = sorted(document.tracks, key=lambda t: t.order)
-    if any(c.track_id == TRACK for c in clips):
+    there = any(t.track_id == TRACK for t in tracks)
+    if not there and any(c.track_id == TRACK for c in clips):
         old = next((t for t in before.tracks if t.track_id == TRACK), None)
         above = max(i for i, t in enumerate(tracks) if t.kind in ("main_video", "b_roll")) + 1
         track = TimelineTrack(track_id=TRACK, kind="b_roll", label="People", order=above)
