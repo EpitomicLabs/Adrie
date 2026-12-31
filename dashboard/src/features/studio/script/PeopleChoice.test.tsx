@@ -20,17 +20,17 @@ function Picker() {
   return <PeopleChoice people={{ names, faces }} value={value} onChange={setValue} />;
 }
 
-test("renders the fieldset, help line, and 56 px face options with distinct screen-reader labels", () => {
+test("renders the fieldset, help line, and 80 px pictures with distinct screen-reader labels", () => {
   render(<Picker />);
   expect(screen.getByRole("group", { name: "Who is who?" })).toBeTruthy();
-  expect(screen.getByText("The person appears when the voice says the name. Choose No picture if you are not sure.")).toBeTruthy();
+  expect(screen.getByText("The picture you choose appears in the video when the voice says the name. Choose No picture if you are not sure.")).toBeTruthy();
 
   const andi = within(screen.getByRole("radiogroup", { name: "Andi" }));
   const first = andi.getByRole("radio", { name: "Face 1, 12 s on screen" });
   const second = andi.getByRole("radio", { name: "Face 2, 12 s on screen" });
   expect(first).toBeTruthy();
   expect(second).toBeTruthy();
-  expect(first.closest("label")?.querySelector("img")?.className).toContain("size-14");
+  expect(first.closest("label")?.querySelector("img")?.className).toContain("size-20");
 });
 
 test("a face moves between names, marks the selected tile, and can be cleared", () => {
@@ -57,6 +57,12 @@ test("a face moves between names, marks the selected tile, and can be cleared", 
   expect(dewi.getByRole("radio", none)).toBeTruthy();
 });
 
+test("a story that shows nobody clearly says so", () => {
+  render(<PeopleChoice people={{ names, faces: [] }} value={{}} onChange={() => undefined} />);
+  expect(screen.getByText("Nobody in this story is seen clearly enough for a picture.")).toBeTruthy();
+  expect(screen.queryByRole("radio")).toBeNull();
+});
+
 test("while faces load, explain what approving now does", () => {
   render(<PeopleChoice people={{ names, faces: null }} value={{}} onChange={() => {}} />);
   expect(screen.getByRole("status").textContent).toMatch(/looking for faces.*approve now.*nobody/i);
@@ -69,7 +75,7 @@ test("speaks Indonesian for both ready and loading states", () => {
     { locale: "id" },
   );
   expect(screen.getByRole("group", { name: "Ini siapa saja?" })).toBeTruthy();
-  expect(screen.getByText("Orangnya muncul saat namanya disebut. Kalau ragu, pilih Tanpa foto.")).toBeTruthy();
+  expect(screen.getByText("Gambar yang dipilih muncul di video saat namanya disebut. Kalau ragu, pilih Tanpa foto.")).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Tanpa foto", checked: true })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Wajah 1, 8 detik di layar" })).toBeTruthy();
 

@@ -19,7 +19,8 @@ export function PeopleChoice({ people: { names, faces }, value, onChange }: Prop
   const { t } = useLocale();
   const id = useId();
   if (!faces) return <p role="status" className="text-xs text-muted-ink">{t("studio.narration.people.loading")}</p>;
-  if (!names.length || !faces.length) return null;
+  if (!names.length) return null;
+  if (!faces.length) return <p className="text-xs text-muted-ink">{t("studio.narration.people.empty")}</p>;
 
   function choose(name: string, faceId?: number) {
     const next = Object.fromEntries(Object.entries(value).filter(([person, face]) => person !== name && face !== faceId));
@@ -57,7 +58,7 @@ export function PeopleChoice({ people: { names, faces }, value, onChange }: Prop
                           <Check className="size-3" />
                         </span>
                       )}
-                      <img src={face.image} alt="" className="size-14 rounded-md bg-well object-cover" />
+                      <img src={face.image} alt="" className="size-20 rounded-md bg-well object-cover" />
                       <span className="sr-only">
                         {t("studio.narration.people.face", { n: position, seconds: face.seconds })}
                       </span>
