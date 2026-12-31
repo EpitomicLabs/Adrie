@@ -154,7 +154,15 @@ async (targets) => {
       return free(thread) && mentions(text.toLowerCase(), handle) && text.includes(target.prefix);
     });
     if (!row) continue;
-    head(row).setAttribute("data-adrie-comment", id);
+    const card = head(row);
+    // The row is as wide as the page, so its letters came out at a third of their size on the
+    // video (operator, 2026-12-31). As narrow as a phone's, its text wraps; YouTube folds what
+    // then runs past four lines.
+    const long = (card.innerText || "").length > 400;
+    Object.assign(card.style,
+      { boxSizing: "border-box", width: long ? "640px" : "400px", paddingRight: "12px" });
+    card.querySelectorAll("ytd-expander").forEach((box) => box.removeAttribute("collapsed"));
+    card.setAttribute("data-adrie-comment", id);
     tagged.push(id);
   }
   return tagged;

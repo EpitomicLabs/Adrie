@@ -88,3 +88,40 @@ async def test_scrolling_continues_until_every_target_has_rendered() -> None:
     )
     target = {"comment_id": "UgzLATE", "author": "cat", "prefix": "late one"}
     assert await _tag(html, [target]) == (["UgzLATE"], ["cUgzLATE"])
+
+
+@pytest.mark.asyncio
+async def test_a_tagged_comment_is_narrow_and_shows_all_its_lines() -> None:
+    """A row as wide as the page (1344 px) drew its letters at a third of their size on the
+    video (operator, 2026-12-31); a narrow one runs past the four lines YouTube folds it to."""
+
+    def row(cid: str, words: int) -> str:
+        return (
+            f'<ytd-comment-thread-renderer><ytd-comment-view-model id="c{cid}">'
+            f'<a href="/watch?v=abcDEF123_-&lc={cid}">1 day ago</a>'
+            f"<ytd-expander collapsed>{'kata ' * words}</ytd-expander>"
+            "</ytd-comment-view-model></ytd-comment-thread-renderer>"
+        )
+
+    style = (
+        "<style>ytd-comment-view-model, ytd-expander { display: block }"
+        "ytd-expander[collapsed] { max-height: 40px; overflow: hidden }</style>"
+    )
+    html = style + row("UgzA", 30) + row("UgzB", 120) + row("UgzC", 30)
+    targets = [{"comment_id": c, "author": "ann", "prefix": "kata"} for c in ("UgzA", "UgzB")]
+    async with async_api.async_playwright() as playwright:
+        browser = await launch(playwright)
+        try:
+            page = await browser.new_page(viewport={"width": 1600, "height": 900})
+            await page.set_content(html)
+            await page.evaluate(TAG_COMMENTS_JS, targets)
+            sizes = await page.eval_on_selector_all(
+                "ytd-comment-view-model",
+                "els => els.map(e => [e.offsetWidth, e.querySelector('ytd-expander')"
+                ".hasAttribute('collapsed')])",
+            )
+        finally:
+            await browser.close()
+    assert sizes[0] == [400, False]
+    assert sizes[1] == [640, False]  # a long one stays shorter than half the video
+    assert sizes[2][0] > 1000 and sizes[2][1]  # an unused comment is left alone
