@@ -70,6 +70,7 @@ export const EXPLAINED_REFUSALS = new Set([
   "narration_exists",
   "narration_preset_conflict",
   "revoice_failed",
+  "unknown_face",
   "earlier_incident_gone",
 ]);
 

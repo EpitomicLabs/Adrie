@@ -11,6 +11,7 @@ import type { MessageKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { EXPLAINED_REFUSALS } from "./NarrationStatus";
+import { PeopleChoice } from "./PeopleChoice";
 import { RevoiceConfirm } from "./RevoiceConfirm";
 
 type Client = Pick<
@@ -99,8 +100,13 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
     pick: 0,
     custom: "",
   });
+  const [facesState, setFacesState] = useState<{ key: string; picks: Record<string, number> }>({
+    key: scriptKey,
+    picks: {},
+  });
   const activeOpening =
     openingState.key === scriptKey ? openingState : { key: scriptKey, pick: 0 as const, custom: "" };
+  const activeFaces = facesState.key === scriptKey ? facesState.picks : {};
 
   const act = async (work: () => Promise<NarrationState | void>) => {
     setBusy(true);
@@ -174,10 +180,19 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
     // The estimate was made with the script's own opening; the voice is paid per character.
     const characters = estimate ? estimate.characters + (chosenOpening || opening || "").length - (opening ?? "").length : 0;
     const customEmpty = Boolean(opening && activeOpening.pick === "custom" && !chosenOpening);
+    const offeredFaces = state.people?.faces ? new Set(state.people.faces.map((face) => face.face_id)) : null;
+    const offeredNames = state.people ? new Set(state.people.names) : null;
+    const chosenPeople =
+      offeredFaces && offeredNames
+        ? Object.fromEntries(
+            Object.entries(activeFaces).filter(([name, faceId]) => offeredNames.has(name) && offeredFaces.has(faceId)),
+          )
+        : {};
     const approveBody: NarrationDecision =
       opening && chosenOpening && chosenOpening !== opening
         ? { decision: "approve", note: null, opening: chosenOpening }
         : { decision: "approve", note: null };
+    if (Object.keys(chosenPeople).length) approveBody.people = chosenPeople;
     return (
       <section aria-label={t("studio.narration.step.awaiting_approval")} className={PANEL}>
         <header className={HEADER}>
@@ -293,6 +308,13 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
               </article>
             );
           })}
+          {state.people ? (
+            <PeopleChoice
+              people={state.people}
+              value={chosenPeople}
+              onChange={(picks) => setFacesState({ key: scriptKey, picks })}
+            />
+          ) : null}
           <label className="flex flex-col gap-1 text-xs text-muted-ink">
             {t("studio.narration.note")}
             <PlainTextarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} className="rounded-md bg-well p-2 text-sm text-ink" />
@@ -314,6 +336,7 @@ export function ScriptPanel({ client, projectId, documentId, state, onChange }: 
             <Button type="button" disabled={busy} variant="outline" size="sm" className="flex-1"
               onClick={() => act(async () => {
                 const next = await client.decideNarration(projectId, documentId, { decision: "reject", note: note.trim() || null });
+                setFacesState({ key: "", picks: {} });
                 setOpeningState({ key: "", pick: 0, custom: "" });
                 return next;
               })}>

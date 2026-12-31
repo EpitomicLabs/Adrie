@@ -45,6 +45,7 @@ test("the approval shows the script read-only with the estimate and the unsuppor
   const api = client();
   render(<ScriptPanel client={api as never} projectId="p" documentId="edoc_1" state={awaiting} onChange={() => {}} />);
 
+  expect(screen.queryByText("Who is who?")).toBeNull();
   expect(screen.queryByRole("textbox", { name: /Hook/ })).toBeNull();
   expect(screen.getByText("About 48 characters · ElevenLabs")).toBeTruthy();
   expect(screen.getByText("No price set yet")).toBeTruthy();
@@ -465,4 +466,93 @@ test("a refused approval says why above the buttons and clears on the next try",
   api.decideNarration = mock(async () => withOpening) as never;
   await act(async () => fireEvent.click(approve));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const namedScript = {
+  ...awaiting,
+  people: { names: ["Andi"], faces: [{ face_id: 7, seconds: 12, image: "/face.jpg" }] },
+};
+
+function showPeople(api = client()) {
+  const props = { client: api, projectId: "p", documentId: "edoc_1", onChange: () => {} };
+  const { rerender } = render(<ScriptPanel {...props} state={namedScript} />);
+  return {
+    decide: api.decideNarration,
+    poll: (state: NarrationState) => rerender(<ScriptPanel {...props} state={state} />),
+    choose: () => fireEvent.click(screen.getByRole("radio", { name: /12 s on screen/ })),
+    submit: (name = "Approve and voice") => act(async () => fireEvent.click(screen.getByRole("button", { name }))),
+  };
+}
+
+test("no picture leaves people out of approval and sits between the beats and note", async () => {
+  const panel = showPeople();
+  const group = screen.getByRole("group", { name: "Who is who?" });
+  const lastBeat = screen.getAllByRole("article").at(-1)!;
+  const noteField = screen.getByLabelText("Note for the next script (optional)");
+  expect(Boolean(lastBeat.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(Boolean(group.compareDocumentPosition(noteField) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(screen.getByRole("radio", { name: "No picture", checked: true })).toBeTruthy();
+  await panel.submit();
+  expect(panel.decide).toHaveBeenCalledWith("p", "edoc_1", { decision: "approve", note: null });
+});
+
+test("polling keeps a chosen face for approval", async () => {
+  const panel = showPeople();
+  panel.choose();
+  panel.poll(structuredClone(namedScript));
+  await panel.submit();
+  expect(panel.decide).toHaveBeenCalledWith("p", "edoc_1", { decision: "approve", note: null, people: { Andi: 7 } });
+});
+
+test("a new script clears the face", async () => {
+  const panel = showPeople();
+  panel.choose();
+  panel.poll({ ...namedScript, script: { ...awaiting.script!, beats: [{ beat: "main", text: "Andi pulang." }] } });
+  expect(screen.getByRole("radio", { name: "No picture", checked: true })).toBeTruthy();
+  await panel.submit();
+  expect(panel.decide).toHaveBeenCalledWith("p", "edoc_1", { decision: "approve", note: null });
+});
+
+test("a poll whose offered faces change drops a stale face pick", async () => {
+  const panel = showPeople();
+  panel.choose();
+  panel.poll({
+    ...namedScript,
+    people: { names: ["Andi"], faces: [{ face_id: 9, seconds: 5, image: "/other.jpg" }] },
+  });
+  expect(screen.getByRole("radio", { name: "No picture", checked: true })).toBeTruthy();
+  await panel.submit();
+  expect(panel.decide).toHaveBeenCalledWith("p", "edoc_1", { decision: "approve", note: null });
+});
+
+test("approving while faces are still loading shows the waiting line and sends no people", async () => {
+  const api = client();
+  render(
+    <ScriptPanel
+      client={api as never}
+      projectId="p"
+      documentId="edoc_1"
+      state={{ ...awaiting, people: { names: ["Andi"], faces: null } }}
+      onChange={() => {}}
+    />,
+  );
+  expect(screen.getByRole("status").textContent).toMatch(/looking for faces/i);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve and voice" })));
+  expect(api.decideNarration).toHaveBeenCalledWith("p", "edoc_1", { decision: "approve", note: null });
+});
+
+test("rejecting never sends a chosen face and clears it even if the same script returns", async () => {
+  const panel = showPeople();
+  panel.choose();
+  await panel.submit("Reject");
+  expect(panel.decide).toHaveBeenCalledWith("p", "edoc_1", { decision: "reject", note: null });
+  panel.poll(structuredClone(namedScript));
+  expect(screen.getByRole("radio", { name: "No picture", checked: true })).toBeTruthy();
+});
+
+test("an unavailable face has a specific refusal", async () => {
+  const panel = showPeople(client({ decideNarration: async () => { throw new StudioImportRequestError(409, "unknown_face"); } }));
+  panel.choose();
+  await panel.submit();
+  expect(screen.getByRole("alert").textContent).toContain("face");
 });
