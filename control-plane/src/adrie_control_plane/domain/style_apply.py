@@ -134,14 +134,16 @@ def style_operations(
     recut: set[str] | None = None,
     card_at: Mapping[BeatId, int] | None = None,
     assignments: Mapping[BeatId, BeatAssignment] | None = None,
-    context_credits: Mapping[str, str] | None = None,
+    credits: Mapping[str, str] | None = None,
     pictures_to_come: Sequence[AssetRef] = (),
 ) -> list[TimelineOperation]:
     """The operations that put `document` in `template`'s style, the style record last.
     `recut` limits the cuts to those beats (a re-voice, operator 2026-11-10). `card_at` is the
     frame the voice says a beat's card line: its card shows there instead of between facts.
     `assignments` are the planner's beats (spec 2026-11-13): their shots, cards and credits, and
-    `pictures_to_come` their files, some of which join the draft only with these operations."""
+    `pictures_to_come` their files, some of which join the draft only with these operations.
+    `credits` are the names each file shows under: every cut on the b-roll gets its own, in place
+    of the import's, which lay end to end whatever the cuts showed (2026-12-31)."""
     fps = document.canvas.fps
     roles = roles_by_item or {}
     beats = clip_beats(document, roles_by_item)
@@ -295,8 +297,15 @@ def style_operations(
             )
         look_on(clip_id, asset_id, duration, look, card=False)
 
-    def planned_broll(beat: BeatId, track_id: str, shot: PlannedShot, look: BeatLook) -> None:
-        """A planned footage shot over the main video, with its source's credit."""
+    def planned_broll(
+        beat: BeatId,
+        track_id: str,
+        shot: PlannedShot,
+        look: BeatLook,
+        like: TimelineVideoClip | None = None,
+    ) -> None:
+        """A planned footage shot over the main video, with its source's credit. `like` is the
+        main video's clip when the shot is a moment of it: its crop and its blur come along."""
         asset = refs.get(shot.asset_id)
         fill = (
             full_frame_fill(asset) if asset is not None and look.background == "blur_fill" else None
@@ -315,11 +324,23 @@ def style_operations(
                 fit=fill[0] if fill else (look.fit or "cover"),
                 source_role=_BEAT_ROLE[beat],  # type: ignore[arg-type]
                 background=fill[1] if fill else None,
+                blur_enabled=like.blur_enabled if like else None,
+                blur_regions=list(like.blur_regions) if like else None,
                 hold_after_source=True if shot.hold else None,
             )
         )
+        if like is not None and like.crop is not None:
+            operations.append(
+                SetClipCrop(
+                    kind="set_clip_crop",
+                    operation_id=operation_id(),
+                    clip_id=clip_id,
+                    crop=like.crop,
+                )
+            )
         look_on(clip_id, shot.asset_id, shot.duration, look, card=False)
-        credit(beat, shot.from_frame, shot.duration, shot.credit)
+        name = shot.credit or (credits or {}).get(shot.asset_id)
+        credit(beat, shot.from_frame, shot.duration, name)
 
     def credit(beat: BeatId, start: int, duration: int, heading: str | None) -> None:
         if heading and text_track is not None:
@@ -394,6 +415,28 @@ def style_operations(
         key=lambda shot: shot.from_frame,
     )
     b_roll_track = next((t.track_id for t in document.tracks if t.kind == "b_roll"), None)
+    main_tracks = {t.track_id for t in document.tracks if t.kind == "main_video"}
+    mains = [
+        c
+        for c in document.clips
+        if isinstance(c, TimelineVideoClip) and c.track_id in main_tracks and not c.hidden
+    ]
+    spans = beat_spans(document, roles_by_item)
+    #: Planned beats with no main video under them: the b-roll is their only picture.
+    bare_beats = {
+        span.beat
+        for span in spans
+        if span.beat in planned
+        and not any(
+            c.from_frame < span.start_frame + span.duration_in_frames
+            and span.start_frame < c.end_frame
+            for c in mains
+        )
+    }
+
+    def over(beat: BeatId, plan: BeatAssignment) -> list[PlannedShot]:
+        """What the plan shows on the b-roll: in a bare beat a moment of the main video too."""
+        return [s for s in plan.shots if s.layer == "broll" or beat in bare_beats]
 
     def planner_beat(clip_id: str) -> str | None:
         found = PLANNER_CLIP.fullmatch(clip_id)
@@ -442,8 +485,7 @@ def style_operations(
     showing = {
         beat
         for beat, plan in planned.items()
-        if template.beats[beat].use
-        and (plan.cards or any(shot.layer == "broll" for shot in plan.shots))
+        if template.beats[beat].use and (plan.cards or over(beat, plan))
     }
     gone |= {
         clip.clip_id
@@ -456,6 +498,28 @@ def style_operations(
         and beats.get(clip.clip_id) in showing
         and clip.clip_id not in old_cards
     }
+    if credits:
+        # The cursor names what it shows, so an older name stays only with a picture that stays.
+        staying = {
+            (c.from_frame, c.end_frame)
+            for c in document.clips
+            if isinstance(c, TimelineVideoClip) and c.clip_id not in gone
+            if planner_beat(c.clip_id) or c.locked
+        }
+        gone |= {
+            c.clip_id
+            for c in document.clips
+            if isinstance(c, TimelineTextClip)
+            and c.ownership == "ai_managed"
+            and not c.locked
+            and not c.body.strip()
+            and (c.heading.startswith("@") or c.style_slot == "credit")
+            and (c.source_role in ("footage", "creator_footage") or planner_beat(c.clip_id))
+            and (c.from_frame, c.end_frame) not in staying
+            and (beat := planner_beat(c.clip_id) or beats.get(c.clip_id)) in template.beats
+            and (recut is None or beat in recut)
+            and template.beats[beat].use  # type: ignore[index]
+        }
     # A planned card moves: the import's unlocked placement of that card is taken away first.
     movable = [
         clip
@@ -486,9 +550,8 @@ def style_operations(
     # Every beat's sentence ends: the main video runs under several beats.
     all_ends = sorted({frame for ends in (sentence_ends or {}).values() for frame in ends})
     tracks = {track.track_id: track for track in document.tracks}
-    main_tracks = {t.track_id for t in document.tracks if t.kind == "main_video"}
 
-    for span in beat_spans(document, roles_by_item):
+    for span in spans:
         if recut is not None and span.beat not in recut:
             continue
         look = template.beats[span.beat]
@@ -536,9 +599,10 @@ def style_operations(
         )
         plan = planned.get(span.beat)
         if plan is not None:
-            for shot in (s for s in plan.shots if s.layer == "broll"):
+            for shot in over(span.beat, plan):
+                like = next((c for c in mains if c.asset_id == shot.asset_id), None)
                 if b_roll_track is not None:
-                    planned_broll(span.beat, b_roll_track, shot, look)
+                    planned_broll(span.beat, b_roll_track, shot, look, like)
             for beat_of, planned_card, _ in placed_cards:
                 if beat_of == span.beat and b_roll_track is not None:
                     planned_card_clip(span.beat, b_roll_track, planned_card, look)
@@ -549,11 +613,7 @@ def style_operations(
         # With no main video under it, a beat cut again is filled from its first frame to its last,
         # also when this plan places less than the one before (2026-12-30).
         beat_end = span.start_frame + span.duration_in_frames
-        bare = plan is not None and not any(
-            c.track_id in main_tracks and c.from_frame < beat_end and span.start_frame < c.end_frame
-            for c in document.clips
-            if isinstance(c, TimelineVideoClip) and not c.hidden
-        )
+        bare = span.beat in bare_beats
         if bare and b_roll_track is not None and b_roll_track not in by_track:
             before = [
                 c
@@ -565,20 +625,10 @@ def style_operations(
             ]
             # Footage left out in the import leaves the part no shot of its own: the main video
             # goes on there (14 of 47 seconds were black, 2026-12-30).
-            own_main = next(
-                (
-                    c
-                    for c in document.clips
-                    if isinstance(c, TimelineVideoClip)
-                    and c.track_id in main_tracks
-                    and not c.hidden
-                ),
-                None,
-            )
             if before:
                 by_track[b_roll_track] = sorted(before, key=lambda c: c.from_frame)
-            elif own_main is not None:
-                borrowed = own_main.model_copy(
+            elif mains:
+                borrowed = mains[0].model_copy(
                     update={
                         "source_role": _BEAT_ROLE[span.beat],
                         "scene_id": None,
@@ -650,7 +700,7 @@ def style_operations(
                     < (b := min(shot.from_frame + shot.duration, window_end))
                 ]
             elif plan is not None and track_id == b_roll_track:
-                own_plan = [s for s in plan.shots if s.layer == "broll"]
+                own_plan = over(span.beat, plan)
             kept = sorted(kept + [(s.from_frame, s.from_frame + s.duration) for s in own_plan])
             if main_track:
                 for shot in own_plan:
@@ -714,13 +764,9 @@ def style_operations(
                         scene_id,
                         look,
                     )
-                    if plan is not None and context_credits:
-                        credit(
-                            span.beat,
-                            shot.from_frame,
-                            shot.duration,
-                            context_credits.get(shot.source.asset_id),
-                        )
+                    if credits and not main_track:
+                        name = credits.get(shot.source.asset_id)
+                        credit(span.beat, shot.from_frame, shot.duration, name)
         if line and not placed_between:
             length = min(card_frames, span.duration_in_frames)
             end = span.start_frame + span.duration_in_frames

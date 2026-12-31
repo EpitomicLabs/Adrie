@@ -69,6 +69,8 @@ _LAYER_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX, SFX_PREFIX)
 #: Rebuilt from the voices on every narration; SFX clips are placed once, then belong to
 #: the operator like any other clip.
 _REBUILT_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX)
+#: The import's one credit of the main video.
+MAIN_CREDIT = "clip_credit"
 #: The beats the main video plays under.
 BACKGROUND_BEATS: frozenset[str] = frozenset({"hook", "main", "evidence", "reactions"})
 #: A beat's clips carry a role Story mode maps back to the same beat.
@@ -119,6 +121,7 @@ def narrate_document(
     headline: str | None = None,
     plan: DraftPlan | None = None,
     context_assets: set[str] | frozenset[str] = frozenset(),
+    owner_credits: Mapping[str, str] | None = None,
     opening: str | None = None,
     accent: str | None = None,
 ) -> EditDocumentV2:
@@ -228,6 +231,10 @@ def narrate_document(
             beat = beats.get(clip.clip_id)
             if clip.track_id in main_tracks or clip.hidden or beat not in new_windows:
                 continue
+            if clip.clip_id == MAIN_CREDIT:  # it lies over the title, not after it
+                start, end = new_windows[beat]
+                packed[MAIN_CREDIT] = (start, min(end, start + clip.duration_in_frames))
+                continue
             old = old_windows.get(beat)
             if old is not None and old[0] < clip.end_frame and clip.from_frame < old[1]:
                 groups.setdefault((beat, clip.track_id), []).append(clip)
@@ -324,6 +331,7 @@ def narrate_document(
                 headline=headline,
                 plan=plan,
                 context_assets=context_assets,
+                owner_credits=owner_credits,
             )
         # A re-voice can keep a previous card without running the style again.
         for c in clips:
@@ -337,7 +345,8 @@ def narrate_document(
                     c.hidden = True
 
     tracks = {track.track_id: track for track in document.tracks}
-    credits = {asset: context_credit(None, preset.language) for asset in context_assets}
+    owners = owner_credits or {}
+    credits = {a: context_credit(owners.get(a), preset.language) for a in context_assets}
     if context_assets:
         for shot in plan.shots if plan else []:
             if shot.asset_id in credits:
@@ -637,7 +646,7 @@ def narrate_document(
         recut=only,
         card_at=card_at,
         assignments=assignments,
-        context_credits=credits,
+        credits={**owners, **credits},
         pictures_to_come=plan.assets if plan is not None else (),
     )
     resolved = {asset.asset_id: asset for asset in narrated_document.asset_refs}

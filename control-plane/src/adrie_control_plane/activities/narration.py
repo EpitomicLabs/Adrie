@@ -99,7 +99,11 @@ from adrie_control_plane.domain.narration import (
 )
 from adrie_control_plane.domain.prompts import PROMPT_STARTERS
 from adrie_control_plane.domain.story_beats import beat_spans
-from adrie_control_plane.domain.studio_imports import StudioMaterials, context_assets
+from adrie_control_plane.domain.studio_imports import (
+    FOOTAGE_ROLES,
+    StudioMaterials,
+    context_assets,
+)
 from adrie_control_plane.domain.style_apply import edited_beats
 from adrie_control_plane.domain.style_templates import (
     BUILT_IN_STYLES,
@@ -107,6 +111,7 @@ from adrie_control_plane.domain.style_templates import (
     DeliveryRules,
     StyleTemplate,
 )
+from adrie_control_plane.footage.reposts import credit_label
 from adrie_control_plane.voice.audio_tags import strip_audio_tags
 from adrie_control_plane.voice.loudness import normalize_loudness
 from adrie_control_plane.voice.ports import (
@@ -250,6 +255,17 @@ def _styled_preset(preset: NarrationPreset, style: StyleTemplate) -> NarrationPr
 
 def _roles(materials: Any) -> dict[str, str]:
     return {item.item_id: item.role for item in materials.items if item.role}
+
+
+def _credits(materials: Any) -> dict[str, str]:
+    """Per video, the account its cuts are credited to."""
+    return {
+        item.asset_id: label
+        for item in materials.items
+        if item.asset_id
+        and item.role in FOOTAGE_ROLES | {"main"}
+        and (label := credit_label(item.platform, item.owner_handle))
+    }
 
 
 OPENING_TIMEOUT = 60
@@ -841,6 +857,7 @@ class NarrationActivities:
             accent=script.accent if script else None,
             plan=plan,
             context_assets=context_assets(materials),
+            owner_credits=_credits(materials),
         )
         await ports.documents.write_derived_revision(
             step.project_id, step.document_id, document.revision, narrated
