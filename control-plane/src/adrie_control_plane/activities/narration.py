@@ -85,6 +85,7 @@ from adrie_control_plane.assembly.people_pictures import with_people, without_pe
 from adrie_control_plane.domain.edit_document_v2 import AssetRef, EditDocumentV2
 from adrie_control_plane.domain.narration import (
     BEAT_ORDER,
+    BEFORE_VOICE,
     OPENING_MAX,
     NarrationMark,
     NarrationPreset,
@@ -924,6 +925,13 @@ class NarrationActivities:
         async def keep(**fields: Any) -> None:
             await ports.store.update_people(step.document_id, workflow_id, **fields)
 
+        async def wanted() -> bool:
+            # The worker runs one activity at a time, so after the approval the voice is next.
+            if activity.in_activity():
+                activity.heartbeat()
+            state = await ports.store.get(step.project_id, step.document_id)
+            return state is not None and state.status in BEFORE_VOICE
+
         await keep(names=names, blocked=blocked)
         faces = []
         try:
@@ -935,7 +943,7 @@ class NarrationActivities:
                         ports.fetch_asset,
                         ports.faces,
                         Path(directory),
-                        lambda: activity.heartbeat() if activity.in_activity() else None,
+                        wanted,
                     )
         except Exception as error:
             logger.warning("faces of the story unavailable: %s", type(error).__name__)

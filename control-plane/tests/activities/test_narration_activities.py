@@ -1700,6 +1700,10 @@ class PeopleStore(Store):
     def __init__(self, record: Any = None) -> None:
         super().__init__()
         self.people = record
+        self.now = "scripting"
+
+    async def get(self, _p: str, _doc: str) -> Any:
+        return SimpleNamespace(status=self.now)
 
     async def get_people(self, _doc: str) -> Any:
         return self.people
@@ -1788,6 +1792,16 @@ def test_no_face_is_read_when_nobody_can_be_shown(case: dict[str, Any]) -> None:
     run(NarrationActivities(built).faces(STEP))
 
     assert seen["store"].people is None
+
+
+def test_no_face_is_read_after_the_approval() -> None:
+    built, seen = _people_ports()
+    seen["store"].now = "voicing"
+    built.faces = SimpleNamespace(faces=lambda *_: pytest.fail("the voice is waiting"))
+
+    run(NarrationActivities(built).faces(STEP))
+
+    assert seen["store"].people.faces == []
 
 
 def test_a_reader_that_fails_ends_the_search_for_faces() -> None:

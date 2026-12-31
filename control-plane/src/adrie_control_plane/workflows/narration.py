@@ -66,7 +66,7 @@ async def _faces(step: NarrationStepInput) -> None:
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=RetryPolicy(maximum_attempts=2),
         )
-    except (ActivityError, asyncio.CancelledError):
+    except ActivityError:
         workflow.logger.warning("narration goes on without faces")
 
 
@@ -90,6 +90,7 @@ class NarrationWorkflow:
         self._awaiting = False
         self._decision: NarrationDecision | None = None
         self._cancel = False
+        self._faces: asyncio.Task[None] | None = None
 
     @workflow.run
     async def run(self, step: NarrationStepInput) -> str:
@@ -106,15 +107,8 @@ class NarrationWorkflow:
     async def _narrate(self, step: NarrationStepInput) -> str:
         if (await _step("narration_transcribe", step)).code:
             return "failed"
-        if not workflow.patched(PEOPLE_PATCH):
-            return await self._write(step, None)
-        faces = asyncio.create_task(_faces(step))
-        try:
-            return await self._write(step, faces)
-        finally:
-            faces.cancel()
-
-    async def _write(self, step: NarrationStepInput, faces: asyncio.Task[None] | None) -> str:
+        if people := workflow.patched(PEOPLE_PATCH):
+            self._faces = asyncio.create_task(_faces(step))
         note: str | None = None
         while True:
             if self._cancel:
@@ -135,13 +129,11 @@ class NarrationWorkflow:
             if self._decision.decision == "approve":
                 break
             note = self._decision.note
-        if faces is not None:
-            faces.cancel()  # a choice was made without them; the voice must not wait
         if (await _step("narration_voice", step)).code:
             return "failed"
         if self._cancel:
             return await self._cancelled(step)
-        if faces is not None:
+        if people:
             try:
                 await _step("narration_pictures", step)
             except ActivityError:

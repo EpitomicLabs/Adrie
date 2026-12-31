@@ -229,6 +229,7 @@ def test_two_people_in_one_shot_stand_side_by_side() -> None:
         shot("clip_a", 0, 120, "asset_tall"),
         shot("clip_a", 0, 120, fit="cover"),
         shot("clip_a", 0, 120, hidden=True),
+        shot("clip_a", 0, 120, background="none"),
         shot("clip_a", 0, 120, position={"x": 0.1, "y": 0.0, "scale": 1.0}),
     ],
 )
@@ -350,6 +351,15 @@ def test_taking_the_people_out_gives_back_the_draft_without_them() -> None:
     result = without_people(_with(document, voiced("main", "Mira datang", "asset_v1")))
 
     assert result.model_dump() == document.model_dump()
+
+
+def test_a_picture_the_operator_uses_elsewhere_keeps_its_file() -> None:
+    result = _with(draft(*CUTS), voiced("main", "Mira datang", "asset_v1"))
+    person = next(c for c in result.clips if c.clip_id.startswith("clip_person_"))
+    copy = person.model_copy(update={"clip_id": "clip_copy", "from_frame": 400})
+    result = result.model_copy(update={"clips": [*result.clips, copy]})
+
+    assert person.asset_id in {a.asset_id for a in without_people(result).asset_refs}
 
 
 def test_the_people_belong_to_no_beat() -> None:

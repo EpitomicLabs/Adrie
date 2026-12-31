@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from adrie_control_plane.assembly.people_pictures import TRACK
 from adrie_control_plane.assembly.style_preview import estimated_words, preview_document
 from adrie_control_plane.domain.edit_document_v2 import (
     TimelineAudioClip,
     TimelineCaptionClip,
+    TimelineTrack,
     TimelineVideoClip,
 )
 from adrie_control_plane.domain.narration import NarrationPreset, NarrationScript
@@ -50,6 +52,23 @@ def test_the_preview_is_cut_like_the_style() -> None:
         c for c in preview.clips if isinstance(c, TimelineAudioClip) and "preview" in c.asset_id
     ]
     assert not [a for a in preview.asset_refs if "preview" in a.asset_id]
+
+
+def test_the_people_of_the_last_voice_are_not_in_the_preview() -> None:
+    a, plain = BUILT_IN_STYLES["style_a"], draft()
+    clip = next(c for c in plain.clips if isinstance(c, TimelineVideoClip))
+    person = clip.model_copy(update={"clip_id": "clip_person_main_0", "track_id": TRACK})
+    track = TimelineTrack(track_id=TRACK, kind="b_roll", label="People", order=len(plain.tracks))
+    shown = plain.model_copy(
+        update={
+            "clips": [*plain.clips, person],
+            "tracks": [*plain.tracks, track.model_copy(update={"clip_ids": [person.clip_id]})],
+        }
+    )
+
+    assert preview_document(shown, a, SCRIPT, PRESET, ROLES) == preview_document(
+        plain, a, SCRIPT, PRESET, ROLES
+    )
 
 
 def test_the_preview_shows_the_card_lines() -> None:

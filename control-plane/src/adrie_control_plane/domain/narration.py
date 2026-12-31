@@ -35,6 +35,8 @@ NarrationStatus: TypeAlias = Literal[
     "failed",
     "cancelled",
 ]
+#: The operator can still choose a face.
+BEFORE_VOICE: frozenset[str] = frozenset({"transcribing", "scripting", "awaiting_approval"})
 #: A narration in one of these states owns the draft: Studio edits wait for it.
 ACTIVE_STATUSES: frozenset[str] = frozenset(
     {"transcribing", "scripting", "awaiting_approval", "voicing", "writing"}

@@ -136,15 +136,47 @@ def test_a_file_that_cannot_be_read_leaves_the_faces_of_the_others(tmp_path: Pat
             _material("slide", "slide", "image"),
         )
     )
-    beats: list[None] = []
 
-    faces = run(
-        read_faces("project_001", files, _fetch, reader, tmp_path, lambda: beats.append(None))
-    )
+    async def wanted() -> bool:
+        return True
+
+    faces = run(read_faces("project_001", files, _fetch, reader, tmp_path, wanted))
 
     assert [(face.face_id, face.seconds) for face in faces] == [(0, 4), (1, 4), (2, 1)]
     assert dict(reader.read)["asset_main"] == 180.0
-    assert len(beats) == 4
+
+
+def test_nothing_more_is_read_once_nobody_waits_for_it(tmp_path: Path) -> None:
+    """The worker runs one activity at a time: after the approval the voice is next."""
+    reader = Reader({"asset_main": [0], "asset_clip": [1]})
+    files = story_files(_materials(_material("main", "main"), _material("clip", "footage")))
+    answers = [True, False]
+
+    async def wanted() -> bool:
+        return answers.pop(0)
+
+    run(read_faces("project_001", files, _fetch, reader, tmp_path, wanted))
+
+    assert [asset for asset, _ in reader.read] == ["asset_main"]
+
+
+def test_two_faces_of_one_person_in_a_frame_leave_it_out(tmp_path: Path) -> None:
+    """A poster or a mirror: who of the two is the person stays open."""
+    cutter = Cutter()
+
+    run(
+        make_pictures(
+            "project_001",
+            _record({"Mira": 1}),
+            _fetch,
+            Reader({"asset_main": [1, 1]}),
+            cutter,
+            _store,
+            tmp_path,
+        )
+    )
+
+    assert cutter.asked == [[]]
 
 
 def _record(chosen: dict[str, int], frames: list[FaceFrame] | None = None) -> PeopleRecord:

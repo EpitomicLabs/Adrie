@@ -80,13 +80,7 @@ class Calls:
         @activity.defn(name="narration_faces")
         async def faces(_: NarrationStepInput) -> NarrationStepResult:
             if self.faces_wait is not None:
-                try:
-                    while not self.faces_wait.is_set():
-                        activity.heartbeat()
-                        await asyncio.sleep(0.05)
-                except asyncio.CancelledError:
-                    self.names.append("faces:cancelled")
-                    raise
+                await self.faces_wait.wait()
             if self.faces_fail:
                 raise RuntimeError("no model")
             return NarrationStepResult()
@@ -112,7 +106,9 @@ async def env() -> AsyncIterator[WorkflowEnvironment]:
         await environment.shutdown()
 
 
-async def run_with(env: WorkflowEnvironment, calls: Calls, drive) -> str:  # type: ignore[no-untyped-def]
+async def run_with(  # type: ignore[no-untyped-def]
+    env: WorkflowEnvironment, calls: Calls, drive
+) -> str:
     activities = calls.activities()
     script = activities[-1]
     async with (
@@ -302,19 +298,12 @@ async def test_a_story_without_its_people_is_still_narrated(
 
 
 @pytest.mark.asyncio
-async def test_the_script_does_not_wait_for_the_faces(env: WorkflowEnvironment) -> None:
+async def test_nothing_waits_for_the_faces(env: WorkflowEnvironment) -> None:
     calls = Calls()
     calls.faces_wait = asyncio.Event()
 
     assert await run_with(env, calls, lambda handle: _approve(calls, handle)) == "completed"
-    assert "faces:cancelled" in calls.names
-    assert [name for name in calls.names if name != "faces:cancelled"] == [
-        "transcribe",
-        "script",
-        "voice",
-        "pictures",
-        "write",
-    ]
+    assert calls.names == ["transcribe", "script", "voice", "pictures", "write"]
 
 
 @pytest.mark.asyncio

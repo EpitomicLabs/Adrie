@@ -56,15 +56,17 @@ async def read_faces(
     fetch: Fetch,
     reader: Any,
     directory: Path,
-    beat: Callable[[], None],
+    wanted: Callable[[], Awaitable[bool]],
 ) -> list[StoredFace]:
-    """The faces of the story, most seen first. A file that cannot be read is left out."""
+    """The faces of the story, most seen first. A file that cannot be read is left out, and
+    nothing more is read once nobody waits for it."""
     from adrie_control_plane.footage.faces import MAIN_SECONDS
     from adrie_control_plane.footage.people import SeenIn, faces_of_story
 
     seen = []
     for item in files:
-        beat()
+        if not await wanted():
+            break
         still = item.media_kind == "image"
         try:
             found = await fetch(project_id, item.asset_id or "", directory)
