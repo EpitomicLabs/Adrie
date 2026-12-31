@@ -14,7 +14,8 @@ All notable changes to this project will be documented in this changelog.
 - **Checked:** each change has tests seen failing on the old code. Full Python suite, 7,165 collected, 0 failed (274 skipped); Ruff clean. The source rule was applied to all stored runs and replayed on the draft that showed the fault: the reposting account's name is nowhere on screen.
 - **Limits:** the score limits were read off 20 posts. A clipping account's other videos cannot name their source, because the channel list gives titles and no descriptions. Before the first narration such a draft shows no credit on the main video. Drafts made before this keep their cards and credits.
 - **Way back:** the image before, after a clean-up. No migration and no setting. This version reads all 99 stored content sets, but the version before refuses the ones written from now on, because it forbids fields it does not know (0 of 99 in a test). The rollback therefore stops api and worker first and takes `reposter` and the two `credit` fields out of those reports, keeping a copy.
-- **Next steps:** deploy to the VPS (worker and api); the operator tries it on a new post; merge after #254. The operator chose the version with cut-outs of the people named, so that gets a design of its own.
+- **Deployed** to the VPS on 2026-12-31 (api and worker, e4406921). All 99 stored content sets open, no error in the logs. The clean-up for a rollback was rehearsed on a copy of the live database: the version before read 99, then 0 with the new reports, then 99 after it.
+- **Next steps:** the operator tries it on a new post; merge #244 to #255 in order after that. The operator chose the version with cut-outs of the people named, so that gets a design of its own.
 
 ## 2026-12-31 - A refused script is asked again with its reason
 
