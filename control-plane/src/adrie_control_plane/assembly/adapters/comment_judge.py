@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 # Operator, 2026-11-28 (offline eval of 7 decision models on 256 hand-labelled Indonesian
 # comments): Jev 1.13 let 69% of the noise through; Mammoth-1 dropped 65% of it, and its best
 # threshold was still KEEP_THRESHOLD (0.5).
+# Operator, 2026-12-31: no comment about the clip or who posted it. On 200 stored comments two
+# raters labelled blind, naming the upload in CRITERIA let 3 of 15 such comments through, not
+# 11, and kept 153 of 179 about the story, not 156.
 COMMENT_JUDGE_MODEL = "baseten/mammoth-1"
 TIMEOUT_SECONDS = 15.0
 QUESTION = (
@@ -31,8 +34,10 @@ QUESTION = (
 CRITERIA = {
     "true": "it is about the post's topic and carries an opinion, fact, question, or reaction",
     "false": (
-        "it is about something else (promotion, spam, unrelated chatter), or it is an empty "
-        "reaction, a greeting, a tag of friends, or a one-word agreement"
+        "it is about something else (promotion, spam, unrelated chatter), or about the upload "
+        "instead of what it shows (the clipper, admin or page that posted it, its editing, "
+        "music, caption or translation, where to find the video), or it is an empty reaction, "
+        "a greeting, a tag of friends, or a one-word agreement"
     ),
 }
 

@@ -19,6 +19,8 @@ from adrie_control_plane.acquisition.substance import is_substantive, without_em
 from adrie_control_plane.assembly.models import MAX_COMMENTS, Comment, MediaRef, PostCardRef
 
 LINK_FIRST = re.compile(r"^https?://", re.IGNORECASE)
+#: Talk about who cut the video (operator, 2026-12-31); the judge weighs what names nobody.
+CLIPPER = re.compile(r"\b[ck]lipp?ers?", re.IGNORECASE)
 Source = Literal["input", "original"]
 
 
@@ -51,7 +53,7 @@ def merge_comments(
     for source, report in sources:
         for item in report.comments:
             text = without_emotes(item.text)
-            if LINK_FIRST.match(text) or not is_substantive(text):
+            if LINK_FIRST.match(text) or CLIPPER.search(text) or not is_substantive(text):
                 continue
             key = f"{item.author.lower()}|{text[:60].lower()}"
             if key in seen:

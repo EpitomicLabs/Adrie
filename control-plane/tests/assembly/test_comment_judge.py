@@ -149,3 +149,15 @@ async def test_a_missing_answer_is_retried_and_recovers() -> None:
 
     assert await judge.keep_probabilities("post", "", ["one", "two"]) == [0.7, 0.2]
     assert len(sent) == 2
+
+
+def test_praise_for_the_clipper_is_out_before_any_judge() -> None:
+    """Operator, 2026-12-31: never a comment about the clip or who cut it, judge or no judge."""
+    texts = ["Cliper paling gercep, semangat terus bang", "Yang klipper keren banget", RELEVANT]
+    items = [comment(f"user{n}", text, likes=9 - n) for n, text in enumerate(texts)]
+    assert [c.text for c in merge_comments([("input", report(comments=items))])] == [RELEVANT]
+
+
+def test_the_question_turns_away_comments_about_the_upload() -> None:
+    for word in ("clipper", "admin", "editing", "music", "caption"):
+        assert word in CRITERIA["false"]
