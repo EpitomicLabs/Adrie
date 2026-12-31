@@ -42,6 +42,21 @@ def similarity(source: np.ndarray, target: np.ndarray) -> np.ndarray:
     return np.hstack([scale * rotation, shift[:, None]]).astype(np.float32)
 
 
+def _quality(row: np.ndarray, crop: np.ndarray, width: int) -> float:
+    """How good a picture this face would make: large, sharp, turned to the camera, and with
+    room for the hair and shoulders (spec 2026-12-31)."""
+    import cv2
+
+    x, y, w, h = (float(v) for v in row[:4])
+    right_eye, left_eye, nose = float(row[4]), float(row[6]), float(row[8])
+    turned = abs((nose - right_eye) / max(left_eye - right_eye, 1.0) - 0.5)
+    frontal = max(0.0, 1.0 - 2.0 * turned)
+    detail = cv2.Laplacian(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()
+    sharp = min(1.0, float(detail) / 100.0)
+    roomy = y >= 0.35 * h and x >= 0.8 * w and x + 1.8 * w <= width
+    return h * (0.3 + 0.7 * frontal) * (0.3 + 0.7 * sharp) * (1.0 if roomy else 0.4)
+
+
 @functools.cache
 def shared_reader(models_dir: Path) -> FaceReader:
     """One reader per worker: the subject stage and the screening share its ArcFace session
@@ -88,13 +103,13 @@ class FaceReader:
                     ok, frame = capture.read()
                     if not ok:
                         break
-                    found += self._frame_faces(detector, frame, int(start + at))
+                    found += self._frame_faces(detector, frame, start + at)
                 index += 1
             return found
         finally:
             capture.release()
 
-    def _frame_faces(self, detector: object, frame: np.ndarray, second: int) -> list[Face]:
+    def _frame_faces(self, detector: object, frame: np.ndarray, at: float) -> list[Face]:
         import cv2
 
         height, width = frame.shape[:2]
@@ -105,11 +120,12 @@ class FaceReader:
             if min(row[2], row[3]) < MIN_FACE:
                 continue
             matrix = similarity(row[4:14].reshape(5, 2).astype(np.float32), ARCFACE_POINTS)
-            crops.append(cv2.warpAffine(frame, matrix, (CROP_SIZE, CROP_SIZE)))
+            crop = cv2.warpAffine(frame, matrix, (CROP_SIZE, CROP_SIZE))
+            crops.append((crop, _quality(row, crop, width)))
         if not crops:
             return []
         faces = []
-        for crop in crops:
+        for crop, quality in crops:
             # The buffalo_l export fixes its batch at one face.
             blob = cv2.dnn.blobFromImage(
                 crop, 1 / 127.5, (CROP_SIZE, CROP_SIZE), (127.5, 127.5, 127.5), swapRB=True
@@ -117,5 +133,13 @@ class FaceReader:
             vector = self._session.run(None, {self._input: blob})[0][0]
             vector = vector / max(float(np.linalg.norm(vector)), 1e-9)
             thumb = cv2.imencode(".jpg", cv2.resize(crop, (THUMB_SIZE, THUMB_SIZE)))[1].tobytes()
-            faces.append(Face(second=second, embedding=vector.astype(np.float32), crop=thumb))
+            faces.append(
+                Face(
+                    second=int(at),
+                    embedding=vector.astype(np.float32),
+                    crop=thumb,
+                    at=at,
+                    quality=quality,
+                )
+            )
         return faces

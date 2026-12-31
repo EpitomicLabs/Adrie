@@ -601,9 +601,9 @@ def test_migration_0036_upgrades_default_v2_presets_only(tmp_path: Path) -> None
     shutil.copytree(MIGRATIONS, upto)
     later_files = [
         *upto.glob("003[789]_*.sql"),
-        *upto.glob("004[01234]_*.sql"),
+        *upto.glob("004[0-5]_*.sql"),
         *(upto / "alembic" / "versions").glob("003[789]_*.py"),
-        *(upto / "alembic" / "versions").glob("004[01234]_*.py"),
+        *(upto / "alembic" / "versions").glob("004[0-5]_*.py"),
     ]
     for later in later_files:
         later.unlink()

@@ -35,6 +35,8 @@ class Face:
     second: int
     embedding: np.ndarray  # L2-normalised, EMBEDDING_DIM floats
     crop: bytes = b""  # a small JPEG, shown when the operator chooses the subject
+    at: float = 0.0  # the exact second in the file
+    quality: float = 0.0  # larger, sharper and more frontal is higher
 
 
 @dataclass(frozen=True)
@@ -43,8 +45,8 @@ class FaceGroup:
     seconds: int
 
 
-def group_faces(faces: Sequence[Face]) -> list[FaceGroup]:
-    """Average-linkage groups of one person each, with at least MIN_SECONDS distinct seconds,
+def group_faces(faces: Sequence[Face], least: int = MIN_SECONDS) -> list[FaceGroup]:
+    """Average-linkage groups of one person each, with at least `least` distinct seconds,
     longest on screen first."""
     if not faces:
         return []
@@ -73,7 +75,7 @@ def group_faces(faces: Sequence[Face]) -> list[FaceGroup]:
     for index in np.flatnonzero(alive):
         kept = [faces[i] for i in members[index]]
         seconds = len({face.second for face in kept})
-        if seconds >= MIN_SECONDS:
+        if seconds >= least:
             groups.append(FaceGroup(members=kept, seconds=seconds))
     return sorted(groups, key=lambda group: -group.seconds)
 
