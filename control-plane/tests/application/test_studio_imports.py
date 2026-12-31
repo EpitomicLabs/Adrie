@@ -398,3 +398,14 @@ def test_plain_context_scene_credits_the_other_incident() -> None:
     draft = build_studio_draft(PROJECT, "edoc_first", StudioSourceProjection.model_validate(data))
     credit = next(c for c in draft.clips if c.source_role == "footage")
     assert (credit.heading, credit.style_slot) == ("Kejadian lain · @example", "credit")
+
+
+def test_a_clip_whose_source_is_unknown_puts_no_words_on_screen() -> None:
+    source = create_request().source
+    items = [
+        item.model_copy(update={"title": None, "text": None}) if item.role == "footage" else item
+        for item in source.items
+    ]
+    document = build_studio_draft(PROJECT, "edoc_first", source.model_copy(update={"items": items}))
+    hidden = {clip.hidden for clip in document.clips if clip.source_role == "footage"}
+    assert hidden == {True}

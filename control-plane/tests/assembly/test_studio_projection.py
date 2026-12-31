@@ -407,3 +407,31 @@ def test_a_skipped_last_title_card_is_listed_as_the_closing_card() -> None:
     titles = [i.title for i in project_content_set(parse(data)).projection.items[:3]]
 
     assert titles == ["judul", "Cover", "Closing"]
+
+
+SOURCE = {"platform": "youtube", "owner_handle": "streamer"}
+
+
+def _of_a_repost(credit: dict[str, Any] | None) -> Any:
+    data = content_set()
+    data["main"]["credit"] = credit
+    owner = data["main"]["owner_handle"]
+    own = footage(0, source="carousel", owner_handle=owner, credit=credit)
+    data |= {"footage": [own, footage(1)], "footage_status": "ok", "reposter": owner}
+    projected = project_content_set(parse(data))
+    named = projected.provenance
+    return (
+        [item.title for item in projected.projection.items if item.role == "footage"],
+        [(named[i]["platform"], named[i]["owner_handle"]) for i in ("main_000", "footage_000")],
+    )
+
+
+def test_a_reposts_source_is_named_in_place_of_the_account_that_reposted() -> None:
+    """Operator, 2026-12-31: credit the source itself, never the reposting account."""
+    source = ("youtube", "streamer")
+    assert _of_a_repost(SOURCE) == (["@streamer", "@kreator"], [source, source])
+
+
+def test_a_repost_with_an_unknown_source_names_nobody() -> None:
+    nobody = ("tiktok", None)
+    assert _of_a_repost(None) == ([None, "@kreator"], [nobody, nobody])

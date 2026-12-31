@@ -14,6 +14,7 @@ import logging
 import tempfile
 from collections.abc import Awaitable, Callable, Sequence
 from collections.abc import Set as AbstractSet
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ from adrie_control_plane.assembly.adapters.planner_model import (
 from adrie_control_plane.assembly.planner_shots import (
     GRID,
     MIN_SHOT,
+    Sheet,
     card_sheet,
     contact_sheets,
     detect_shots,
@@ -247,8 +249,9 @@ class Planner:
                     f"{', '.join(allowed) or 'none'}."
                 )
             answers, model_used = await self._ask(
-                shots, cards, files, sources, voices, asks, directory, skill_notes
-            )
+                shots, cards, files, sources, voices, asks, directory, skill_notes,
+                on_screen=partial(self._on_screen, project_id, document_id, shots, files=files),
+            )  # fmt: skip
         # Answers belong to this call's phrases only; a reused beat keeps its picks, less any
         # shot or card the draft no longer has (final review, 2026-11-13).
         by_id = {answer.phrase_id: answer for answer in answers}
@@ -486,7 +489,6 @@ class Planner:
         said = [f"- {s.shot_id} ({labels[s.shot_id]}): {s.said}" for s in shots if s.said]
         if said:
             sources += ["", "WHAT EACH VIDEO SAYS DURING EACH SHOT:", *said]
-        sources += await self._on_screen(project_id, document_id, shots, labels, files)
         return [*shots, *photos], cards, assets, files, sources
 
     async def _on_screen(
@@ -512,7 +514,7 @@ class Planner:
                 return []
             read: dict[str, list[Any]] = {"MAIN": main}
             lines = []
-            for shot in shots:
+            for shot in (s for s in shots if s.shot_id in labels):  # a photo has no label
                 label = labels[shot.shot_id]
                 if label not in read:
                     read[label] = await asyncio.to_thread(self._faces.faces, files[label])
@@ -548,24 +550,35 @@ class Planner:
         asks: list[tuple[str, PlanPhrase]],
         directory: Path,
         skill_notes: str = "",
+        *,
+        on_screen: Callable[..., Awaitable[list[str]]],
     ) -> tuple[list[PhraseAnswer], str | None]:
         if self._model is None or not asks:
             return [], None
-        sheets = []
         by_asset: dict[str, list[PlanShot]] = {}
         photos = [shot for shot in shots if shot.source == "photo"]
         for shot in shots:
             if shot.source != "photo":
                 by_asset.setdefault(shot.asset_id, []).append(shot)
         labels = [label for label in files if not label.startswith(("C", "P:"))]
-        for label, group in zip(labels, by_asset.values(), strict=False):
-            tiles_dir = directory / f"frames_{label}"
-            tiles_dir.mkdir()
-            spans = [(s.start_seconds, s.end_seconds) for s in group]
-            frames = await self._frames(files[label], spans, self._ffmpeg, tiles_dir)
-            sheets += contact_sheets(
-                label, list(zip([s.shot_id for s in group], frames, strict=True))
-            )
+        groups = list(zip(labels, by_asset.values(), strict=False))
+
+        async def pictures() -> list[Sheet]:
+            made: list[Sheet] = []
+            for label, group in groups:
+                tiles_dir = directory / f"frames_{label}"
+                tiles_dir.mkdir()
+                spans = [(s.start_seconds, s.end_seconds) for s in group]
+                frames = await self._frames(files[label], spans, self._ffmpeg, tiles_dir)
+                made += contact_sheets(
+                    label, list(zip([s.shot_id for s in group], frames, strict=True))
+                )
+            return made
+
+        # Side by side: a long video's faces take as long as its pictures (2026-12-31).
+        names = {shot.shot_id: label for label, group in groups for shot in group}
+        sheets, who = await asyncio.gather(pictures(), on_screen(labels=names))
+        sources = [*sources, *who]
         sheets += contact_sheets("PHOTOS", [(s.shot_id, files[f"P:{s.shot_id}"]) for s in photos])
         cards_jpeg = card_sheet([(c.card_id, files[c.card_id]) for c in cards])
         script = "\n".join(f"[{v.beat}] " + " ".join(word.text for word in v.words) for v in voices)

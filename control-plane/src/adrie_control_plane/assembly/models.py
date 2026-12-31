@@ -104,6 +104,13 @@ class MainOcr(StrictModel):
         return self
 
 
+class Credit(StrictModel):
+    """The account a video comes from, when another account posted it."""
+
+    platform: Platform
+    owner_handle: TikTokHandle
+
+
 class Main(StrictModel):
     # "footage": a repost whose original was not found, given to footage of its own scene
     # (operator, 2026-12-02); `match` says what proved it.
@@ -125,6 +132,7 @@ class Main(StrictModel):
     profile_page: MediaRef | None = None
     ocr: MainOcr | None = None
     match: Annotated[str, Field(max_length=300)] | None = None
+    credit: Credit | None = None
 
     @model_validator(mode="after")
     def media_matches_kind(self) -> Main:
@@ -179,6 +187,7 @@ class Footage(StrictModel):
     shows_object: Literal["yes", "partly"]
     # What the source video says around the clip, in its own seconds (spec 2026-11-15, 9.5).
     said: Annotated[list[TranscriptSegment], Field(max_length=200)] = Field(default_factory=list)
+    credit: Credit | None = None
 
     @model_validator(mode="after")
     def renderable(self) -> Footage:
@@ -247,6 +256,9 @@ class ContentSet(StrictModel):
     # Assembled with the style A materials (spec 5c-2): only then does Studio list a missing
     # post card or profile page as "Not captured"; an older set never had them to miss.
     style_a: bool = False
+    # The post's account when it only reposted (operator, 2026-12-31): never named or shown, also
+    # when no source is known to name in its place.
+    reposter: TikTokHandle | None = None
 
     @model_validator(mode="after")
     def consistent(self) -> ContentSet:

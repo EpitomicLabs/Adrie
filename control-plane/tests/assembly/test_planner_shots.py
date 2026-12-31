@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ import pytest
 from PIL import Image
 
 from adrie_control_plane.assembly.planner_shots import (
+    KEYFRAMES_AT_ONCE,
     card_sheet,
     contact_sheets,
     detect_shots,
@@ -58,6 +60,30 @@ def solid_jpeg(directory: Path, index: int) -> Path:
     path = directory / f"tile{index}.jpg"
     Image.new("RGB", (200, 300), (index * 20 % 255, 40, 90)).save(path)
     return path
+
+
+async def test_keyframes_are_taken_side_by_side_and_come_back_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 13-minute video has 266 shots: one picture after the other took 52 seconds of the
+    planner's 180, and the draft got no plan (2026-12-31)."""
+    running = most = 0
+
+    async def slow(*command: str) -> tuple[int, str, str]:
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.01 if "0.500" in command else 0.001)  # the first ends last
+        Path(command[-1]).write_bytes(b"jpeg")
+        running -= 1
+        return 0, "", ""
+
+    monkeypatch.setattr("adrie_control_plane.assembly.planner_shots._run", slow)
+    spans = [(float(i), i + 1.0) for i in range(12)]
+    frames = await keyframes(tmp_path / "main.mp4", spans, "ffmpeg", tmp_path)
+
+    assert most == KEYFRAMES_AT_ONCE > 1
+    assert [f.name for f in frames] == [f"main_{i:04d}.jpg" for i in range(12)]
 
 
 async def test_detect_shots_finds_the_cuts_of_a_three_scene_clip(tmp_path: Path) -> None:

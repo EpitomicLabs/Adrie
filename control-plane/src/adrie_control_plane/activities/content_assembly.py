@@ -32,6 +32,7 @@ from adrie_control_plane.activities.media_scratch import (
 from adrie_control_plane.assembly.models import ContentSet
 from adrie_control_plane.assembly.ports import AssemblyError
 from adrie_control_plane.assembly.service import AssemblyInputs
+from adrie_control_plane.attribution.links import youtube_owner
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.config import Settings
 from adrie_control_plane.domain import ArtifactRef
@@ -239,6 +240,7 @@ def build_production_assembler(settings: Settings) -> Assembler:
             matcher=OrbMatcher(),
             embedder=OnnxEmbedder(settings.ADRIE_EMBEDDING_MODEL_DIR),
             topic=JevDecisionModel(openrouter) if openrouter else None,
+            link_owner=youtube_owner,
         ),
         max_frames=settings.ADRIE_SUBTITLE_OCR_MAX_FRAMES,
         story_min=settings.ADRIE_FOOTAGE_STORY_MIN,

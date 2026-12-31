@@ -31,6 +31,7 @@ from adrie_control_plane.assembly.models import (
     MAX_SLIDES,
     Comment,
     ContentSet,
+    Credit,
     Figure,
     Footage,
     FootageStatus,
@@ -57,6 +58,7 @@ from adrie_control_plane.assembly.ports import (
 )
 from adrie_control_plane.assembly.slides import Candidate, analyze_carousel_slides
 from adrie_control_plane.attribution.credit import normalize
+from adrie_control_plane.attribution.links import LinkOwner, linked_source
 from adrie_control_plane.attribution.matching import summarize_matches
 from adrie_control_plane.attribution.models import SourceAttribution, unresolved_repost
 from adrie_control_plane.attribution.ports import Embedder, Frame, VisualMatcher
@@ -64,6 +66,7 @@ from adrie_control_plane.attribution.service import DEFAULT_TUNING
 from adrie_control_plane.domain.narration import TranscriptSegment
 from adrie_control_plane.footage.adapters.embedder import cosine
 from adrie_control_plane.footage.recording import MIN_INLIERS, is_copy
+from adrie_control_plane.footage.reposts import known_repost, written_credit
 
 logger = logging.getLogger(__name__)
 HEADLINE_PREFIX = "headline: "
@@ -104,6 +107,8 @@ class AssemblyPorts:
     matcher: VisualMatcher | None = None
     embedder: Embedder | None = None
     topic: TopicJudge | None = None
+    # The channel of a YouTube video a text links to as its source (operator, 2026-12-31).
+    link_owner: LinkOwner | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,7 @@ def _footage_fields(item: Footage, match: str, story: dict[str, Any]) -> dict[st
         "video": item.video,
         "post_card": None,
         "match": match,
+        "credit": item.credit,
     }
 
 
@@ -331,6 +337,14 @@ class ContentAssembler:
         story = _main_fields(main_report, source)  # type: ignore[arg-type]
         footage, footage_status, scenes = await self._footage(inputs.workflow_id)
         photos, page = await self._creator(inputs.workflow_id)
+        reposter, credit = await self._origin(inputs)
+        if reposter:
+            # Its cards and photos would show the account that only reposted.
+            story |= {"credit": credit, "post_card": None, "profile_page": None}
+            story["profile_card"] = page = None
+            photos = []
+        footage = await self._sourced(footage, reposter, credit)
+        footage_status = footage_status if footage or footage_status != "ok" else "none"
         slides = await self._slides(main_report, source, verdict, inputs)
         stand_in = await self._stand_in(inputs, footage, scenes, slides)
         fields = _past_cards(dict(story), slides)
@@ -395,10 +409,57 @@ class ContentAssembler:
                 photos=photos,
                 slides=slides,
                 style_a=True,
+                reposter=reposter,
             )
         except ValidationError:
             logger.warning("content set rejected by its validators")
             raise AssemblyError("content_set_invalid") from None
+
+    async def _origin(self, inputs: AssemblyInputs) -> tuple[str | None, Credit | None]:
+        """The post's account when it only reposted, and whom the post's own words name as the
+        source (operator, 2026-12-31). A name only read in the picture is not trusted: two of
+        eight were misread."""
+        post = inputs.report.post
+        if not unresolved_repost(inputs.attribution):
+            return None, None
+        try:
+            source = await self._linked(post.text, post.owner_handle)
+        except Exception as error:
+            # The text does link to a video: a repost, though its source stays unnamed.
+            logger.warning("the post's linked source is unavailable error=%s", type(error).__name__)
+            return post.owner_handle, None
+        if source is None and (written := written_credit(inputs.attribution)):
+            source = Credit(platform=written[0], owner_handle=written[1])  # type: ignore[arg-type]
+        known = source is not None or known_repost(inputs.attribution, post.text)
+        return (post.owner_handle, source) if known else (None, None)
+
+    async def _linked(self, text: str, owner: str) -> Credit | None:
+        if self._ports.link_owner is None:
+            return None
+        found = await linked_source(text, owner, self._ports.link_owner)
+        return found and Credit(platform=found.platform, owner_handle=found.owner_handle)
+
+    async def _sourced(
+        self, footage: Sequence[Footage], reposter: str | None, credit: Credit | None
+    ) -> list[Footage]:
+        """Each clip with the source its caption links to. The post's other slides share its
+        source; any other clip of a reposting account needs a source of its own to stay."""
+        kept: list[Footage] = []
+        for item in footage:
+            own = reposter is not None and normalize(item.owner_handle) == normalize(reposter)
+            source = credit if own and item.source == "carousel" else None
+            if source is None:
+                try:
+                    source = await self._linked(item.caption, item.owner_handle)
+                except Exception as error:
+                    logger.warning(
+                        "a clip's linked source is unavailable error=%s", type(error).__name__
+                    )
+            if own and source is None and item.source != "carousel":
+                logger.info("footage left out: a reposted clip names no source")
+                continue
+            kept.append(item.model_copy(update={"credit": source}))
+        return kept
 
     async def _slides(
         self,

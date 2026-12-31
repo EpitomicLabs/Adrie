@@ -29,6 +29,7 @@ from adrie_control_plane.domain.edit_document_v2 import (
     VolumeKeyframe,
 )
 from adrie_control_plane.domain.narration import NarrationPreset, SfxCue
+from adrie_control_plane.domain.planner import PlanPhrase, split_phrases
 from adrie_control_plane.domain.story_beats import beat_spans
 from adrie_control_plane.domain.style_templates import BUILT_IN_STYLES
 from adrie_control_plane.domain.timeline_operations import RemoveClip
@@ -1675,3 +1676,167 @@ def test_a_style_that_holds_keeps_the_cutaway_and_its_credit_over_the_next_phras
         _, end = _main_window(document)
         assert (shot.end_frame == end) is (name == "held")
     assert lengths["held"] > lengths["cut"]
+
+
+OWNERS = {
+    "asset_vid_long": "@satu",
+    "asset_vid_two": "YouTube/dua",
+    "asset_main": "YouTube/asal",
+}
+
+
+def _two_owners() -> EditDocumentV2:
+    """The draft with a second footage clip of another account, and the import's label on each."""
+    data = payload()
+    footage = next(c for c in data["clips"] if c["clip_id"] == "clip_footage_000")
+    ref = next(a for a in data["asset_refs"] if a["asset_id"] == "asset_vid_long")
+    end = footage["from_frame"] + footage["duration_in_frames"]
+    second = {**footage, "clip_id": "clip_footage_001", "asset_id": "asset_vid_two"}
+    second["scene_id"] = None
+    data["clips"].append({**second, "from_frame": end})
+    data["asset_refs"].append({**ref, "asset_id": "asset_vid_two"})
+    data["canvas"]["duration_in_frames"] = end + footage["duration_in_frames"]
+    text = next(c for c in data["clips"] if c["kind"] == "text")
+    labels = [
+        {
+            **text,
+            "clip_id": f"clip_label_{n}",
+            "from_frame": start,
+            "duration_in_frames": footage["duration_in_frames"],
+            "heading": heading,
+            "body": "",
+            "style_slot": "credit",
+            "source_role": "footage",
+            "ownership": "ai_managed",
+            "scene_id": None,
+        }
+        for n, (start, heading) in enumerate([(footage["from_frame"], "@satu"), (end, "@dua")])
+    ]
+    data["clips"] += labels
+    for track in data["tracks"]:
+        if track["track_id"] == footage["track_id"]:
+            track["clip_ids"].append("clip_footage_001")
+        if track["track_id"] == text["track_id"]:
+            track["clip_ids"] += [label["clip_id"] for label in labels]
+    return EditDocumentV2.model_validate(data)
+
+
+def _credited(document: EditDocumentV2) -> list[tuple[str, set[str]]]:
+    """Every frame of the footage part: the video on top and the credits shown over it."""
+    span = next(s for s in beat_spans(document, ROLES) if s.beat == "footage")
+    videos = [c for c in document.clips if isinstance(c, TimelineVideoClip) and not c.hidden]
+    credits = [c for c in document.clips if getattr(c, "style_slot", None) == "credit"]
+    out = []
+    for frame in range(span.start_frame, span.start_frame + span.duration_in_frames):
+        on = [c for c in videos if c.from_frame <= frame < c.end_frame]
+        assert len(on) == 1
+        out.append(
+            (on[0].asset_id, {c.heading for c in credits if c.from_frame <= frame < c.end_frame})
+        )
+    return out
+
+
+@pytest.mark.parametrize("planned", [False, True])
+def test_every_cut_of_the_footage_part_names_the_account_it_shows(planned: bool) -> None:
+    """The style cuts the clips in turn while the import's labels lay end to end: 335 of 504
+    frames named another account, and with a plan none was named (2026-12-31)."""
+    voices = [*VOICES, voiced("footage", 9.0, " ".join([PHRASED] * 2))]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    ranges = split_phrases(voices[-1].words, *BUILT_IN_STYLES["style_a"].cuts.band())
+    plan.beats[0].phrases = [
+        PlanPhrase(phrase_id=f"P{i}", first_word=a, last_word=b, text="")
+        for i, (a, b) in enumerate(ranges)
+    ]
+    written = narrate_document(
+        _two_owners(),
+        voices,
+        [],
+        PRESET,
+        ROLES,
+        style=BUILT_IN_STYLES["style_a"],
+        plan=plan if planned else None,
+        owner_credits=OWNERS,
+    )
+    shown = _credited(written)
+    assert {asset for asset, _ in shown} == {"asset_vid_long", "asset_vid_two"}
+    assert all(names == {OWNERS[asset]} for asset, names in shown)
+
+
+def test_a_main_video_moment_chosen_for_the_footage_part_is_shown_there() -> None:
+    """The footage part has no main video under it, so a moment of the main video the planner
+    chose for it was lost: all 20 of them in 10 of 18 stored plans (2026-12-31)."""
+    voices = [*VOICES, voiced("footage", 9.0, " ".join([PHRASED] * 2))]
+    plan = _cutaway_plan(voices)
+    plan.beats[0].beat = "footage"
+    moment = {"shot_id": "S1", "asset_id": "asset_main", "source": "main", "handle": None}
+    moment |= {"start_seconds": 20.0, "end_seconds": 25.0}
+    plan.shots = [plan.shots[0].model_copy(update=moment)]
+    ranges = split_phrases(voices[-1].words, *BUILT_IN_STYLES["style_a"].cuts.band())
+    plan.beats[0].phrases = [
+        PlanPhrase(
+            phrase_id=f"P{i}", first_word=a, last_word=b, text="", base=["S1"] if i == 1 else []
+        )
+        for i, (a, b) in enumerate(ranges)
+    ]
+    written = narrate_document(
+        _two_owners(),
+        voices,
+        [],
+        PRESET,
+        ROLES,
+        style=BUILT_IN_STYLES["style_a"],
+        plan=plan,
+        owner_credits=OWNERS,
+    )
+    span = next(s for s in beat_spans(written, ROLES) if s.beat == "footage")
+    (shot,) = [
+        c
+        for c in written.clips
+        if getattr(c, "asset_id", None) == "asset_main" and c.from_frame >= span.start_frame
+    ]
+    assert shot.source_from_frame == 600
+    shown = _credited(written)
+    assert all(names == {OWNERS[asset]} for asset, names in shown)
+    assert {asset for asset, _ in shown} == set(OWNERS)
+
+
+def test_the_main_videos_credit_keeps_its_time_on_screen() -> None:
+    """Laid end to end with the title it shrank with a long video: under 2 s in 19 of 28 stored
+    drafts, and 3 frames in the draft of a 13-minute video (2026-12-31)."""
+    data = payload()
+    title = next(c for c in data["clips"] if c["clip_id"] == "clip_001")
+    title.update(source_role="main", duration_in_frames=300, scene_id=None)
+    credit = {**title, "clip_id": "clip_credit", "heading": "@asal", "style_slot": "credit"}
+    credit |= {"body": "", "duration_in_frames": 90}
+    data["clips"].append(credit)
+    next(t for t in data["tracks"] if t["track_id"] == title["track_id"])["clip_ids"].append(
+        "clip_credit"
+    )
+    voices = [voiced("hook", 2.0), voiced("main", 5.0), voiced("reactions", 4.0)]
+    first = narrate_document(draft(data), voices, [], PRESET, ROLES)
+    voice, shown = clip(first, "clip_narration_main"), clip(first, "clip_credit")
+    assert (shown.from_frame, shown.duration_in_frames) == (voice.from_frame, 90)
+    assert clip(first, "clip_001").duration_in_frames == voice.duration_in_frames
+
+
+def _main_credit(name: str | None, *, before: bool = True, by: str = "ai_managed") -> str | None:
+    data = payload()
+    title = next(c for c in data["clips"] if c["clip_id"] == "clip_001")
+    title.update(source_role="main", scene_id=None)
+    if before:
+        credit = {**title, "clip_id": "clip_credit", "heading": "@klipku", "style_slot": "credit"}
+        data["clips"].append({**credit, "body": "", "ownership": by})
+        next(t for t in data["tracks"] if t["track_id"] == title["track_id"])["clip_ids"].append(
+            "clip_credit"
+        )
+    written = narrate_document(draft(data), VOICES, [], PRESET, ROLES, main_credit=name)
+    return next((c.heading for c in written.clips if c.clip_id == "clip_credit"), None)
+
+
+def test_the_main_videos_credit_names_the_account_the_materials_do() -> None:
+    assert _main_credit("YouTube/asal") == "YouTube/asal"
+    assert _main_credit("YouTube/asal", before=False) == "YouTube/asal"
+    assert _main_credit("") is None  # a repost whose source is unknown
+    assert _main_credit(None) == "@klipku"  # materials that could not be read change nothing
+    assert _main_credit("YouTube/asal", by="user_edited") == "@klipku"  # a person's own words

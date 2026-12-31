@@ -69,6 +69,8 @@ _LAYER_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX, SFX_PREFIX)
 #: Rebuilt from the voices on every narration; SFX clips are placed once, then belong to
 #: the operator like any other clip.
 _REBUILT_PREFIXES = (NARRATION_PREFIX, CAPTION_PREFIX, TITLE_PREFIX)
+#: The import's one credit of the main video.
+MAIN_CREDIT = "clip_credit"
 #: The beats the main video plays under.
 BACKGROUND_BEATS: frozenset[str] = frozenset({"hook", "main", "evidence", "reactions"})
 #: A beat's clips carry a role Story mode maps back to the same beat.
@@ -105,6 +107,22 @@ class PlacedSfx:
 Window = tuple[int, int]  # [start, end)
 
 
+def _credit_main(
+    clips: list[Any], title: TimelineTextClip | None, name: str | None, *, add: bool
+) -> list[Any]:
+    """The main video's credit under `name`. A person's own words stay, and a credit they took
+    away does not come back with a new voice."""
+    old = next((clip for clip in clips if clip.clip_id == MAIN_CREDIT), None)
+    if name is None or (old and (old.locked or old.ownership != "ai_managed")):
+        return clips
+    kept = [clip for clip in clips if clip is not old]
+    like = old or (title if add else None)
+    if not name or like is None:
+        return kept
+    changes = {"clip_id": MAIN_CREDIT, "heading": name, "body": "", "style_slot": "credit"}
+    return [*kept, like.model_copy(update=changes)]
+
+
 def narrate_document(
     document: EditDocumentV2,
     voiced: Sequence[VoicedBeat],
@@ -119,13 +137,16 @@ def narrate_document(
     headline: str | None = None,
     plan: DraftPlan | None = None,
     context_assets: set[str] | frozenset[str] = frozenset(),
+    owner_credits: Mapping[str, str] | None = None,
+    main_credit: str | None = None,
     opening: str | None = None,
     accent: str | None = None,
 ) -> EditDocumentV2:
     """`place_sfx`: True places `sfx` and replaces earlier placed SFX (a narration, first or
     recreated); False keeps the draft's SFX as the operator left them (a re-voice). None
-    places them only on a draft that has no narration yet. `headline`, the script's, becomes
-    the main title unless a person wrote that title (operator, 2026-11-12)."""
+    places them only on a draft that has no narration yet. `main_credit` is the name the main
+    video shows under: empty for nobody, None to leave it as it is. `headline`, the script's,
+    becomes the main title unless a person wrote that title (operator, 2026-11-12)."""
     fps = document.canvas.fps
     lead = math.ceil(preset.lead_in_seconds * fps)
     short_lead = math.ceil(min(preset.lead_in_seconds, 0.2) * fps)
@@ -171,6 +192,7 @@ def narrate_document(
     cursor = 0
     first_voice = next((beat for beat in present if beat in voices), None)
     main_title = _main_title(document, beats)
+    base = _credit_main(base, main_title, main_credit, add=not narrated)
     title = None
     # Without an old spoken title, a hidden heading was hidden by the operator.
     protected = main_title is not None and (
@@ -227,6 +249,10 @@ def narrate_document(
         for clip in base:
             beat = beats.get(clip.clip_id)
             if clip.track_id in main_tracks or clip.hidden or beat not in new_windows:
+                continue
+            if clip.clip_id == MAIN_CREDIT:  # it lies over the title, not after it
+                start, end = new_windows[beat]
+                packed[MAIN_CREDIT] = (start, min(end, start + clip.duration_in_frames))
                 continue
             old = old_windows.get(beat)
             if old is not None and old[0] < clip.end_frame and clip.from_frame < old[1]:
@@ -324,6 +350,8 @@ def narrate_document(
                 headline=headline,
                 plan=plan,
                 context_assets=context_assets,
+                owner_credits=owner_credits,
+                main_credit=main_credit,
             )
         # A re-voice can keep a previous card without running the style again.
         for c in clips:
@@ -337,7 +365,8 @@ def narrate_document(
                     c.hidden = True
 
     tracks = {track.track_id: track for track in document.tracks}
-    credits = {asset: context_credit(None, preset.language) for asset in context_assets}
+    owners = owner_credits or {}
+    credits = {a: context_credit(owners.get(a), preset.language) for a in context_assets}
     if context_assets:
         for shot in plan.shots if plan else []:
             if shot.asset_id in credits:
@@ -637,7 +666,7 @@ def narrate_document(
         recut=only,
         card_at=card_at,
         assignments=assignments,
-        context_credits=credits,
+        credits={**owners, **credits},
         pictures_to_come=plan.assets if plan is not None else (),
     )
     resolved = {asset.asset_id: asset for asset in narrated_document.asset_refs}
