@@ -17,6 +17,7 @@ from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from adrie_control_plane.domain.narration import (
+        NARRATION_FACES_TASK_QUEUE,
         NarrationDecision,
         NarrationMark,
         NarrationRevoiceInput,
@@ -32,9 +33,14 @@ _STEPS = {
     "narration_transcribe": (timedelta(minutes=15), 3),
     "narration_write_script": (timedelta(minutes=5), 1),
     "narration_voice": (timedelta(minutes=10), 3),
+    "narration_pictures": (timedelta(minutes=5), 1),
     "narration_write_draft": (timedelta(minutes=5), 3),
     "narration_revoice": (timedelta(minutes=5), 3),
 }
+
+
+#: Narrations started before the people of a story were shown (spec 2026-12-31).
+PEOPLE_PATCH = "narration-people"
 
 
 async def _step(name: str, argument: object, *, queue: str | None = None) -> NarrationStepResult:
@@ -47,6 +53,23 @@ async def _step(name: str, argument: object, *, queue: str | None = None) -> Nar
         retry_policy=RetryPolicy(maximum_attempts=attempts),
         task_queue=queue,
     )
+
+
+async def _faces(step: NarrationStepInput) -> None:
+    """The faces for the script card, read while the script is written. Nothing waits for them,
+    and a story without them is narrated as before."""
+    try:
+        await workflow.execute_activity(
+            "narration_faces",
+            step,
+            result_type=NarrationStepResult,
+            start_to_close_timeout=timedelta(minutes=15),
+            heartbeat_timeout=timedelta(minutes=5),
+            retry_policy=RetryPolicy(maximum_attempts=2),
+            task_queue=NARRATION_FACES_TASK_QUEUE,
+        )
+    except ActivityError:
+        workflow.logger.warning("narration goes on without faces")
 
 
 async def _mark(document_id: str, status: str, code: str | None = None) -> None:
@@ -69,6 +92,7 @@ class NarrationWorkflow:
         self._awaiting = False
         self._decision: NarrationDecision | None = None
         self._cancel = False
+        self._faces: asyncio.Task[None] | None = None
 
     @workflow.run
     async def run(self, step: NarrationStepInput) -> str:
@@ -85,6 +109,8 @@ class NarrationWorkflow:
     async def _narrate(self, step: NarrationStepInput) -> str:
         if (await _step("narration_transcribe", step)).code:
             return "failed"
+        if people := workflow.patched(PEOPLE_PATCH):
+            self._faces = asyncio.create_task(_faces(step))
         note: str | None = None
         while True:
             if self._cancel:
@@ -109,6 +135,11 @@ class NarrationWorkflow:
             return "failed"
         if self._cancel:
             return await self._cancelled(step)
+        if people:
+            try:
+                await _step("narration_pictures", step)
+            except ActivityError:
+                workflow.logger.warning("narration goes on without pictures of its people")
         await _step("narration_write_draft", NarrationWriteInput(**step.model_dump()))
         return "completed"
 

@@ -151,6 +151,7 @@ def test_container_workflow_pins_gates_tags_platform_and_digest_summary() -> Non
         "          ADRIE_TEST_DIARIZATION_MODEL_DIR: ${{ runner.temp }}/models/diarization\n"
         "          ADRIE_TEST_EMBEDDING_MODEL_DIR: ${{ runner.temp }}/models/embedding\n"
         "          ADRIE_TEST_FACE_MODELS_DIR: ${{ runner.temp }}/models/faces\n"
+        "          ADRIE_TEST_CUTOUT_MODELS_DIR: ${{ runner.temp }}/models/cutout\n"
         "          ADRIE_TEST_EDITOR_DATABASE_URL: postgresql://postgres:thoth@127.0.0.1:5432/postgres\n"
         '          ADRIE_REQUIRE_POSTGRES_TESTS: "1"\n'
         "          ADRIE_TEST_MEDIA_S3_ENDPOINT: 127.0.0.1:9000\n"
@@ -795,6 +796,17 @@ def test_the_face_models_are_pinned_fetched_and_checked() -> None:  # spec 10.12
     assert "test -r /opt/adrie/models/faces/arcface.onnx" in dockerfile
     update = _repo_text(".github/workflows/yt-dlp-update.yml")
     assert 'ADRIE_TEST_FACE_MODELS_DIR="$RUNNER_TEMP/models/faces"' in update
+
+
+def test_the_cutout_model_is_baked_and_tested() -> None:  # spec 2026-12-31 person cut-outs
+    assert "fetch_cutout(arguments.out)" in _repo_text("docker/fetch_speech_models.py")
+    dockerfile = _repo_text("Dockerfile")
+    for name in ("vision_encoder", "prompt_encoder_mask_decoder"):
+        assert f"test -r /opt/adrie/models/cutout/{name}.onnx " in dockerfile
+        assert f"test -r /opt/adrie/models/cutout/{name}.onnx_data " in dockerfile
+    assert "test -r /opt/adrie/models/cutout/people.onnx " in dockerfile
+    update = _repo_text(".github/workflows/yt-dlp-update.yml")
+    assert 'ADRIE_TEST_CUTOUT_MODELS_DIR="$RUNNER_TEMP/models/cutout"' in update
 
 
 def test_the_deploy_imports_reports_with_the_old_worker_stopped() -> None:

@@ -3787,6 +3787,11 @@ export interface components {
          * @description A person or organisation the run named: context for the editor, never media.
          */
         MaterialFigure: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Name */
             name: string;
             /** Role */
@@ -3886,6 +3891,10 @@ export interface components {
             note?: string | null;
             /** Opening */
             opening?: string | null;
+            /** People */
+            people?: {
+                [key: string]: number;
+            };
         };
         /**
          * NarrationPreset
@@ -3964,6 +3973,8 @@ export interface components {
             delivery?: components["schemas"]["DeliveryRules"];
             /** Max Sfx Cues */
             max_sfx_cues?: number | null;
+            /** Show People */
+            show_people?: boolean;
             /** Spoken Title */
             spoken_title?: boolean;
             /** Starter */
@@ -4001,6 +4012,7 @@ export interface components {
             estimate?: components["schemas"]["VoiceEstimate"] | null;
             /** Failure Code */
             failure_code?: string | null;
+            people?: components["schemas"]["PeopleChoice"] | null;
             script?: components["schemas"]["NarrationScript"] | null;
             /** Stale Beats */
             stale_beats?: ("hook" | "main" | "evidence" | "reactions" | "footage" | "outro")[];
@@ -4043,6 +4055,28 @@ export interface components {
             accent_slot?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /**
+         * PeopleChoice
+         * @description The question the script card asks: which face belongs to each name.
+         */
+        PeopleChoice: {
+            /** Faces */
+            faces?: components["schemas"]["PersonFace"][] | null;
+            /** Names */
+            names: string[];
+        };
+        /**
+         * PersonFace
+         * @description A face as the operator sees it.
+         */
+        PersonFace: {
+            /** Face Id */
+            face_id: number;
+            /** Image */
+            image: string;
+            /** Seconds */
+            seconds: number;
         };
         /** PlanEdit */
         PlanEdit: {

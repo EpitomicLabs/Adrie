@@ -38,6 +38,15 @@ def test_the_face_models_are_pinned(tmp_path: Path) -> None:  # spec 10.12
     assert len(module.FACES["arcface.onnx"]["revision"]) == 40
 
 
+def test_the_cutout_model_is_pinned() -> None:  # spec 2026-12-31 person cut-outs
+    from adrie_control_plane.footage.adapters.person_cutter import CUTOUT_FILES
+
+    module = _module()
+    assert set(module.CUTOUT) == set(CUTOUT_FILES)
+    for _repo, revision, _file, digest in module.CUTOUT.values():
+        assert len(revision) == 40 and len(digest) == 64
+
+
 def test_a_checksum_mismatch_stops_the_fetch(tmp_path: Path) -> None:
     module = _module()
     target = tmp_path / "file.bin"

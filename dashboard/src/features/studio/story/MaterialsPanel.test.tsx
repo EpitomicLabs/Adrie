@@ -53,7 +53,7 @@ function materials(extra: Partial<StudioMaterials> = {}): StudioMaterials {
       ),
       material("comment_000", "comment", { media_kind: "none", disposition: "excluded", label: "keren", author: "fan", likes: 9 }),
     ],
-    figures: [{ name: "Ani", type: "person", role: "warga" }],
+    figures: [{ name: "Ani", type: "person", role: "warga", description: "" }],
     ...extra,
   };
 }

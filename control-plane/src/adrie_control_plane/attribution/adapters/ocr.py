@@ -32,18 +32,18 @@ class RapidOcrReader:
         self._lock = threading.Lock()  # finalists read in parallel threads; build one engine
 
     async def read(self, frame: Frame) -> list[TextBox]:
-        return await asyncio.to_thread(self._read, frame.jpeg)
+        return await asyncio.to_thread(self.read_jpeg, frame.jpeg)
 
     async def read_band(self, frame: Frame, top: float, bottom: float) -> list[TextBox]:
         """`frame` is cut to the band from `top` to `bottom`; boxes answer for the whole frame."""
-        boxes = await asyncio.to_thread(self._read, frame.jpeg, self._get_band())
+        boxes = await asyncio.to_thread(self.read_jpeg, frame.jpeg, self._get_band())
         share = bottom - top
         return [
             TextBox(box.text, top + box.top * share, top + box.bottom * share, box.left, box.right)
             for box in boxes
         ]
 
-    def _read(self, jpeg: bytes, engine: Any = None) -> list[TextBox]:
+    def read_jpeg(self, jpeg: bytes, engine: Any = None) -> list[TextBox]:
         from PIL import Image
 
         with Image.open(io.BytesIO(jpeg)) as image:

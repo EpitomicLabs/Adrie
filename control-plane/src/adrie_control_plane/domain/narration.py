@@ -14,6 +14,7 @@ from pydantic import Field, model_validator
 
 from adrie_control_plane.domain.edit_document_v2 import AssetRef
 from adrie_control_plane.domain.models import StrictModel
+from adrie_control_plane.domain.people import PeopleChoice
 from adrie_control_plane.voice.audio_tags import (
     AUDIO_TAG_RE,
     strip_audio_tags,
@@ -34,6 +35,11 @@ NarrationStatus: TypeAlias = Literal[
     "failed",
     "cancelled",
 ]
+#: Reading faces takes minutes, and an approval, a cancel or another story's run must not wait
+#: for it: it has a queue of its own.
+NARRATION_FACES_TASK_QUEUE = "adrie-narration-faces"
+#: The operator can still choose a face.
+BEFORE_VOICE: frozenset[str] = frozenset({"transcribing", "scripting", "awaiting_approval"})
 #: A narration in one of these states owns the draft: Studio edits wait for it.
 ACTIVE_STATUSES: frozenset[str] = frozenset(
     {"transcribing", "scripting", "awaiting_approval", "voicing", "writing"}
@@ -261,6 +267,8 @@ class NarrationState(StrictModel):
     #: A styled draft's beats with hand edits since the last write: a re-voice only stretches
     #: them. Computed on read, never stored (operator, 2026-11-10).
     edited_beats: list[BeatId] = Field(default_factory=list)
+    #: Which face belongs to each name a waiting script says (spec 2026-12-31).
+    people: PeopleChoice | None = Field(default=None, exclude_if=lambda choice: choice is None)
 
 
 def estimate_voice(
@@ -346,6 +354,10 @@ class NarrationDecision(StrictModel):
     note: Annotated[str, Field(max_length=500)] | None = None
     #: The opening the person approved, when it is not the script's own.
     opening: OpeningText | None = Field(default=None, exclude_if=lambda line: line is None)
+    #: The face the operator gave each name; a name left out shows nobody (spec 2026-12-31).
+    people: dict[str, Annotated[int, Field(ge=0)]] = Field(
+        default_factory=dict, exclude_if=lambda chosen: not chosen
+    )
 
 
 class NarrationMark(StrictModel):

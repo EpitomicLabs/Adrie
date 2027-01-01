@@ -307,6 +307,8 @@ class NarrationRow(EditorBase):
     intro_frames: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: Editor migration 0032: what each narration phrase shows (planner stage 1, 2026-11-13).
     plan: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
+    #: Editor migration 0045: the faces, choices and pictures of the people it names.
+    people: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _created_at()
 

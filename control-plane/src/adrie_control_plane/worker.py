@@ -44,6 +44,7 @@ from adrie_control_plane.activities.style_generate import StyleGenerateActivity
 from adrie_control_plane.activities.style_harness import StyleHarnessActivities
 from adrie_control_plane.application.styles import StyleTemplateService
 from adrie_control_plane.config import Settings, SettingsValidationError
+from adrie_control_plane.domain.narration import NARRATION_FACES_TASK_QUEUE
 from adrie_control_plane.domain.style_harness import STYLE_HARNESS_TASK_QUEUE
 from adrie_control_plane.footage.adapters.embedder import load_model
 from adrie_control_plane.infrastructure.media_store import (
@@ -142,6 +143,7 @@ def narration_registrations(narration: Any | None) -> tuple[list[Any], list[Any]
         [NarrationWorkflow, NarrationRevoiceWorkflow],
         [
             narration.transcribe,
+            narration.pictures,
             narration.voice,
             narration.write_draft,
             narration.revoice,
@@ -295,6 +297,16 @@ def build_prompt_proposal_worker(
     )
 
 
+def build_narration_faces_worker(client: Client, narration: Any) -> Worker:
+    """The faces of a story on a queue of their own, one story at a time."""
+    return Worker(
+        client,
+        task_queue=NARRATION_FACES_TASK_QUEUE,
+        activities=[narration.faces],
+        max_concurrent_activities=1,
+    )
+
+
 def _database(settings: Settings) -> str:
     database = settings.ADRIE_EDITOR_DATABASE_URL
     return database.get_secret_value() if database is not None else ""
@@ -400,6 +412,8 @@ async def run_worker(settings: Settings | None = None) -> None:
                         task_queue=named(STYLE_HARNESS_TASK_QUEUE),
                     )
                 )
+            if narration is not None:
+                await workers.enter_async_context(build_narration_faces_worker(client, narration))
             # Only now: start-up's heavy imports block the loop, and nothing waits on it yet.
             watch = asyncio.create_task(watch_event_loop())
             try:

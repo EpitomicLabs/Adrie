@@ -34,6 +34,12 @@ from adrie_control_plane.domain.narration import (
     folded,
     with_opening,
 )
+from adrie_control_plane.domain.people import (
+    PeopleChoice,
+    PeopleRecord,
+    PersonFace,
+    said_names,
+)
 from adrie_control_plane.domain.planner import DraftPlan
 from adrie_control_plane.infrastructure.editor_database import editor_sessions
 from adrie_control_plane.infrastructure.editor_models import (
@@ -46,6 +52,21 @@ T = TypeVar("T")
 _PASSTHROUGH = (NarrationInProgress, NarrationPresetConflict, LookupError)
 
 
+def _asked(row: NarrationRow) -> PeopleChoice | None:
+    """The faces a waiting script asks about; None when it names nobody or no face was found."""
+    if row.status != "awaiting_approval" or not row.people or not row.script:
+        return None
+    kept = PeopleRecord.model_validate(row.people)
+    names = said_names(NarrationScript.model_validate(row.script), kept.names, kept.blocked)
+    if not names or kept.faces == []:
+        return None
+    faces = kept.faces and [
+        PersonFace(face_id=face.face_id, seconds=face.seconds, image=face.image)
+        for face in kept.faces
+    ]
+    return PeopleChoice(names=names, faces=faces)
+
+
 def _state(row: NarrationRow) -> NarrationState:
     return NarrationState(
         document_id=row.document_id,
@@ -56,6 +77,7 @@ def _state(row: NarrationRow) -> NarrationState:
         unsupported=row.unsupported or {},
         stale_beats=list(row.stale_beats or []),
         failure_code=row.failure_code,
+        people=_asked(row),
     )
 
 
@@ -71,6 +93,7 @@ _KEPT = (
     "voices",
     "stale_beats",
     "failure_code",
+    "people",
 )
 
 
@@ -119,6 +142,7 @@ class NarrationStore:
             row.stale_beats = []
             row.failure_code = None
             row.intro_frames = None
+            row.people = None
             row.updated_at = func.current_timestamp()
             session.flush()
             return _state(row)
@@ -194,6 +218,7 @@ class NarrationStore:
         status: NarrationStatus,
         *,
         opening: str | None = None,
+        people: dict[str, int] | None = None,
     ) -> bool:
         """Move the status only from one of `expected`, atomically; False when it was not."""
 
@@ -211,6 +236,8 @@ class NarrationStore:
                     if len(updated.beats[0].text) > 2000:
                         return False
                     row.script = updated.model_dump(mode="json")
+            if people and row.people:
+                row.people = {**row.people, "chosen": people}
             row.status = status
             row.failure_code = None
             row.updated_at = func.current_timestamp()
@@ -268,6 +295,33 @@ class NarrationStore:
 
     async def set_plan(self, document_id: str, plan: DraftPlan) -> None:
         await self._update(document_id, plan=plan.model_dump(mode="json"))
+
+    async def get_people(self, document_id: str) -> PeopleRecord | None:
+        """The people this narration names (spec 2026-12-31); None when nobody was looked for."""
+
+        def work(session: Session) -> PeopleRecord | None:
+            row = self._row(session, document_id)
+            return PeopleRecord.model_validate(row.people) if row.people else None
+
+        return await self._run(work)
+
+    async def update_people(self, document_id: str, workflow_id: str, **fields: Any) -> None:
+        """Change these fields only: faces are read while the operator may already choose. The
+        first faces stay, because a choice is a place in their list. A row since given to
+        another narration is left alone."""
+
+        def work(session: Session) -> None:
+            row = self._row(session, document_id)
+            if row.workflow_id != workflow_id:
+                return
+            held = row.people or {}
+            if held.get("faces") is not None:
+                fields.pop("faces", None)
+            kept = PeopleRecord.model_validate({**held, **fields})
+            row.people = kept.model_dump(mode="json")
+            row.updated_at = func.current_timestamp()
+
+        await self._run(work)
 
     async def get_shots(self, checksum: str) -> list[tuple[float, float]] | None:
         """A source video's shots in seconds, found once per checksum; None when not yet."""

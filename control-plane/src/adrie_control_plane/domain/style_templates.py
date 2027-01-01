@@ -106,6 +106,9 @@ class NarrationRules(StrictModel):
     #: (spec 2026-12-30). The operator chose it on a Style A story. Style B closes on its opening
     #: metaphor instead, and both blind raters preferred its two stories without this.
     story_arc: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
+    #: A person appears when the voice says their name (spec 2026-12-31). The operator chose it
+    #: on a Style A story; Style B has no example yet.
+    show_people: bool = Field(default_factory=lambda: False, exclude_if=lambda on: not on)
     #: Its own copy of the default, so no two templates share one instance.
     delivery: DeliveryRules = Field(default_factory=DeliveryRules)
 
@@ -220,7 +223,7 @@ def _a() -> StyleTemplate:
         template_id="style_a",
         name="Style A",
         # Revision 3 (operator, 2026-11-17, item 88): Style B's b-roll rhythm, Style A's look.
-        revision=5,
+        revision=6,
         origin="built_in",
         beats={
             "hook": moving.model_copy(update={"heading_place": "title_top"}),
@@ -236,6 +239,7 @@ def _a() -> StyleTemplate:
             starter=_STARTER_A,
             spoken_title=True,
             story_arc=True,
+            show_people=True,
             # Measured on the references (item 94): Style A stretches contrast words, names
             # and numbers, not sentence ends.
             delivery=DeliveryRules(

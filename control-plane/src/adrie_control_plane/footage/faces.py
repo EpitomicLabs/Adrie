@@ -35,6 +35,9 @@ class Face:
     second: int
     embedding: np.ndarray  # L2-normalised, EMBEDDING_DIM floats
     crop: bytes = b""  # a small JPEG, shown when the operator chooses the subject
+    at: float = 0.0  # the exact second in the file
+    quality: float = 0.0  # larger, sharper and more frontal is higher
+    box: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # x, y, width, height
 
 
 @dataclass(frozen=True)
@@ -43,23 +46,21 @@ class FaceGroup:
     seconds: int
 
 
-def group_faces(faces: Sequence[Face]) -> list[FaceGroup]:
-    """Average-linkage groups of one person each, with at least MIN_SECONDS distinct seconds,
+def group_faces(faces: Sequence[Face], least: int = MIN_SECONDS) -> list[FaceGroup]:
+    """Average-linkage groups of one person each, with at least `least` distinct seconds,
     longest on screen first."""
     if not faces:
         return []
     vectors = np.vstack([face.embedding for face in faces]).astype(np.float32)
-    # ponytail: O(n^2) memory and O(n^3) merges; MAIN_SECONDS keeps n to a few hundred.
+    # ponytail: O(n^2) memory; callers keep n under a few thousand.
     sums = vectors @ vectors.T  # pairwise similarity sums between groups
     sizes = np.ones(len(faces))
     alive = np.ones(len(faces), dtype=bool)
     members: list[list[int]] = [[i] for i in range(len(faces))]
     np.fill_diagonal(sums, 0.0)
+    average = sums.astype(np.float64)
+    np.fill_diagonal(average, -np.inf)
     while alive.sum() > 1:
-        average = sums / np.outer(sizes, sizes)
-        mask = np.outer(alive, alive)
-        np.fill_diagonal(mask, False)
-        average[~mask] = -np.inf
         a, b = np.unravel_index(int(np.argmax(average)), average.shape)
         if average[a, b] < GROUP_LINK:
             break
@@ -69,11 +70,16 @@ def group_faces(faces: Sequence[Face]) -> list[FaceGroup]:
         sizes[a] += sizes[b]
         alive[b] = False
         members[a] += members[b]
+        # Only this group's averages changed.
+        average[b, :] = average[:, b] = -np.inf
+        average[a, :] = np.where(alive, sums[a] / (sizes[a] * sizes), -np.inf)
+        average[a, a] = -np.inf
+        average[:, a] = average[a, :]
     groups = []
     for index in np.flatnonzero(alive):
         kept = [faces[i] for i in members[index]]
         seconds = len({face.second for face in kept})
-        if seconds >= MIN_SECONDS:
+        if seconds >= least:
             groups.append(FaceGroup(members=kept, seconds=seconds))
     return sorted(groups, key=lambda group: -group.seconds)
 

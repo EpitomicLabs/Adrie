@@ -4151,6 +4151,11 @@
         "additionalProperties": false,
         "description": "A person or organisation the run named: context for the editor, never media.",
         "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4419,6 +4424,14 @@
               }
             ],
             "title": "Opening"
+          },
+          "people": {
+            "additionalProperties": {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "title": "People",
+            "type": "object"
           }
         },
         "required": [
@@ -4541,6 +4554,10 @@
               }
             ],
             "title": "Max Sfx Cues"
+          },
+          "show_people": {
+            "title": "Show People",
+            "type": "boolean"
           },
           "spoken_title": {
             "title": "Spoken Title",
@@ -4703,6 +4720,16 @@
               }
             ],
             "title": "Failure Code"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeopleChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "script": {
             "anyOf": [
@@ -4869,6 +4896,65 @@
           }
         },
         "title": "OverlayParameters",
+        "type": "object"
+      },
+      "PeopleChoice": {
+        "additionalProperties": false,
+        "description": "The question the script card asks: which face belongs to each name.",
+        "properties": {
+          "faces": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonFace"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faces"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "PeopleChoice",
+        "type": "object"
+      },
+      "PersonFace": {
+        "additionalProperties": false,
+        "description": "A face as the operator sees it.",
+        "properties": {
+          "face_id": {
+            "minimum": 0.0,
+            "title": "Face Id",
+            "type": "integer"
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "seconds": {
+            "minimum": 1.0,
+            "title": "Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "face_id",
+          "seconds",
+          "image"
+        ],
+        "title": "PersonFace",
         "type": "object"
       },
       "PlanEdit": {

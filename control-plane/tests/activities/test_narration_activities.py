@@ -26,9 +26,11 @@ from adrie_control_plane.domain.editor_assets import EditorAsset
 from adrie_control_plane.domain.narration import (
     NarrationPreset,
     NarrationRevoiceInput,
+    NarrationScript,
     NarrationScriptInput,
     NarrationStepInput,
     NarrationWriteInput,
+    ScriptBeat,
     TranscriptSegment,
 )
 from adrie_control_plane.domain.studio_imports import StudioMaterial, StudioMaterials
@@ -1692,3 +1694,211 @@ def test_the_fact_check_cannot_cut_a_nickname_the_captions_prove(
     assert offered.text == AGAIN
     # The person who approves sees that the name is not the post's own.
     assert offered.basis[1] == 'Sebutan "taksi hijau": dari keterangan postingan lain'
+
+
+class PeopleStore(Store):
+    def __init__(self, record: Any = None) -> None:
+        super().__init__()
+        self.people = record
+        self.now = "scripting"
+
+    async def get(self, _p: str, _doc: str) -> Any:
+        return SimpleNamespace(status=self.now)
+
+    async def get_people(self, _doc: str) -> Any:
+        return self.people
+
+    async def update_people(self, _doc: str, _workflow: str, **fields: Any) -> None:
+        from adrie_control_plane.domain.people import PeopleRecord
+
+        kept = self.people.model_dump(mode="json") if self.people else {}
+        self.people = PeopleRecord.model_validate({**kept, **fields})
+
+
+def _people_ports(record: Any = None, style: str | None = "style_a", role: str = "penyanyi"):
+    """A draft with a style and one named person; the main video shows one face for 4 seconds."""
+    import numpy as np
+
+    from adrie_control_plane.domain.edit_document_v2 import AppliedStyle
+    from adrie_control_plane.domain.studio_imports import MaterialFigure
+    from adrie_control_plane.footage.faces import EMBEDDING_DIM, Face
+
+    vector = np.eye(1, EMBEDDING_DIM, dtype=np.float32)[0]
+
+    class Named(Studio):
+        async def materials(self, p: str, d: str) -> StudioMaterials:
+            found = await super().materials(p, d)
+            found.items[0].asset_id = "asset_main"
+            found.figures = [MaterialFigure(name="Mira", type="person", role=role)]
+            return found
+
+    class Reader:
+        def across(self, _path: Path, _most: int) -> tuple[list[Face], float]:
+            return [Face(s, vector, b"j", at=float(s), quality=1.0) for s in range(4)], 1.0
+
+        def frame(self, _path: Path, at: float) -> tuple[Any, list[Face]]:
+            face = Face(second=0, embedding=vector, at=at, box=(1.0, 1.0, 50.0, 60.0))
+            return np.zeros((99, 99, 3), np.uint8), [face]
+
+    async def fetch(project: str, asset_id: str, directory: Path) -> Any:
+        return directory / asset_id, picture_ref(asset_id)
+
+    async def store_photo(_p: str, _data: bytes, _media: str) -> AssetRef:
+        return picture_ref("asset_mira")
+
+    built, seen = ports(studio=Named())
+    seen["store"] = built.store = PeopleStore(record)
+    built.fetch_asset, built.store_photo = fetch, store_photo
+    built.faces = Reader()
+    built.cutter = lambda: SimpleNamespace(
+        picture=lambda sittings: (
+            SimpleNamespace(png=b"PNG", framed=False, used=0, preview=lambda: b"small")
+            if sittings
+            else None
+        )
+    )
+    if style:
+        document = seen["documents"].document
+        seen["documents"].document = document.model_copy(
+            update={"style": AppliedStyle(template_id=style, revision=1)}
+        )
+    return built, seen
+
+
+def picture_ref(asset_id: str) -> AssetRef:
+    return AssetRef(
+        asset_id=asset_id,
+        project_id="project_001",
+        kind="image",
+        width=1080,
+        height=1920,
+        has_audio=False,
+        validation_state="ready",
+    )
+
+
+def test_the_faces_of_a_story_are_kept_for_its_names() -> None:
+    built, seen = _people_ports()
+
+    run(NarrationActivities(built).faces(STEP))
+
+    kept = seen["store"].people
+    assert (kept.names, kept.blocked) == (["Mira"], [])
+    assert [(face.face_id, face.seconds) for face in kept.faces] == [(0, 4)]
+
+
+@pytest.mark.parametrize(
+    "case", [{"style": None}, {"style": "style_b"}, {"role": "terduga pelaku"}]
+)
+def test_no_face_is_read_when_nobody_can_be_shown(case: dict[str, Any]) -> None:
+    built, seen = _people_ports(**case)
+
+    run(NarrationActivities(built).faces(STEP))
+
+    assert seen["store"].people is None
+
+
+def test_no_face_is_read_after_the_approval() -> None:
+    built, seen = _people_ports()
+    seen["store"].now = "voicing"
+    built.faces = SimpleNamespace(faces=lambda *_: pytest.fail("the voice is waiting"))
+
+    run(NarrationActivities(built).faces(STEP))
+
+    assert seen["store"].people.faces == []
+
+
+@pytest.mark.parametrize("reader", [None, lambda *_: 1 / 0, lambda *_: ["no face"]])
+def test_a_reader_that_fails_ends_the_search_for_faces(reader: Any) -> None:
+    built, seen = _people_ports()
+    built.faces = reader and SimpleNamespace(faces=reader)
+
+    run(NarrationActivities(built).faces(STEP))
+
+    assert seen["store"].people.faces == []  # the card stops saying that it is looking
+
+
+def test_a_chosen_face_becomes_a_picture() -> None:
+    built, seen = _people_ports()
+    activities = NarrationActivities(built)
+    run(activities.faces(STEP))
+    seen["store"].people = seen["store"].people.model_copy(update={"chosen": {"Mira": 0}})
+
+    run(activities.pictures(STEP))
+
+    assert [(p.name, p.asset.asset_id) for p in seen["store"].people.pictures] == [
+        ("Mira", "asset_mira")
+    ]
+
+
+def test_without_a_choice_no_picture_is_made() -> None:
+    built, seen = _people_ports()
+    activities = NarrationActivities(built)
+    run(activities.faces(STEP))
+    built.cutter = lambda: pytest.fail("the model was loaded for nobody")
+
+    run(activities.pictures(STEP))
+
+    assert seen["store"].people.pictures == []
+
+
+def _wide(document: EditDocumentV2) -> EditDocumentV2:
+    """The case draft with wide pictures on their blurred copies, as Studio lays them today."""
+    data = document.model_dump(mode="json")
+    for asset in data["asset_refs"]:
+        if asset["kind"] != "audio":
+            asset |= {"width": 1920, "height": 1080}
+    for clip in data["clips"]:
+        if clip["kind"] == "video":
+            clip |= {"fit": "contain", "background": "blur_fill", "position": None}
+    return EditDocumentV2.model_validate(data)
+
+
+def test_the_written_draft_shows_the_person_the_voice_names() -> None:
+    from adrie_control_plane.domain.people import PeopleRecord, PersonPicture
+
+    record = PeopleRecord(
+        names=["Mira"],
+        pictures=[PersonPicture(name="Mira", asset=picture_ref("asset_mira"))],
+    )
+    built, seen = _people_ports(record)
+    seen["documents"].document = _wide(seen["documents"].document)
+    line = "Ikan diambil dalam sekejap waktu itu. Mira kaget melihat semuanya hilang begitu saja."
+    seen["store"].script = NarrationScript(beats=[ScriptBeat(beat="main", text=line)])
+    activities = NarrationActivities(built)
+    run(activities.voice(STEP))
+
+    run(activities.write_draft(NarrationWriteInput(**STEP.model_dump())))
+
+    written = seen["documents"].written[-1]
+    voice = next(c for c in written.clips if c.clip_id == "clip_narration_main")
+    [person] = [c for c in written.clips if c.clip_id.startswith("clip_person_")]
+    assert person.from_frame == voice.from_frame + round(6 * 0.4 * written.canvas.fps)
+
+    # A style that does not show people takes them out again.
+    seen["documents"].document = written.model_copy(
+        update={"style": written.style.model_copy(update={"template_id": "style_b"})}
+    )
+    seen["documents"].written.clear()
+    run(activities.write_draft(NarrationWriteInput(**STEP.model_dump())))
+    assert not [
+        c for c in seen["documents"].written[-1].clips if c.clip_id.startswith("clip_person_")
+    ]
+
+
+def test_a_picture_that_cannot_be_placed_never_stops_the_draft(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from adrie_control_plane.domain.people import PeopleRecord, PersonPicture
+
+    record = PeopleRecord(
+        names=["Mira"], pictures=[PersonPicture(name="Mira", asset=picture_ref("asset_mira"))]
+    )
+    built, seen = _people_ports(record)
+
+    def broken(*_: Any, **__: Any) -> None:
+        raise ValueError("no place")
+
+    monkeypatch.setattr("adrie_control_plane.activities.narration.with_people", broken)
+
+    assert narrate_once(built, seen).clips
