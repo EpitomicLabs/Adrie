@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this changelog.
 
+## 2027-01-03 - Stop OCR sampling at the end of the picture
+
+- The Cideng Threads run failed in assembly after accepting five clips. The first
+  video had 158 frames at 30 fps (5.266667 s) and a 5.385 s container. The last
+  two samples at 5.275958 and 5.33115 s had no picture. A read-only check on the
+  stored video returned 12 RapidOCR reads with the picture end, up from 10.
+- For one video track, use its end relative to the input start when sampling
+  and following captions. Keep the clip duration for blur windows and other
+  consumers. Still require every sample. When timing is unavailable or tracks
+  are ambiguous, the existing duration fallback can still fail coverage.
+- Orca review led to a Matroska track tag test and controls for blur through
+  the audio tail and an unavailable probe with a supplied duration. Both MP4
+  regressions and the MKV case initially failed at 10/12. Across 15 synthetic
+  MP4 comparisons at 24, 30 and 60 fps, six recovered and nine stayed successful.
+- WSL verification on the isolated branch from `203f3d8a` passed 428 focused
+  tests, lint and formatting on 724 files, and full `make test` with 7,072
+  passed and 277 skipped in 551.39 s. Local only. No workflow retry or deploy.
+
 ## 2027-01-01 - A picture of the person the voice names
 
 - Branch `feat/person-cutouts`, on top of `fix/planner-long-videos`. Design: `docs/superpowers/specs/2026-12-31-person-cutouts-design.md`, asked for and approved by the operator. In Style A only. PR #256. Image 74277b7c runs on the VPS since 2027-01-01 (api, worker and web; editor database 0045).

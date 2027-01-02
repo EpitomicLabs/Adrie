@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,103 @@ async def test_frame_at_without_ffmpeg_raises_tool_missing(clip: Path) -> None:
     with pytest.raises(ToolMissing) as raised:
         await FfmpegFrameSource("/nonexistent/ffmpeg").frame_at(clip, 1.0, width=720)
     assert raised.value.code == "ffmpeg_missing"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "reported"), [("tail.mp4", None), ("tail.mp4", 5.385), ("tail.mkv", None)]
+)
+async def test_ocr_samples_the_picture_before_an_audio_tail(
+    tmp_path: Path, filename: str, reported: float | None
+) -> None:
+    from adrie_control_plane.assembly.ocr import analyze_main_ocr
+    from adrie_control_plane.attribution.adapters.frames import FfmpegFrameSource, FfprobeDuration
+
+    # The Cideng clip had 158 frames at 30 fps but the file ran to 5.385 s.
+    video = tmp_path / filename
+    subprocess.run(
+        [
+            _require(FFMPEG, "ffmpeg"),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=160x90:rate=30:duration=5.2666",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=5.385",
+            "-c:a",
+            "pcm_s16le" if filename.endswith(".mkv") else "aac",
+            str(video),
+        ],
+        check=True,
+    )
+    probe = FfprobeDuration(_require(FFPROBE, "ffprobe"))
+    assert await probe.duration(video) == pytest.approx(5.385, abs=0.002)
+    seconds = []
+
+    class Reader:
+        async def read(self, frame: Frame):
+            seconds.append(frame.second)
+            return []
+
+    result = await analyze_main_ocr(
+        video,
+        reported,
+        frames=FfmpegFrameSource(_require(FFMPEG, "ffmpeg")),
+        probe=probe,
+        text=Reader(),
+        max_frames=12,
+        now=datetime.now(UTC),
+    )
+    assert result.valid_frames == result.requested_frames == len(set(seconds)) == 12
+    assert 5.2 < max(seconds) < 158 / 30
+
+
+@pytest.mark.asyncio
+async def test_picture_end_uses_the_input_clock_and_declines_ambiguous_tracks(
+    tmp_path: Path,
+) -> None:
+    from adrie_control_plane.attribution.adapters.frames import FfprobeDuration
+
+    ffmpeg = _require(FFMPEG, "ffmpeg")
+    probe = FfprobeDuration(_require(FFPROBE, "ffprobe"))
+    # The picture starts one second into the file and lasts two seconds.
+    video = tmp_path / "offset.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=160x90:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=4",
+            "-vf",
+            "setpts=PTS+1/TB",
+            "-fps_mode",
+            "passthrough",
+            str(video),
+        ],
+        check=True,
+    )
+    assert await probe.ocr_timing(video) == pytest.approx((3.0, 4.0))
+    for filename, maps in (("multi.mp4", ["-map", "0:v", "-map", "0:v"]), ("offset.mkv", [])):
+        remux = tmp_path / filename
+        subprocess.run(
+            [ffmpeg, "-v", "error", "-i", str(video), *maps, "-c", "copy", str(remux)], check=True
+        )
+        if filename == "offset.mkv":
+            assert await probe.ocr_timing(remux) == pytest.approx((3.0, 4.0), abs=0.04)
+        else:
+            assert await probe.ocr_timing(remux) is None
+        assert await probe.duration(remux) > 0
 
 
 @pytest.mark.asyncio

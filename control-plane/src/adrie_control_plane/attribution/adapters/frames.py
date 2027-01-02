@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import math
 import re
 import tempfile
 from pathlib import Path
@@ -126,6 +128,54 @@ class FfmpegFrameSource:
 class FfprobeDuration:
     def __init__(self, ffprobe: str = "ffprobe") -> None:
         self._ffprobe = ffprobe
+
+    async def ocr_timing(self, video: Path) -> tuple[float, float] | None:
+        """Picture end on ffmpeg's input seek clock and file duration, in seconds."""
+        code, output = await _run(
+            [
+                self._ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "V",
+                "-show_entries",
+                "stream=start_time,duration:stream_tags=DURATION:format=start_time,duration,format_name",
+                "-of",
+                "json",
+                str(video),
+            ],
+            "ffprobe_missing",
+            capture=True,
+        )
+        if code:
+            return None
+        try:
+            data = json.loads(output)
+            # With multiple tracks ffmpeg may choose a different one for each output.
+            (stream,) = data["streams"]
+            container = data["format"]
+            start = float(stream["start_time"])
+            if "duration" in stream:
+                stop = start + float(stream["duration"])
+            elif "matroska" in container["format_name"]:
+                # Matroska's DURATION tag includes the stream's start offset.
+                hours, minutes, seconds = stream["tags"]["DURATION"].split(":")
+                stop = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+            else:
+                return None
+            end = stop - float(container["start_time"])
+            duration = float(container["duration"])
+        except (ValueError, TypeError, KeyError):
+            return None
+        if not (
+            stop > start
+            and math.isfinite(end)
+            and end > 0
+            and math.isfinite(duration)
+            and duration > 0
+        ):
+            return None
+        return end, duration
 
     async def duration(self, video: Path) -> float:
         code, output = await _run(
