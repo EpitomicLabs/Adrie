@@ -156,15 +156,21 @@ async def analyze_main_ocr(
     `collected_frames` receives each sampled frame's text lines, in box order, from the reads
     already made (footage credit tracing, spec 2026-11-27 ocr video credit, 3.1);
     `collected_rows` receives the same reads with their boxes."""
-    if not duration or duration <= 0:
-        try:
-            duration = await probe.duration(video)
-        except ToolMissing as missing:
-            raise AssemblyError(missing.code) from None
-        except (DurationError, FrameError):
-            raise AssemblyError("duration_probe_failed") from None
+    # Decode only where a picture exists. The last picture can stay visible
+    # through trailing audio, so its blur still runs to the end of the clip.
+    timing = getattr(probe, "ocr_timing", None)
+    try:
+        bounds = await timing(video) if timing is not None else None
+        if not duration or duration <= 0:
+            duration = bounds[1] if bounds else await probe.duration(video)
+    except (ToolMissing, DurationError, FrameError) as error:
+        if not duration or duration <= 0:
+            code = error.code if isinstance(error, ToolMissing) else "duration_probe_failed"
+            raise AssemblyError(code) from None
+        bounds = None
 
-    requested = build_sample_times(duration, max_frames)
+    sample_end = min(duration, bounds[0]) if bounds else duration
+    requested = build_sample_times(sample_end, max_frames)
     read: list[OcrFrame] = []
     images: dict[float, Frame] = {}
     for second in requested:
@@ -196,7 +202,7 @@ async def analyze_main_ocr(
     confirmed = await _confirm(windows, images, judge) if windows.captions else None
     if follow and windows.captions and confirmed is not False:
         verdict, windows = await _follow_text(
-            video, read, duration, verdict, windows, frames, text, decoder, bands
+            video, read, duration, sample_end, verdict, windows, frames, text, decoder, bands
         )
     verdict = settle(verdict, windows, confirmed)
     return MainOcr(
@@ -218,6 +224,7 @@ async def _follow_text(
     video: Path,
     read: list[OcrFrame],
     duration: float,
+    sample_end: float,
     verdict: Verdict,
     windows: Windows,
     frames: FrameSampler,
@@ -227,7 +234,7 @@ async def _follow_text(
 ) -> tuple[Verdict, Windows]:
     """Windows that hold only while their text does; without full coverage, the sampled ones."""
     rows = {frame.t: frame for frame in read}
-    seconds = follow_seconds(verdict.trim_start, duration)
+    seconds = follow_seconds(verdict.trim_start, sample_end)
     decoded = await _decoded(decoder, video, [second for second in seconds if second not in rows])
     previous = None
     for second in seconds:

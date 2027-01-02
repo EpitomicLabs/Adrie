@@ -107,6 +107,27 @@ def test_missing_ffmpeg_is_its_own_code() -> None:
     assert raised.value.code == "ffmpeg_missing"
 
 
+@pytest.mark.parametrize("duration", [None, 30.0])
+def test_ocr_samples_only_the_picture_but_blurs_through_the_audio_tail(duration):
+    class Tail(Probe):
+        async def ocr_timing(self, video: Path):
+            return 25.0, 30.0
+
+    frames = Frames()
+    ocr = run(frames, duration, Tail(30.0))
+    assert max(t for t, _ in frames.calls) < 25.0
+    assert ocr.subtitle_blur[-1].end == 30.0
+
+
+@pytest.mark.parametrize("failure", [ToolMissing("ffprobe_missing"), FrameError("ffmpeg_timeout")])
+def test_reported_duration_survives_an_unavailable_picture_probe(failure):
+    class Missing(Probe):
+        async def ocr_timing(self, video: Path):
+            raise failure
+
+    assert run(Frames(), 30.0, Missing(failure)).valid_frames == 12
+
+
 def test_duration_comes_from_the_probe_when_the_report_has_none() -> None:
     assert run(Frames(), duration=None, probe=Probe(30.0)).requested_frames == 12
 
